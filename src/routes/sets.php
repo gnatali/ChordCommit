@@ -152,7 +152,11 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
         $parts = db()->prepare('SELECT * FROM partitions_set_parts WHERE set_id = ? ORDER BY sort_order, id');
         $parts->execute([$set['id']]);
         $partRows = $parts->fetchAll();
-        $partOptions = implode('', array_map(fn($p) => '<option value="' . (int)$p['id'] . '">' . e($p['label']) . '</option>', $partRows));
+        // Après un ajout : même partie proposée pour le morceau suivant.
+        $added = array_values(array_filter($items, fn($it) => (int)$it['id'] === (int)($_GET['ajoute'] ?? 0)))[0] ?? null;
+        $partOptions = implode('', array_map(fn($p) => '<option value="' . (int)$p['id'] . '"'
+            . ($added !== null && (int)$added['part_id'] === (int)$p['id'] ? ' selected' : '') . '>'
+            . e($p['label']) . '</option>', $partRows));
         $members = db()->query('SELECT * FROM partitions_members WHERE deleted_at IS NULL AND active = 1 ORDER BY display_name')->fetchAll();
         $memberOptions = implode('', array_map(fn($mm) => '<option value="' . (int)$mm['id'] . '">' . e($mm['display_name']) . '</option>', $members));
         $variantOptions = variant_member_options($members, member_variants_map());
@@ -175,44 +179,22 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
                          'items' => $byPart[(int)$p['id']]['items'] ?? []];
         }
         foreach ($groups as $group) {
-            $body .= set_part_heading($group['label'], $group['items']);
+            $body .= set_part_heading($group['label'], $group['items'], (int)($group['part']['id'] ?? 0));
             if ($group['part'] !== null) {
                 $body .= set_part_form_html($url, $group['part'], $group['rang'], count($partRows), count($group['items']));
             }
             $list = '';
             foreach ($group['items'] as $n => $it) {
-                $list .= '<li class="set-item">' . set_item_html($set, $it, $n + 1, $user);
-                $list .= '<details><summary>Annoter / déplacer</summary>'
-                    . '<form method="post" action="' . $url . '/items/' . (int)$it['id'] . '">' . csrf_field()
-                    . '<div class="form-grid form-grid-compact">'
-                    . '<label>Transposition (demi-tons) <input type="number" name="transpose" value="' . (int)$it['transpose_semitones'] . '"></label>'
-                    . '<label>Capo du set <input type="number" name="capo" value="' . e((string)($it['capo'] ?? '')) . '"></label>'
-                    . '<label>Durée adaptée <input name="duration_override" placeholder="m:ss, vide = référence" value="'
-                    . ($it['duration_override_seconds'] !== null ? fmt_duration((int)$it['duration_override_seconds']) : '') . '"></label>'
-                    . '<label>Chœurs (0-3) <input type="number" name="choir_level" min="0" max="3" value="' . (int)$it['choir_level'] . '"></label>'
-                    . '<label>Enregistrement <select name="recording"><option value="">—</option>'
-                    . '<option' . ($it['recording'] === 'record' ? ' selected' : '') . '>record</option>'
-                    . '<option' . ($it['recording'] === 'multitrack' ? ' selected' : '') . '>multitrack</option></select></label>'
-                    . '<label class="field-wide">Note libre <input name="note" value="' . e($it['note'] ?? '') . '"></label></div>'
-                    . '<button>Enregistrer</button></form>'
-                    . '<form method="post" action="' . $url . '/items/' . (int)$it['id'] . '/override-config" class="variant-override-form">' . csrf_field()
-                    . '<div class="form-grid">'
-                    . '<label>Surcharge variante — membre <select name="member_id" class="variant-member"></select></label>'
-                    . '<label>Variante pour ce set '
-                    . hint_html('Variante pour ce set',
-                        'Remplace la variante habituelle de ce membre pour ce concert seulement, '
-                        . 'parmi celles cochées dans son profil. « Aucune » retire la surcharge.')
-                    . ' <select name="config_option_id" class="variant-select"></select></label></div>'
-                    . '<button>Surcharge</button></form>'
-                    . '<form method="post" action="' . $url . '/items/' . (int)$it['id'] . '/move" class="inline">' . csrf_field()
-                    . '<button name="dir" value="up">↑</button><button name="dir" value="down">↓</button></form> '
-                    . '<form method="post" action="' . $url . '/items/' . (int)$it['id'] . '/remove" class="inline">' . csrf_field()
-                    . '<button>Retirer</button></form></details>';
-                $list .= '</li>';
+                $list .= set_item_edit_html($set, $it, $n + 1, $user);
             }
-            $body .= '<ol class="setlist">' . ($list ?: '<li class="muted">Aucun morceau.</li>') . '</ol>';
+            // La ligne « Aucun morceau » reste en dernier : le style la masque
+            // dès qu'un morceau la précède, même déposé sans recharger.
+            $body .= '<ol class="setlist" data-part="' . (int)($group['part']['id'] ?? 0) . '" data-label="'
+                . e($group['label']) . '">' . $list . '<li class="set-empty muted">Aucun morceau.</li></ol>';
         }
-        $body .= '<h2>Ajouter un morceau</h2>'
+        $body .= '<h2 id="ajouter">Ajouter un morceau</h2>'
+            . ($added !== null ? '<p class="set-added" role="status">« ' . e($added['title']) . ' » ajouté à '
+                . e($added['part_label'] ?? '') . '.</p>' : '')
             . '<form method="post" action="' . $url . '/items" class="set-add-song-form">' . csrf_field()
             . '<div class="form-grid form-grid-main-side">'
             . '<label>Morceau '
@@ -223,11 +205,15 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
             . '<select name="song_uuid" required>' . $songOptions . '</select></label>'
             . '<label>Partie <select name="part_id">' . $partOptions . '</select></label></div>'
             . '<button type="submit">Ajouter</button></form>'
-            . '<script src="/assets/set-song-picker.js?v=58" defer></script>'
+            . '<script src="/assets/set-song-picker.js?v=59" defer></script>'
             . '<h2>Ajouter une partie</h2>'
             . '<form method="post" action="' . $url . '/parts">' . csrf_field()
             . '<label class="field-medium">Libellé <input name="label" placeholder="Set 2, Rappel…"></label>'
-            . '<button>Ajouter la partie</button></form>';
+            . '<button>Ajouter la partie</button></form>'
+            // Sans JavaScript, les flèches ↑ ↓ de chaque morceau restent le repli.
+            . '<div id="set-order" data-url="' . $url . '/order" data-revision="' . (int)$set['revision']
+            . '" data-csrf="' . e(csrf_token()) . '" hidden></div>'
+            . '<script src="/assets/set-order.js?v=59" defer></script>';
     }
     $body .= '<h2>Gestion</h2><div class="set-actions">'
         . '<form method="post" action="' . $url . '/duplicate" class="inline">' . csrf_field()
@@ -291,11 +277,17 @@ if (preg_match('#^/sets/(\d+)/(items|parts|update|duplicate|toggle-status|delete
                 redirect('/sets/' . $set['id'] . '/edit');
             }
         }
-        $st = db()->prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM partitions_set_items WHERE set_id = ? AND part_id = ?');
-        $st->execute([$set['id'], $partId]);
-        db()->prepare('INSERT INTO partitions_set_items (set_id, part_id, position, song_uuid) VALUES (?,?,?,?)')
-            ->execute([$set['id'], $partId, (int)$st->fetch()['p'], $song['uuid']]);
-        journal((int)$user['id'], 'set.item.add', 'set', $set['id'], ['song' => $song['title']]);
+        $itemId = in_transaction(function () use ($set, $partId, $song, $user): int {
+            set_touch((int)$set['id']);
+            $st = db()->prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM partitions_set_items WHERE set_id = ? AND part_id = ?');
+            $st->execute([$set['id'], $partId]);
+            db()->prepare('INSERT INTO partitions_set_items (set_id, part_id, position, song_uuid) VALUES (?,?,?,?)')
+                ->execute([$set['id'], $partId, (int)$st->fetch()['p'], $song['uuid']]);
+            $id = (int)db()->lastInsertId();
+            journal((int)$user['id'], 'set.item.add', 'set', $set['id'], ['song' => $song['title']]);
+            return $id;
+        });
+        redirect('/sets/' . $set['id'] . '/edit?ajoute=' . $itemId . '#ajouter');
     } elseif ($m[2] === 'parts') {
         $st = db()->prepare('SELECT COALESCE(MAX(sort_order), -1) + 1 AS p FROM partitions_set_parts WHERE set_id = ?');
         $st->execute([$set['id']]);
@@ -328,8 +320,21 @@ if (preg_match('#^/sets/(\d+)/(items|parts|update|duplicate|toggle-status|delete
         journal((int)$user['id'], 'set.delete', 'set', $set['id'], ['name' => $set['name']]);
         redirect('/sets');
     }
-    db()->prepare('UPDATE partitions_sets SET updated_at = ? WHERE id = ?')->execute([now(), $set['id']]);
+    set_touch((int)$set['id']);
     redirect('/sets/' . $set['id'] . '/edit');
+}
+
+// Ordre complet du set après un glisser-déposer (public/assets/set-order.js).
+if (preg_match('#^/sets/(\d+)/order$#', $path, $m) && $method === 'POST') {
+    $user = require_login();
+    $body = json_body();
+    json_csrf_check($body);
+    $set = set_or_404((int)$m[1], $user);
+    if (!can_edit_set($set, $user) || $set['status'] === 'final') {
+        json_out(['error' => 'Set figé ou non modifiable.'], 403);
+    }
+    [$status, $data] = save_set_order($set, $body, $user);
+    json_out($data, $status);
 }
 
 // Une partie : renommer, déplacer, supprimer avec ses morceaux.
@@ -394,7 +399,7 @@ if (preg_match('#^/sets/(\d+)/parts/(\d+)(/(move|delete))?$#', $path, $m) && $me
             flash('Partie « ' . $label . ' » supprimée.');
         }
     }
-    db()->prepare('UPDATE partitions_sets SET updated_at = ? WHERE id = ?')->execute([now(), $set['id']]);
+    set_touch((int)$set['id']);
     redirect('/sets/' . $set['id'] . '/edit');
 }
 
@@ -433,6 +438,7 @@ if (preg_match('#^/sets/(\d+)/items/(\d+)(/(move|remove|override-config))?$#', $
     } elseif ($action === 'remove') {
         // Les surcharges de variante partent avec l'élément (clé étrangère).
         db()->beginTransaction();
+        set_touch((int)$set['id']);
         db()->prepare('DELETE FROM partitions_set_item_configs WHERE set_item_id IN
                        (SELECT id FROM partitions_set_items WHERE id = ? AND set_id = ?)')
             ->execute([$itemId, $set['id']]);
@@ -449,6 +455,7 @@ if (preg_match('#^/sets/(\d+)/items/(\d+)(/(move|remove|override-config))?$#', $
                             . ($dir < 0 ? 'DESC' : 'ASC') . ' LIMIT 1');
         $st->execute([$set['id'], $item['part_id'], $item['position']]);
         if ($other = $st->fetch()) {
+            set_touch((int)$set['id']);
             db()->prepare('UPDATE partitions_set_items SET position = ? WHERE id = ?')
                 ->execute([$other['position'], $itemId]);
             db()->prepare('UPDATE partitions_set_items SET position = ? WHERE id = ?')

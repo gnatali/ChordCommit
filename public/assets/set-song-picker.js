@@ -209,6 +209,14 @@
     });
 
     setSubmit();
+    // Après un ajout, la page revient ici : prêt pour le morceau suivant.
+    // Pas avant la fin du chargement : le navigateur, en allant à l'ancre,
+    // retire le focus.
+    if (global.location.hash === '#ajouter') {
+      global.addEventListener('load', function () {
+        global.setTimeout(function () { input.focus(); }, 0);
+      });
+    }
   }
 
   function initAll() {

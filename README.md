@@ -38,6 +38,8 @@ données restent chez vous.
   aux mises à jour du site et sont effacées à la déconnexion.
 - **Sets de concert** partagés ou privés, liste par groupes (à venir,
   sans date, passés), lecture séparée de l'édition, parties, durées calculées,
+  morceaux rangés par glisser-déposer (souris, doigt ou clavier) avec
+  enregistrement immédiat et annulation,
   annotations du groupe (« qui joue quoi »), variantes de jeu par
   membre et par morceau (Slide, 12 cordes, Cajon…) avec surcharges
   par set.
@@ -126,6 +128,8 @@ Le hors-ligne est testé deux fois : `tests/test_service_worker.js`
 (réseau et caches simulés, toujours joué) et
 `tests/test_offline_browser.js` (vrai Chromium, réseau coupé puis lent),
 joué seulement si [Playwright](https://playwright.dev) est installé.
+Même condition pour `tests/test_set_order_browser.js`, qui déplace les
+morceaux d'un set à la souris, au doigt et au clavier.
 
 À chaque changement de `public/assets/` ou de `public/sw.js`, augmenter
 ensemble tous les `?v=` de `src/` (`grep -rn '?v=' src`) et `VERSION` dans

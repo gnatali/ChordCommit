@@ -253,7 +253,7 @@ check "blocs : script dépliage" 'closest(".block-toggle")' "$FICHE"
 # Formulaires v51/v52 : grilles esprit POC, champs courts en ligne, alignés en bas
 check "formulaires : grille annotations" 'class="form-grid"' "$FICHE"
 check_before "formulaires : années avant commentaires (POC)" "Année d’ajout" "Commentaires du groupe" "$FICHE"
-check "formulaires : assets v58" 'style.css?v=58' "$FICHE"
+check "formulaires : assets v59" 'style.css?v=59' "$FICHE"
 CSS=$(curl -s $BASE/assets/style.css)
 check "formulaires v52 : champs alignés en bas" 'align-content: space-between' "$CSS"
 check "formulaires v52 : grille étirée" 'align-items: stretch' "$CSS"
@@ -390,7 +390,7 @@ check_absent "set : plus de surcharge percussion" "Surcharge percussion" "$SETPA
 check "tonalité transposée dans le set" ">A<" "$SETPAGE"
 check "note libre du set" "Intro slide" "$SETPAGE"
 check "ajout set : formulaire recherche par complétion" 'class="set-add-song-form"' "$SETPAGE"
-check "ajout set : script de complétion v58" '/assets/set-song-picker.js?v=58' "$SETPAGE"
+check "ajout set : script de complétion v59" '/assets/set-song-picker.js?v=59' "$SETPAGE"
 check "ajout set : aide saisie titre/auteur" 'la liste se filtre en direct' "$SETPAGE"
 check "ajout set : repli select sans JS" '<select name="song_uuid" required>' "$SETPAGE"
 check "ajout set : partie inchangée" '<select name="part_id">' "$SETPAGE"
@@ -1834,6 +1834,55 @@ check "partie : les autres morceaux restent" "1" "$(sql "SELECT COUNT(*) FROM pa
 partie "/$P2/delete" ""; partie "/$P1/delete" ""
 check "partie : la dernière est gardée" "$P1" "$(sql "SELECT id FROM partitions_set_parts WHERE set_id=$S_PRES")"
 
+# Sets, lot 2 : ordre complet envoyé par le glisser-déposer
+S_ORD=$(nouveau_set "name=Ordre"); O1=$(sql "SELECT id FROM partitions_set_parts WHERE set_id=$S_ORD")
+curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&label=Set 2" $BASE/sets/$S_ORD/parts; O2=$(sql "SELECT MAX(id) FROM partitions_set_parts")
+ajout() { curl -s -b $JAR -o /dev/null -w '%{redirect_url}' -d "csrf=$TOKEN&song_uuid=$1&part_id=$2" $BASE/sets/$S_ORD/items; }
+VERS=$(ajout $UUID $O1); IA=$(sql "SELECT MAX(id) FROM partitions_set_items")
+ajout $AUDIT_UUID $O1 > /dev/null; IB=$(sql "SELECT MAX(id) FROM partitions_set_items")
+ajout $EDIT_UUID $O2 > /dev/null; IC=$(sql "SELECT MAX(id) FROM partitions_set_items")
+check "ajout : retour au formulaire d'ajout" "/sets/$S_ORD/edit?ajoute=$IA#ajouter" "$VERS"
+SUITE=$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=$IC")
+check "ajout : morceau confirmé" "» ajouté à Set 2." "$SUITE"
+check "ajout : même partie proposée ensuite" "<option value=\"$O2\" selected>" "$SUITE"
+check_absent "ajout : morceau d'un autre set non annoncé" "set-added" "$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=1")"
+check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=59' "$SUITE"
+check "set édition : flèches de secours sans JavaScript" 'class="inline set-move"' "$SUITE"
+revision() { sql "SELECT revision FROM partitions_sets WHERE id=$S_ORD"; }
+ordre_set() { php -r '$p=require "tests/base_test.php"; foreach($p->query("SELECT part_id,id FROM partitions_set_items WHERE set_id=".(int)$argv[1]." ORDER BY part_id,position,id") as $r) echo $r["part_id"],":",$r["id"]," ";' $S_ORD; }
+ordre() { # ordre bocal jeton révision "morceaux partie 1" "morceaux partie 2" -> « réponse code »
+  curl -s -b $1 -w ' %{http_code}' -H 'Content-Type: application/json' \
+    -d "{\"csrf\":\"$2\",\"revision\":$3,\"parts\":[{\"id\":$O1,\"items\":[$4]},{\"id\":$O2,\"items\":[$5]}]}" $BASE/sets/$S_ORD/order; }
+REV=$(revision)
+check "set édition : révision transmise à la page" "data-revision=\"$REV\"" "$SUITE"
+check "ordre : accepté, révision suivante" "\"revision\":$((REV+1))" "$(ordre $JAR $TOKEN $REV "$IB" "$IC,$IA")"
+check "ordre : enregistré, partie changée" "=$O1:$IB $O2:$IC $O2:$IA =" "=$(ordre_set)="
+ORDRE=$(ordre_set)
+check "ordre : page périmée refusée" "409" "$(ordre $JAR $TOKEN $REV "$IA" "$IB,$IC")"
+REV=$(revision)
+check "ordre : morceau manquant refusé" "422" "$(ordre $JAR $TOKEN $REV "$IA" "$IB")"
+check "ordre : morceau en double refusé" "422" "$(ordre $JAR $TOKEN $REV "$IA,$IA" "$IB,$IC")"
+check "ordre : morceau d'un autre set refusé" "422" "$(ordre $JAR $TOKEN $REV "$IA,$IB" "1")"
+check "ordre : valeurs illisibles refusées" "422" "$(ordre $JAR $TOKEN $REV "\"$IA\",$IB" "$IC")"
+check "ordre : partie d'un autre set refusée" "422" "$(O2=$S_SANS_PART; ordre $JAR $TOKEN $REV "$IA" "$IB,$IC")"
+check "ordre : jeton exigé" "419" "$(ordre $JAR faux $REV "$IA" "$IB,$IC")"
+check "ordre : connexion exigée" "302" "$(code -d '{}' $BASE/sets/$S_ORD/order)"
+check "ordre : set privé d'autrui refusé" "404" "$(code -b $JAR -d "{\"csrf\":\"$TOKEN\"}" $BASE/sets/$PRIVATE_SET/order)"
+check "ordre : refus sans effet" "=$ORDRE$REV=" "=$(ordre_set)$(revision)="
+curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&dir=down" $BASE/sets/$S_ORD/items/$IC/move
+check "ordre : les flèches périment les pages ouvertes" "=$((REV+1))=" "=$(revision)="
+# Partition privée d'un autre : invisible, elle garde sa partie et son rang
+ordre $JAR $TOKEN $(revision) "$IA,$IB,$IC" "" > /dev/null
+sql_exec "UPDATE partitions_songs SET visibility='private', owner_member_id=1 WHERE uuid='$AUDIT_UUID'"
+check "ordre : morceau caché, liste visible acceptée" "200" "$(ordre $JAR2 $TOKEN2 $(revision) "$IC,$IA" "")"
+check "ordre : morceau caché resté à son rang" "=$O1:$IC $O1:$IB $O1:$IA =" "=$(ordre_set)="
+ordre $JAR2 $TOKEN2 $(revision) "" "$IA,$IC" > /dev/null
+check "ordre : morceau caché resté dans sa partie" "=$O1:$IB $O2:$IA $O2:$IC =" "=$(ordre_set)="
+check "ordre : morceau caché non déplaçable" "422" "$(ordre $JAR2 $TOKEN2 $(revision) "" "$IA,$IC,$IB")"
+sql_exec "UPDATE partitions_songs SET visibility='public' WHERE uuid='$AUDIT_UUID'"
+curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN" $BASE/sets/$S_ORD/toggle-status
+check "ordre : set figé refusé" "403" "$(ordre $JAR $TOKEN $(revision) "$IA" "$IB,$IC")"
+
 # Éditeur : séparation sur une ligne d'accords, puis page devenue périmée
 base_hash() { curl -s -b $JAR $BASE/songs/$1/edit | grep -o 'name="base_hash" value="[a-f0-9]*"' | cut -d'"' -f4; }
 HASH1=$(base_hash $AUDIT_UUID)
@@ -1962,7 +2011,7 @@ check "API : route inconnue" "route API inconnue" "$(curl -s -H 'X-Sync-Token: j
 
 # Service worker hors-ligne servi
 SW=$(curl -s $BASE/sw.js)
-check "service worker présent" "var VERSION = '58'" "$SW"
+check "service worker présent" "var VERSION = '59'" "$SW"
 check "service worker : même version que les pages" "sw.js?v=$(echo "$SW" | grep -o "var VERSION = '[0-9]*'" | grep -o '[0-9]*')" "$(curl -s $BASE/login)"
 check "hors-ligne : scénarios du service worker" "Service worker : tout est vert" "$(node tests/test_service_worker.js 2>&1)"
 # En-tête de compte : posé pour un membre connecté, jamais sans session
@@ -1974,8 +2023,11 @@ if node -e "require('playwright')" 2>/dev/null; then
   OFFLINE=$(node tests/test_offline_browser.js 2>&1)
   echo "$OFFLINE"
   check "hors-ligne : vrai navigateur" "Hors-ligne navigateur : tout est vert" "$OFFLINE"
+  ORDRE_NAV=$(node tests/test_set_order_browser.js 2>&1)
+  echo "$ORDRE_NAV"
+  check "ordre du set : vrai navigateur" "Ordre du set navigateur : tout est vert" "$ORDRE_NAV"
 else
-  echo "IGNORÉ hors-ligne : vrai navigateur (Playwright absent)"
+  echo "IGNORÉ hors-ligne et ordre du set : vrai navigateur (Playwright absent)"
 fi
 
 echo
