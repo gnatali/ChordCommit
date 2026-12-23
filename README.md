@@ -31,8 +31,11 @@ données restent chez vous.
   morceau, barrés déduits automatiquement du doigté.
 - **Transposition**, tonalité, capo, tempo, tablature, lien vidéo.
 - **Mode « Jouer »** : plein écran, défilement automatique réglable,
-  métronome, Wake Lock (l'écran ne s'éteint pas en concert), cache
-  hors-ligne des pages visitées (service worker).
+  métronome, Wake Lock (l'écran ne s'éteint pas en concert).
+- **Hors-ligne en concert** : bouton « Préparer le set hors-ligne » sur
+  chaque set, pages visitées gardées aussi. Réseau d'abord, copie locale
+  au bout de 3 secondes si le réseau est faible. Les copies survivent
+  aux mises à jour du site et sont effacées à la déconnexion.
 - **Sets de concert** partagés ou privés, parties, durées calculées,
   annotations du groupe (« qui joue quoi »), variantes de jeu par
   membre et par morceau (Slide, 12 cordes, Cajon…) avec surcharges
@@ -106,7 +109,7 @@ dépôts y vivent).
 ## Tester en local
 
 Prérequis : PHP 8.2+ avec `pdo_sqlite`, `mbstring`, `fileinfo`,
-`curl` ; Node pour les deux tests JavaScript (optionnel).
+`curl` ; Node pour les tests JavaScript (optionnel).
 
 ```bash
 bash tests/run_tests.sh
@@ -118,7 +121,16 @@ local), lance le serveur PHP intégré et joue la suite d'intégration :
 migrations, comptes et invitations, passkeys (authenticator virtuel
 ES256), bibliothèque, éditeurs, sets, dépôts, API, journal.
 
-La même suite se joue sur MySQL ou MariaDB (extension `pdo_mysql`) en
+Le hors-ligne est testé deux fois : `tests/test_service_worker.js`
+(réseau et caches simulés, toujours joué) et
+`tests/test_offline_browser.js` (vrai Chromium, réseau coupé puis lent),
+joué seulement si [Playwright](https://playwright.dev) est installé.
+
+À chaque changement de `public/assets/` ou de `public/sw.js`, augmenter
+ensemble les `?v=` de `public/index.php` et `VERSION` dans
+`public/sw.js` : une URL versionnée est servie depuis le cache.
+
+La suite complète se joue aussi sur MySQL ou MariaDB (extension `pdo_mysql`) en
 indiquant une base **vide** ; une base contenant déjà des tables est
 refusée :
 
@@ -142,7 +154,8 @@ php -S 127.0.0.1:8791 -t public public/index.php
 config.example.php   modèle de configuration (copier en config.php)
 public/              racine web (seul dossier exposé)
   index.php          contrôleur unique : toutes les routes
-  assets/            style.css, play.js (métronome, défilement), favicon.svg
+  assets/            style.css, play.js (métronome, défilement),
+                     set-offline.js (préparation d'un set), favicon.svg
   sw.js              service worker hors-ligne
 src/bootstrap.php    config, PDO, session, CSRF, journal, e-mails, rendu
 src/editor.php       modèle d'édition sans perte des accords/paroles

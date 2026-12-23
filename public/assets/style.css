@@ -609,3 +609,8 @@ ol.setlist .variant-override-form { border-top: 1px solid #2a2e37; margin-top: 1
 .song-picker-none { color: #aab0bd; }
 .song-picker-status { display: block; margin-top: 6px; color: #aab0bd; font-size: 15px; }
 .set-add-song-form button[type="submit"]:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Préparation du set hors-ligne (v57) : bouton et état sur une ligne,
+   l'état passe dessous sur téléphone. */
+.set-offline { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 12px 0; }
+.set-offline[hidden] { display: none; }

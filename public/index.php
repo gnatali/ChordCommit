@@ -171,14 +171,14 @@ function layout(string $title, string $body, ?array $user = null): void
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . e($title) . ' — Partitions du groupe</title>'
-       . '<link rel="stylesheet" href="/assets/style.css?v=56">'
+       . '<link rel="stylesheet" href="/assets/style.css?v=57">'
        . '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">'
        . '<link rel="manifest" href="/manifest.webmanifest">'
        . '</head><body>' . $nav . '<main>'
        . ($flash ? '<p class="flash">' . e($flash) . '</p>' : '')
        . $body . '</main>'
        . hints_js()
-       . '<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("/sw.js?v=56");}</script>'
+       . '<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("/sw.js?v=57").catch(function(){});}</script>'
        . '</body></html>';
 }
 
@@ -550,6 +550,29 @@ function set_or_404(int $id, array $user): array
         exit('Set introuvable.');
     }
     return $set;
+}
+
+/**
+ * Bouton « Préparer le set hors-ligne » (public/assets/set-offline.js) :
+ * la page du set, la liste des sets, et pour chaque morceau le mode Jouer
+ * du set et la fiche, où mène la croix du mode Jouer.
+ */
+function set_offline_html(array $set, array $items, array $user): string
+{
+    $songs = [];
+    foreach ($items as $it) {
+        $songs[] = ['titre' => $it['title'], 'urls' => [
+            '/songs/' . $it['song_uuid'] . '/play?set=' . (int)$set['id'] . '&item=' . (int)$it['id'],
+            '/songs/' . $it['song_uuid'],
+        ]];
+    }
+    $data = ['compte' => offline_account_key($user),
+             'pages' => ['/sets/' . (int)$set['id'], '/sets'], 'morceaux' => $songs];
+    return '<div class="set-offline" id="set-offline" data-set="'
+        . e(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '" hidden>'
+        . '<button type="button" id="set-offline-btn">Préparer le set hors-ligne</button> '
+        . '<span class="muted" id="set-offline-msg" role="status"></span></div>'
+        . '<script src="/assets/set-offline.js?v=57" defer></script>';
 }
 
 function can_edit_set(array $set, array $user): bool
@@ -1218,7 +1241,13 @@ if ($path === '/login' && $method === 'GET') {
     if (current_user() !== null) {
         redirect('/songs'); // session ou cookie « rester connecté » valide
     }
-    layout('Connexion', '<h1>Partitions du groupe</h1>'
+    // Après « Sortir » : le service worker a normalement déjà effacé les pages
+    // privées ; le redemander couvre une page chargée sans lui.
+    $effacer = isset($_GET['deconnexion'])
+        ? '<script>if("serviceWorker" in navigator){navigator.serviceWorker.ready.then(function(r){'
+          . 'if(r.active)r.active.postMessage("effacer-pages");});}</script>'
+        : '';
+    layout('Connexion', '<h1>Partitions du groupe</h1>' . $effacer
         . '<p><button type="button" class="primary" id="passkey-login">Se connecter avec une clé d’accès</button></p>'
         . '<p class="muted" id="passkey-msg" role="status"></p>'
         . '<p class="muted">ou avec votre mot de passe :</p>'
@@ -1299,7 +1328,7 @@ if ($path === '/logout' && $method === 'POST') {
     $_SESSION = [];
     setcookie(session_name(), '', remember_cookie_params(time() - 3600));
     session_destroy();
-    redirect('/login');
+    redirect('/login?deconnexion=1');
 }
 if ($path === '/forgot' && $method === 'GET') {
     layout('Mot de passe oublié', '<h1>Mot de passe oublié</h1>'
@@ -3398,7 +3427,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . e($song['title']) . ' — Jouer</title>'
-       . '<link rel="stylesheet" href="/assets/style.css?v=56">'
+       . '<link rel="stylesheet" href="/assets/style.css?v=57">'
        . '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"></head><body class="play">'
        . '<header class="play-head"><div class="play-title"><strong>' . e($song['title']) . '</strong> '
        . '<span class="muted">' . e($song['author'] ?? '') . '</span></div>'
@@ -3440,7 +3469,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<button id="fs-btn" class="play-icon-btn" type="button" aria-label="Plein écran, masquer les contrôles" title="Plein écran">⛶</button>'
        . '</div>'
        . '</footer>'
-       . '<script src="/assets/play.js?v=56"></script></body></html>';
+       . '<script src="/assets/play.js?v=57"></script></body></html>';
     exit;
 }
 
@@ -3537,7 +3566,8 @@ if (preg_match('#^/sets/(\d+)$#', $path, $m) && $method === 'GET') {
         $first = $items[0];
         $body .= '<p><a class="button primary" href="/songs/' . e($first['song_uuid'])
                . '/play?set=' . (int)$set['id'] . '&item=' . (int)$first['id'] . '">Jouer le set</a> '
-               . '<a class="button" href="/sets/' . (int)$set['id'] . '/pdf">Export PDF du set</a></p>';
+               . '<a class="button" href="/sets/' . (int)$set['id'] . '/pdf">Export PDF du set</a></p>'
+               . set_offline_html($set, $items, $user);
     }
     $currentPart = null;
     $partTotal = 0;
@@ -3634,7 +3664,7 @@ if (preg_match('#^/sets/(\d+)$#', $path, $m) && $method === 'GET') {
             . '<select name="song_uuid" required>' . $songOptions . '</select></label>'
             . '<label>Partie <select name="part_id">' . $partOptions . '</select></label></div>'
             . '<button type="submit">Ajouter</button></form>'
-            . '<script src="/assets/set-song-picker.js?v=56" defer></script>'
+            . '<script src="/assets/set-song-picker.js?v=57" defer></script>'
             . '<h2>Ajouter une partie</h2>'
             . '<form method="post" action="/sets/' . (int)$set['id'] . '/parts">' . csrf_field()
             . '<label class="field-medium">Libellé <input name="label" placeholder="Set 2, Rappel…"></label>'

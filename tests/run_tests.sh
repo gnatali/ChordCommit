@@ -252,7 +252,7 @@ check "blocs : script dépliage" 'closest(".block-toggle")' "$FICHE"
 # Formulaires v51/v52 : grilles esprit POC, champs courts en ligne, alignés en bas
 check "formulaires : grille annotations" 'class="form-grid"' "$FICHE"
 check_before "formulaires : années avant commentaires (POC)" "Année d’ajout" "Commentaires du groupe" "$FICHE"
-check "formulaires : assets v56" 'style.css?v=56' "$FICHE"
+check "formulaires : assets v57" 'style.css?v=57' "$FICHE"
 CSS=$(curl -s $BASE/assets/style.css)
 check "formulaires v52 : champs alignés en bas" 'align-content: space-between' "$CSS"
 check "formulaires v52 : grille étirée" 'align-items: stretch' "$CSS"
@@ -389,7 +389,7 @@ check_absent "set : plus de surcharge percussion" "Surcharge percussion" "$SETPA
 check "tonalité transposée dans le set" ">A<" "$SETPAGE"
 check "note libre du set" "Intro slide" "$SETPAGE"
 check "ajout set : formulaire recherche par complétion" 'class="set-add-song-form"' "$SETPAGE"
-check "ajout set : script de complétion v56" '/assets/set-song-picker.js?v=56' "$SETPAGE"
+check "ajout set : script de complétion v57" '/assets/set-song-picker.js?v=57' "$SETPAGE"
 check "ajout set : aide saisie titre/auteur" 'la liste se filtre en direct' "$SETPAGE"
 check "ajout set : repli select sans JS" '<select name="song_uuid" required>' "$SETPAGE"
 check "ajout set : partie inchangée" '<select name="part_id">' "$SETPAGE"
@@ -1767,13 +1767,23 @@ check "texte long : accord au 1151e mot enregistré" "1" "$(sql "SELECT lyrics L
 check "éditeur : accords JSON illisibles refusés" "422" "$(code -b $JAR -d "csrf=$TOKEN&title=Long&chords_json=x" $BASE/songs/$LONG_UUID/edit)"
 
 # Transactions : la dernière écriture (journal) échoue, rien ne doit rester
-sql_exec() { php -r '$p=new PDO("sqlite:storage/test.sqlite"); $p->exec("PRAGMA foreign_keys=ON"); $p->exec($argv[1]);' "$1"; }
-etat_fiche() { sql "SELECT title||'~'||lyrics||'~'||(SELECT COUNT(*) FROM partitions_song_versions WHERE song_uuid='$AUDIT_UUID')||'~'||(SELECT COUNT(*) FROM partitions_song_chord_fingerings WHERE song_uuid='$AUDIT_UUID') FROM partitions_songs WHERE uuid='$AUDIT_UUID'"; }
-etat_sets() { sql "SELECT (SELECT COUNT(*) FROM partitions_sets)||'~'||(SELECT COUNT(*) FROM partitions_set_parts)||'~'||(SELECT COUNT(*) FROM partitions_set_items)"; }
+sql_exec() { php -r '$p=require "tests/base_test.php"; if($p->getAttribute(PDO::ATTR_DRIVER_NAME)==="sqlite") $p->exec("PRAGMA foreign_keys=ON"); $p->exec($argv[1]);' "$1"; }
+# Une requête par valeur : la concaténation || de SQLite est un OU logique sur MySQL
+etat_fiche() {
+  echo "$(sql "SELECT title FROM partitions_songs WHERE uuid='$AUDIT_UUID'")~$(sql "SELECT lyrics FROM partitions_songs WHERE uuid='$AUDIT_UUID'")~$(sql "SELECT COUNT(*) FROM partitions_song_versions WHERE song_uuid='$AUDIT_UUID'")~$(sql "SELECT COUNT(*) FROM partitions_song_chord_fingerings WHERE song_uuid='$AUDIT_UUID'")"
+}
+etat_sets() {
+  echo "$(sql "SELECT COUNT(*) FROM partitions_sets")~$(sql "SELECT COUNT(*) FROM partitions_set_parts")~$(sql "SELECT COUNT(*) FROM partitions_set_items")"
+}
 seed_fixture_song '{"uuid":"'$AUDIT_UUID'","title":"Audit","author":"Test","lyrics":"[C G] | [Am]\n[D]mot suivant"}' > /dev/null
 AVERSION=$(sql "SELECT MAX(id) FROM partitions_song_versions WHERE song_uuid='$AUDIT_UUID'")
 FICHE_AVANT=$(etat_fiche); SETS_AVANT=$(etat_sets)
-sql_exec "CREATE TRIGGER panne_journal BEFORE INSERT ON partitions_journal WHEN NEW.action IN ('song.edit','song.restore','set.duplicate','chord.song_fingering','chord.split') BEGIN SELECT RAISE(ABORT, 'panne simulée'); END"
+PANNE_ACTIONS="'song.edit','song.restore','set.duplicate','chord.song_fingering','chord.split'"
+if [ -n "$CHORDCOMMIT_TEST_DSN" ]; then
+  sql_exec "CREATE TRIGGER panne_journal BEFORE INSERT ON partitions_journal FOR EACH ROW BEGIN IF NEW.action IN ($PANNE_ACTIONS) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'panne simulée'; END IF; END"
+else
+  sql_exec "CREATE TRIGGER panne_journal BEFORE INSERT ON partitions_journal WHEN NEW.action IN ($PANNE_ACTIONS) BEGIN SELECT RAISE(ABORT, 'panne simulée'); END"
+fi
 panne() { # panne "nom" état_avant fonction_état arguments curl...
   local nom="$1" avant="$2" etat="$3" lignes; shift 3
   lignes=$(wc -l < /tmp/server.log)
@@ -1858,7 +1868,22 @@ check "journal : création sans fichier tracée" "song.create" "$JOURNAL"
 check "journal : action en tant que mentionnée" "en tant que, par admin" "$JOURNAL"
 
 # Service worker hors-ligne servi
-check "service worker présent" "partitions-v56" "$(curl -s $BASE/sw.js)"
+SW=$(curl -s $BASE/sw.js)
+check "service worker présent" "var VERSION = '57'" "$SW"
+check "service worker : même version que les pages" "sw.js?v=$(echo "$SW" | grep -o "var VERSION = '[0-9]*'" | grep -o '[0-9]*')" "$(curl -s $BASE/login)"
+check "hors-ligne : scénarios du service worker" "Service worker : tout est vert" "$(node tests/test_service_worker.js 2>&1)"
+# En-tête de compte : posé pour un membre connecté, jamais sans session
+check "hors-ligne : page du set rattachée au compte" "X-Hors-Ligne-Compte: u1" "$(curl -s -D - -o /dev/null -b $JAR $BASE/sets/1)"
+check_absent "hors-ligne : pas de compte sans connexion" "X-Hors-Ligne-Compte" "$(curl -s -D - -o /dev/null $BASE/sets/1)"
+check "hors-ligne : bouton de préparation" 'Préparer le set hors-ligne</button>' "$(curl -s -b $JAR $BASE/sets/1)"
+# Vrai navigateur : seulement si Playwright est installé (absent de la CI)
+if node -e "require('playwright')" 2>/dev/null; then
+  OFFLINE=$(node tests/test_offline_browser.js 2>&1)
+  echo "$OFFLINE"
+  check "hors-ligne : vrai navigateur" "Hors-ligne navigateur : tout est vert" "$OFFLINE"
+else
+  echo "IGNORÉ hors-ligne : vrai navigateur (Playwright absent)"
+fi
 
 echo
 echo "Résultat : $PASS réussis, $FAIL échoués"
