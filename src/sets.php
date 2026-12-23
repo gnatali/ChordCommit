@@ -29,12 +29,12 @@ function set_or_404(int $id, array $user): array
 /**
  * Bouton « Préparer le set hors-ligne » (public/assets/set-offline.js) :
  * la page du set, son impression, la liste des sets, et pour chaque morceau le mode Jouer
- * du set et la fiche, où mène la croix du mode Jouer.
+ * du set et la fiche, accessible depuis la liste du mode Jouer.
  */
 function set_offline_html(array $set, array $items, array $user): string
 {
     $songs = [];
-    foreach ($items as $it) {
+    foreach (set_playable($items) as $it) {
         $songs[] = ['titre' => $it['title'], 'urls' => [
             '/songs/' . $it['song_uuid'] . '/play?set=' . (int)$set['id'] . '&item=' . (int)$it['id'],
             '/songs/' . $it['song_uuid'],
@@ -46,7 +46,7 @@ function set_offline_html(array $set, array $items, array $user): string
         . e(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '" hidden>'
         . '<button type="button" id="set-offline-btn">Préparer le set hors-ligne</button> '
         . '<span class="muted" id="set-offline-msg" role="status"></span></div>'
-        . '<script src="/assets/set-offline.js?v=60" defer></script>';
+        . '<script src="/assets/set-offline.js?v=61" defer></script>';
 }
 
 function can_edit_set(array $set, array $user): bool
@@ -60,7 +60,7 @@ function can_edit_set(array $set, array $user): bool
 function set_items(int $setId, ?array $user = null): array
 {
     $st = db()->prepare(
-        'SELECT i.*, s.title, s.author, s.song_key, s.capo AS song_capo, s.tempo,
+        'SELECT i.*, s.title, s.author, s.song_key, s.capo AS song_capo, s.tempo, s.deleted_at AS song_deleted_at,
                 s.owner_member_id, s.visibility AS song_visibility,
                 g.duration_seconds AS ref_duration, p.label AS part_label, p.sort_order AS part_order
            FROM partitions_set_items i
@@ -234,6 +234,77 @@ function set_play_url(int $setId, array $item): string
     return '/songs/' . $item['song_uuid'] . '/play?set=' . $setId . '&item=' . (int)$item['id'];
 }
 
+/** Morceaux encore au répertoire : les autres n'ont plus de partition à ouvrir. */
+function set_playable(array $items): array
+{
+    return array_values(array_filter($items, fn($it) => $it['song_deleted_at'] === null));
+}
+
+/** Repères du set pendant le jeu : position, précédent, titre suivant. */
+function set_play_bar_html(int $setId, array $items, array $sections, array $current): string
+{
+    $playable = set_playable($items);
+    $index = array_search((int)$current['id'], array_map(fn($it) => (int)$it['id'], $playable), true);
+    $prev = $playable[$index - 1] ?? null;
+    $next = $playable[$index + 1] ?? null;
+    if ($next === null) {
+        $announce = '<span class="play-next muted">Dernier morceau du set</span>';
+    } else {
+        // Changement de partie : l'annoncer, avec la pause qui les sépare.
+        $before = [];
+        if ((int)$next['part_id'] !== (int)$current['part_id']) {
+            $ids = array_column($sections, 'id');
+            $from = (int)array_search((int)$current['part_id'], $ids, true);
+            $to = (int)array_search((int)$next['part_id'], $ids, true);
+            foreach (array_slice($sections, $from + 1, max(0, $to - $from - 1)) as $s) {
+                if ($s['kind'] === 'pause') {
+                    $before[] = $s['label'];
+                }
+            }
+            $before[] = (string)$next['part_label'];
+        }
+        $announce = '<a class="button play-next" href="' . e(set_play_url($setId, $next)) . '" aria-label="Morceau suivant du set : '
+            . e(implode(', ', [...$before, $next['title']])) . '"><span><small>'
+            . e($before !== [] ? implode(' · ', array_filter($before)) : 'Suivant') . '</small>' . e($next['title'])
+            . '</span><span aria-hidden="true">⏭</span></a>';
+    }
+    return '<div class="play-set">'
+        . '<button id="set-list-btn" class="play-list-btn" type="button" aria-haspopup="dialog" aria-label="Liste du set, morceau '
+        . ($index + 1) . ' sur ' . count($playable) . '" title="Liste du set"><span aria-hidden="true">☰</span> '
+        . ($index + 1) . '/' . count($playable) . '</button>'
+        . ($prev !== null ? '<a class="button play-icon-btn" href="' . e(set_play_url($setId, $prev))
+            . '" aria-label="Morceau précédent du set" title="Précédent : ' . e($prev['title']) . '">⏮</a>' : '')
+        . $announce . '</div>';
+}
+
+/** Liste du set ouverte par-dessus la partition, qui continue de défiler. */
+function set_play_list_html(array $set, array $sections, array $current): string
+{
+    $html = '';
+    foreach ($sections as $s) {
+        if ($s['kind'] === 'pause') {
+            $html .= set_pause_html($s);
+            continue;
+        }
+        if ($s['items'] === []) {
+            continue;
+        }
+        $html .= '<h3>' . e($s['label']) . '</h3><ol>';
+        foreach ($s['items'] as $n => $it) {
+            $text = '<span class="pos">' . ($n + 1) . '</span><span class="t">' . e($it['title']) . '</span><span class="set-key">'
+                . ($it['song_key'] ? e(transpose_chord($it['song_key'], (int)$it['transpose_semitones'])) : '') . '</span>';
+            $html .= '<li>' . ($it['song_deleted_at'] !== null ? '<span class="muted">' . $text . '</span>'
+                : '<a href="' . e(set_play_url((int)$set['id'], $it)) . '"'
+                  . ((int)$it['id'] === (int)$current['id'] ? ' aria-current="page"' : '') . '>' . $text . '</a>') . '</li>';
+        }
+        $html .= '</ol>';
+    }
+    return '<dialog id="set-list" class="play-list" aria-labelledby="set-list-title"><div class="play-list-head"><h2 id="set-list-title">'
+        . e($set['name']) . '</h2><button id="set-list-close" class="play-icon-btn" type="button" aria-label="Fermer la liste">✕</button></div>'
+        . '<div class="play-list-body">' . $html . '<p><a class="button" href="/songs/' . e($current['song_uuid'])
+        . '">Fiche du morceau en cours</a></p></div></dialog>';
+}
+
 /** @return array<int, string> adresse du mode Jouer sur le premier morceau visible de chaque set */
 function set_first_items(array $user): array
 {
@@ -302,10 +373,11 @@ function set_item_html(array $set, array $it, int $number, array $user, bool $li
         $badges[] = '<span class="badge">' . e($it['recording']) . '</span>';
     }
     return '<div class="set-line"><span class="pos">' . $number . '</span>'
-        . ($link ? '<a class="set-song" href="' . e(set_play_url((int)$set['id'], $it)) . '">' . $title . '</a> '
+        . ($link && $it['song_deleted_at'] === null ? '<a class="set-song" href="' . e(set_play_url((int)$set['id'], $it)) . '">' . $title . '</a> '
             : '<span class="set-song">' . $title . '</span> ')
         . song_visibility_badge(['visibility' => $it['song_visibility'],
               'owner_member_id' => $it['owner_member_id']], $user)
+        . ($it['song_deleted_at'] !== null ? '<span class="badge">supprimé du répertoire</span>' : '')
         . '<span class="muted set-time">' . ($it['effective_duration'] !== null
               ? fmt_duration((int)$it['effective_duration'])
                 . ($it['duration_override_seconds'] !== null ? ' (adaptée)' : '') : '') . '</span>'

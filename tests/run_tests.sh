@@ -253,7 +253,7 @@ check "blocs : script dépliage" 'closest(".block-toggle")' "$FICHE"
 # Formulaires v51/v52 : grilles esprit POC, champs courts en ligne, alignés en bas
 check "formulaires : grille annotations" 'class="form-grid"' "$FICHE"
 check_before "formulaires : années avant commentaires (POC)" "Année d’ajout" "Commentaires du groupe" "$FICHE"
-check "formulaires : assets v60" 'style.css?v=60' "$FICHE"
+check "formulaires : assets v61" 'style.css?v=61' "$FICHE"
 CSS=$(curl -s $BASE/assets/style.css)
 check "formulaires v52 : champs alignés en bas" 'align-content: space-between' "$CSS"
 check "formulaires v52 : grille étirée" 'align-items: stretch' "$CSS"
@@ -390,7 +390,7 @@ check_absent "set : plus de surcharge percussion" "Surcharge percussion" "$SETPA
 check "tonalité transposée dans le set" ">A<" "$SETPAGE"
 check "note libre du set" "Intro slide" "$SETPAGE"
 check "ajout set : formulaire recherche par complétion" 'class="set-add-song-form"' "$SETPAGE"
-check "ajout set : script de complétion v60" '/assets/set-song-picker.js?v=60' "$SETPAGE"
+check "ajout set : script de complétion v61" '/assets/set-song-picker.js?v=61' "$SETPAGE"
 check "ajout set : aide saisie titre/auteur" 'la liste se filtre en direct' "$SETPAGE"
 check "ajout set : repli select sans JS" '<select name="song_uuid" required>' "$SETPAGE"
 check "ajout set : partie inchangée" '<select name="part_id">' "$SETPAGE"
@@ -457,6 +457,12 @@ check "mode Jouer : remplissage curseur vitesse normalisé" \
 PLAYCSS=$(curl -s $BASE/assets/style.css)
 check "mode Jouer : piste curseur vitesse bord à bord" \
   "linear-gradient(to right, #c98a12 0 var(--speed-fill)" "$PLAYCSS"
+
+check "mode Jouer : la croix ramène au set" 'href="/sets/1" aria-label="Fermer le mode Jouer"' "$PLAY"
+check "mode Jouer : liste du set" 'id="set-list"' "$PLAY"
+SEUL=$(curl -s -b $JAR "$BASE/songs/$UUID/play")
+check "mode Jouer hors set : la croix ramène à la fiche" "href=\"/songs/$UUID\" aria-label=\"Fermer le mode Jouer\"" "$SEUL"
+check_absent "mode Jouer hors set : pas de liste" 'set-list' "$SEUL"
 
 # Dépôt PDF par Laurent, notification admin, récupération et statut via API
 printf '%%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%%%EOF\n' > /tmp/depot.pdf
@@ -1846,7 +1852,7 @@ SUITE=$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=$IC")
 check "ajout : morceau confirmé" "» ajouté à Set 2." "$SUITE"
 check "ajout : même partie proposée ensuite" "<option value=\"$O2\" selected>" "$SUITE"
 check_absent "ajout : morceau d'un autre set non annoncé" "set-added" "$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=1")"
-check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=60' "$SUITE"
+check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=61' "$SUITE"
 check "set édition : flèches de secours sans JavaScript" 'class="inline set-move"' "$SUITE"
 revision() { sql "SELECT revision FROM partitions_sets WHERE id=$S_ORD"; }
 ordre_set() { php -r '$p=require "tests/base_test.php"; foreach($p->query("SELECT part_id,id FROM partitions_set_items WHERE set_id=".(int)$argv[1]." ORDER BY part_id,position,id") as $r) echo $r["part_id"],":",$r["id"]," ";' $S_ORD; }
@@ -1920,6 +1926,22 @@ check_absent "impression : partition privée d'un autre absente" "Titre caché" 
 sql_exec "UPDATE partitions_songs SET visibility='public', title='Audit', deleted_at='2026-01-01 00:00:00' WHERE uuid='$AUDIT_UUID'"
 check "livret : un morceau supprimé ne bloque pas le set" "200" "$(code -b $JAR $BASE/sets/$S_ORD/pdf)"
 check "livret : PDF produit malgré le morceau supprimé" "%PDF" "$(curl -s -b $JAR $BASE/sets/$S_ORD/pdf | head -c 4)"
+sql_exec "UPDATE partitions_songs SET deleted_at=NULL WHERE uuid='$AUDIT_UUID'"
+# Mode Jouer : suivant annoncé avec la pause, morceau supprimé sauté
+jouer() { curl -s -b "${3:-$JAR}" "$BASE/songs/$1/play?set=$S_ORD&item=$2"; }
+ordre $JAR $TOKEN $(revision) "$IA,$IB" "$IC" > /dev/null
+check "mode Jouer : titre suivant" "Morceau suivant du set : Audit\"" "$(jouer $UUID $IA)"
+check "mode Jouer : pause et partie annoncées" "Morceau suivant du set : Entracte, Set 2, " "$(jouer $AUDIT_UUID $IB)"
+check "mode Jouer : dernier morceau" "Dernier morceau du set" "$(jouer $EDIT_UUID $IC)"
+sql_exec "UPDATE partitions_songs SET visibility='private', owner_member_id=1, title='Titre caché' WHERE uuid='$AUDIT_UUID'"
+check_absent "mode Jouer : partition privée d'un autre absente" "Titre caché" "$(jouer $UUID $IA $JAR2)"
+sql_exec "UPDATE partitions_songs SET visibility='public', title='Audit', deleted_at='2026-01-01 00:00:00' WHERE uuid='$AUDIT_UUID'"
+PLAY=$(jouer $UUID $IA)
+check_absent "mode Jouer : morceau supprimé sans lien" "$AUDIT_UUID" "$PLAY"
+check "mode Jouer : morceau supprimé sauté" "Morceau suivant du set : Entracte, Set 2, " "$PLAY"
+check "mode Jouer : compte des morceaux jouables" "1/2</button>" "$PLAY"
+check "set lecture : morceau supprimé signalé" "supprimé du répertoire" "$(curl -s -b $JAR $BASE/sets/$S_ORD)"
+check_absent "set lecture : morceau supprimé non préparé hors-ligne" "$AUDIT_UUID" "$(curl -s -b $JAR $BASE/sets/$S_ORD)"
 sql_exec "UPDATE partitions_songs SET deleted_at=NULL WHERE uuid='$AUDIT_UUID'"
 pause "/$O1/delete" ""; pause "/$O2/delete" ""
 check "pause : ne compte pas comme dernière partie" "1" "$(sql "SELECT COUNT(*) FROM partitions_set_parts WHERE set_id=$S_ORD AND kind='set'")"
@@ -2058,7 +2080,7 @@ check "API : route inconnue" "route API inconnue" "$(curl -s -H 'X-Sync-Token: j
 
 # Service worker hors-ligne servi
 SW=$(curl -s $BASE/sw.js)
-check "service worker présent" "var VERSION = '60'" "$SW"
+check "service worker présent" "var VERSION = '61'" "$SW"
 check "service worker : même version que les pages" "sw.js?v=$(echo "$SW" | grep -o "var VERSION = '[0-9]*'" | grep -o '[0-9]*')" "$(curl -s $BASE/login)"
 check "hors-ligne : scénarios du service worker" "Service worker : tout est vert" "$(node tests/test_service_worker.js 2>&1)"
 # En-tête de compte : posé pour un membre connecté, jamais sans session
@@ -2076,8 +2098,11 @@ if node -e "require('playwright')" 2>/dev/null; then
   IMPR_NAV=$(node tests/test_set_print_browser.js 2>&1)
   echo "$IMPR_NAV"
   check "impression du set : vrai navigateur" "Impression du set navigateur : tout est vert" "$IMPR_NAV"
+  JOUER_NAV=$(node tests/test_set_play_browser.js 2>&1)
+  echo "$JOUER_NAV"
+  check "mode Jouer du set : vrai navigateur" "Mode Jouer du set navigateur : tout est vert" "$JOUER_NAV"
 else
-  echo "IGNORÉ hors-ligne, ordre et impression du set : vrai navigateur (Playwright absent)"
+  echo "IGNORÉ hors-ligne, ordre, impression et mode Jouer du set : vrai navigateur (Playwright absent)"
 fi
 
 echo

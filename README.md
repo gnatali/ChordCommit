@@ -31,7 +31,8 @@ données restent chez vous.
   morceau, barrés déduits automatiquement du doigté.
 - **Transposition**, tonalité, capo, tempo, tablature, lien vidéo.
 - **Mode « Jouer »** : plein écran, défilement automatique réglable,
-  métronome, Wake Lock (l'écran ne s'éteint pas en concert).
+  métronome, Wake Lock (l'écran ne s'éteint pas en concert), liste du
+  set par-dessus la partition et titre suivant annoncé.
 - **Hors-ligne en concert** : bouton « Préparer le set hors-ligne » sur
   chaque set, pages visitées gardées aussi. Réseau d'abord, copie locale
   au bout de 3 secondes si le réseau est faible. Les copies survivent
@@ -133,8 +134,9 @@ Le hors-ligne est testé deux fois : `tests/test_service_worker.js`
 `tests/test_offline_browser.js` (vrai Chromium, réseau coupé puis lent),
 joué seulement si [Playwright](https://playwright.dev) est installé.
 Même condition pour `tests/test_set_order_browser.js` (déplacer les
-morceaux d'un set à la souris, au doigt et au clavier) et
-`tests/test_set_print_browser.js` (pages imprimées).
+morceaux d'un set à la souris, au doigt et au clavier),
+`tests/test_set_print_browser.js` (pages imprimées) et
+`tests/test_set_play_browser.js` (liste du set en mode Jouer).
 
 À chaque changement de `public/assets/` ou de `public/sw.js`, augmenter
 ensemble tous les `?v=` de `src/` (`grep -rn '?v=' src`) et `VERSION` dans
