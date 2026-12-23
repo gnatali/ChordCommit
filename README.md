@@ -99,8 +99,11 @@ php bin/create-admin.php "Votre nom" admin@example.fr 'mot-de-passe-long'
 
 Pointer ensuite la racine web du domaine sur `public/` — seul ce
 dossier doit être exposé ; `src/`, `storage/` et `config.php`
-restent hors de l'arborescence servie. Activer la redirection HTTPS
-dans `public/.htaccess` une fois le certificat en place.
+restent hors de l'arborescence servie. Avec `cookie_secure` à `true`,
+une page ouverte en `http://` se rouvre d'elle-même en `https://`
+(script dans la page, sans risque de boucle derrière un répartiteur).
+Une redirection dans `public/.htaccess` reste possible en plus, une
+fois le certificat en place.
 
 `config.php` contient les secrets (base de données, SMTP, jeton de
 synchronisation) : il est dans `.gitignore` et ne doit jamais être

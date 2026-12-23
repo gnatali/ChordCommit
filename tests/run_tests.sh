@@ -1970,6 +1970,10 @@ done
 check_absent "en-têtes : pas de HSTS sans HTTPS" "Strict-Transport-Security" "$ENTETES"
 check "en-têtes : HSTS en HTTPS" "max-age=2592000" "$(php -r 'require "src/bootstrap.php"; echo security_headers(["cookie_secure"=>true])["Strict-Transport-Security"] ?? "";')"
 
+# Page ouverte en http:// : cookies Secure refusés, donc retour en HTTPS
+check "https : page et erreur CSRF rouvertes en HTTPS" "HTTPS : tout est vert" "$(node tests/test_https.js 2>&1)"
+check_absent "https : aucun renvoi si le site est en HTTP" 'location.protocol==="http:"' "$(curl -s $BASE/login)"
+
 # Notes enharmoniques transposées, accords de l'éditeur reconnus au PDF
 check "doigtés : cache de requête et écritures" "tout est vert" "$(php tests/test_chord_cache.php 2>&1)"
 check "transposition Cb Fb E# B# et accords PDF" "tout est vert" "$(php tests/test_chords_audit.php 2>&1)"
