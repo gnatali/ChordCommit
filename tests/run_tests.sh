@@ -2,16 +2,17 @@
 # Tests d'intégration locaux : serveur PHP intégré + SQLite + curl.
 # Aucun service externe, aucun e-mail réel (mail_driver=log).
 set -u
+set +o pipefail # grep -q ferme le tuyau dès le motif trouvé : echo en SIGPIPE ferait échouer le pipeline sous pipefail (CI)
 cd "$(dirname "$0")/.."
 PORT=8791
 BASE="http://127.0.0.1:$PORT"
 PASS=0; FAIL=0
 check() { # check "nom" "motif attendu" "contenu"
-  if echo "$3" | grep -qF "$2"; then PASS=$((PASS+1)); echo "OK   $1";
+  if [[ "$3" == *"$2"* ]]; then PASS=$((PASS+1)); echo "OK   $1";
   else FAIL=$((FAIL+1)); echo "ÉCHEC $1 (motif absent : $2)"; fi
 }
 check_absent() { # check_absent "nom" "motif interdit" "contenu"
-  if echo "$3" | grep -qF "$2"; then FAIL=$((FAIL+1)); echo "ÉCHEC $1 (motif présent : $2)";
+  if [[ "$3" == *"$2"* ]]; then FAIL=$((FAIL+1)); echo "ÉCHEC $1 (motif présent : $2)";
   else PASS=$((PASS+1)); echo "OK   $1"; fi
 }
 check_before() { # check_before "nom" "premier motif" "second motif" "contenu"
@@ -552,7 +553,7 @@ check "avatar lettres : défaut initiales du nom" 'avatar-initials avatar-len-1'
 NAV=$(curl -s -b $JAR $BASE/songs)
 check "nav : avatar cliquable vers le profil" 'class="who avatar-profile-link" href="/profile"' "$NAV"
 check "nav : libellé accessible avec le nom" 'aria-label="Éditer mon profil (Admin)"' "$NAV"
-if echo "$NAV" | grep -qF '>Admin</span>'; then FAIL=$((FAIL+1)); echo "ÉCHEC nav : nom encore affiché"; else PASS=$((PASS+1)); echo "OK   nav : nom remplacé par l'avatar"; fi
+if [[ "$NAV" == *'>Admin</span>'* ]]; then FAIL=$((FAIL+1)); echo "ÉCHEC nav : nom encore affiché"; else PASS=$((PASS+1)); echo "OK   nav : nom remplacé par l'avatar"; fi
 check "nav : bouton Sortir conservé" "Sortir" "$NAV"
 TOKEN=$(csrf $JAR /admin/members/2/edit)
 curl -s -b $JAR -o /dev/null --data-urlencode "csrf=$TOKEN" --data-urlencode "avatar_initials=GéR" \
