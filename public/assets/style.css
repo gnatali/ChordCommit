@@ -709,3 +709,27 @@ dialog.play-list::backdrop { background: rgba(0,0,0,.5); }
 .play-list .pos { flex: 0 0 26px; text-align: right; color: #aab0bd; }
 .play-list .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 480px) { dialog.play-list { width: calc(100vw - 48px); } }
+
+/* Répertoire à côté du set (v62) : grand écran seulement, où il remplace
+   le formulaire d'ajout. Ailleurs, rien ne change. */
+.set-songs { display: none; }
+@media (min-width: 1100px) {
+  main:has(.set-songs:not([hidden])) { max-width: 1280px; }
+  .set-songs-on .set-edit { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 32px; align-items: start; }
+  .set-songs-on .set-add { display: none; }
+  .set-songs:not([hidden]) { display: flex; flex-direction: column; position: sticky; top: 84px; margin-top: 22px;
+    height: calc(100dvh - 180px); min-height: 320px; padding: 14px; background: #1d2026; border: 1px solid #2a2e37; border-radius: 12px; }
+  .set-songs h2 { margin: 0; font-size: 22px; color: #ffd479; }
+  .set-songs label { display: flex; align-items: center; gap: 10px; margin-top: 10px; white-space: nowrap; font-size: 16px; }
+  .set-songs label select { margin: 0; flex: 1; }
+  .set-songs p { margin: 10px 0 4px; font-size: 15px; }
+  .set-songs ul { flex: 1; min-height: 0; margin: 0 -6px; padding: 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
+  .set-songs li { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 0; border-bottom: 1px solid #2a2e37; cursor: grab; }
+  .set-songs li[hidden], .set-songs .badge[hidden] { display: none; }
+  .set-songs .set-grip { display: grid; place-items: center; flex-basis: 34px; }
+  .set-songs .t { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+  .set-songs small { display: block; color: #aab0bd; font-size: 14px; }
+  .set-songs .badge { flex: 0 0 auto; padding: 1px 8px; font-size: 13px; color: #a8d99c; }
+  .set-dragging .set-songs li { cursor: grabbing; }
+  .set-order-blocked .set-songs button { visibility: hidden; }
+}

@@ -46,7 +46,7 @@ function set_offline_html(array $set, array $items, array $user): string
         . e(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '" hidden>'
         . '<button type="button" id="set-offline-btn">Préparer le set hors-ligne</button> '
         . '<span class="muted" id="set-offline-msg" role="status"></span></div>'
-        . '<script src="/assets/set-offline.js?v=61" defer></script>';
+        . '<script src="/assets/set-offline.js?v=62" defer></script>';
 }
 
 function can_edit_set(array $set, array $user): bool
@@ -323,19 +323,24 @@ function set_first_items(array $user): array
     return $first;
 }
 
-/** Titre et résumé, communs à la lecture et à l'édition. */
-function set_header_html(array $set, array $items): string
+/** « 15 août 2026 · Calvignac · 12 morceaux · 40:04 · partagé · brouillon » */
+function set_infos_text(array $set, array $items): string
 {
     [$seconds, $missing] = set_durations($items);
-    $infos = array_filter([
+    return implode(' · ', array_filter([
         set_date_text($set['event_date']),
         (string)($set['place'] ?? ''),
         set_count_text(count($items), $seconds, $missing),
         $set['visibility'] === 'shared' ? 'partagé' : 'privé',
         $set['status'] === 'final' ? 'figé' : 'brouillon',
-    ], fn($x) => $x !== '');
+    ], fn($x) => $x !== ''));
+}
+
+/** Titre et résumé, communs à la lecture et à l'édition. */
+function set_header_html(array $set, array $items): string
+{
     return '<p class="set-back"><a href="/sets">‹ Sets</a></p><h1>' . e($set['name']) . '</h1>'
-        . '<p class="muted">' . e(implode(' · ', $infos)) . '</p>';
+        . '<p class="muted" id="set-summary">' . e(set_infos_text($set, $items)) . '</p>';
 }
 
 /** $partId : repère de l'édition, où la durée change sans recharger. */
@@ -391,7 +396,7 @@ function set_item_html(array $set, array $it, int $number, array $user, bool $li
 function set_item_edit_html(array $set, array $it, int $number, array $user): string
 {
     $action = '/sets/' . (int)$set['id'] . '/items/' . (int)$it['id'];
-    return '<li class="set-item" data-item="' . (int)$it['id'] . '" data-title="' . e($it['title']) . '">'
+    return '<li class="set-item" data-item="' . (int)$it['id'] . '" data-song="' . e($it['song_uuid']) . '" data-title="' . e($it['title']) . '">'
         . '<details><summary>' . set_item_html($set, $it, $number, $user, false) . '</summary>'
         . '<form method="post" action="' . $action . '">' . csrf_field()
         . '<div class="form-grid form-grid-compact">'
@@ -422,11 +427,35 @@ function set_item_edit_html(array $set, array $it, int $number, array $user): st
         . '<button class="danger-btn">Retirer du set</button></form></details></li>';
 }
 
-/** Le contenu du set change : toute page d'édition déjà ouverte est périmée. */
-function set_touch(int $setId): void
+/**
+ * Le contenu du set change : toute page d'édition déjà ouverte est périmée.
+ * Avec $revision, n'agit que si le set n'a pas changé depuis et n'est pas
+ * figé ; faux sinon. En première écriture d'une transaction, verrouille le
+ * set : deux envois simultanés ne peuvent pas passer tous les deux.
+ */
+function set_touch(int $setId, ?int $revision = null): bool
 {
-    db()->prepare('UPDATE partitions_sets SET revision = revision + 1, updated_at = ? WHERE id = ?')
-        ->execute([now(), $setId]);
+    $st = db()->prepare('UPDATE partitions_sets SET revision = revision + 1, updated_at = ? WHERE id = ?'
+        . ($revision !== null ? " AND revision = ? AND status <> 'final' AND deleted_at IS NULL" : ''));
+    $st->execute([now(), $setId, ...($revision !== null ? [$revision] : [])]);
+    return $st->rowCount() === 1;
+}
+
+/** Textes de l'écran d'édition à rafraîchir après un changement sans rechargement. */
+function set_edit_state(array $set, int $revision, array $user): array
+{
+    $items = set_items((int)$set['id'], $user);
+    $durations = $confirms = [];
+    foreach (set_sections((int)$set['id'], $items) as $s) {
+        if ($s['kind'] === 'set') {
+            $durations[$s['id']] = set_duration_text(...set_durations($s['items']));
+            $confirms[$s['id']] = set_part_confirm($s);
+        }
+    }
+    // Liste « sans partie » vidée : absente des parties, sa durée s'efface.
+    $durations[0] ??= '';
+    return ['revision' => $revision, 'infos' => set_infos_text($set, $items),
+            'durations' => (object)$durations, 'confirms' => (object)$confirms];
 }
 
 /**
@@ -454,12 +483,7 @@ function save_set_order(array $set, array $body, array $user): array
     }
     db()->beginTransaction();
     try {
-        // Première écriture de la transaction : elle verrouille le set, deux
-        // envois simultanés ne peuvent pas passer tous les deux.
-        $st = db()->prepare("UPDATE partitions_sets SET revision = revision + 1, updated_at = ?
-                              WHERE id = ? AND revision = ? AND status <> 'final' AND deleted_at IS NULL");
-        $st->execute([now(), $setId, is_int($body['revision'] ?? null) ? $body['revision'] : 0]);
-        if ($st->rowCount() !== 1) {
+        if (!set_touch($setId, is_int($body['revision'] ?? null) ? $body['revision'] : 0)) {
             db()->rollBack();
             return [409, ['error' => 'Ce set a été modifié ailleurs entre-temps.']];
         }
@@ -496,11 +520,18 @@ function save_set_order(array $set, array $body, array $user): array
         }
         throw $e;
     }
-    $durations = array_fill_keys(array_keys($order), '');
-    foreach (set_items_by_part(set_items($setId, $user)) as $group) {
-        $durations[$group['part_id']] = set_duration_text(...set_durations($group['items']));
-    }
-    return [200, ['revision' => $body['revision'] + 1, 'durations' => (object)$durations]];
+    return [200, set_edit_state($set, $body['revision'] + 1, $user)];
+}
+
+function set_part_confirm(array $section): string
+{
+    $songCount = count($section['items']);
+    return 'Supprimer ' . ($section['kind'] === 'pause' ? 'la pause' : 'la partie') . ' « ' . $section['label'] . ' »'
+        . match (true) {
+            $songCount === 0 => '',
+            $songCount === 1 => ' et retirer son morceau du set',
+            default => ' et retirer ses ' . $songCount . ' morceaux du set',
+        } . ' ?';
 }
 
 /** Renommer, déplacer ou supprimer une partie ou une pause. */
@@ -509,13 +540,6 @@ function set_part_form_html(string $url, array $section, bool $first, bool $last
     $action = $url . '/parts/' . $section['id'];
     $pause = $section['kind'] === 'pause';
     $what = $pause ? 'la pause' : 'la partie';
-    $songCount = count($section['items']);
-    $confirm = 'Supprimer ' . $what . ' « ' . $section['label'] . ' »'
-        . match (true) {
-            $songCount === 0 => '',
-            $songCount === 1 => ' et retirer son morceau du set',
-            default => ' et retirer ses ' . $songCount . ' morceaux du set',
-        } . ' ?';
     $move = fn(string $dir, string $text, bool $on): string => $on
         ? '<form method="post" action="' . $action . '/move" class="inline">' . csrf_field()
           . '<button class="small" name="dir" value="' . $dir . '">' . $text . '</button></form> ' : '';
@@ -527,7 +551,8 @@ function set_part_form_html(string $url, array $section, bool $first, bool $last
         . '<div class="set-actions">'
         . $move('up', 'Placer avant', !$first) . $move('down', 'Placer après', !$last)
         . ($deletable
-            ? '<form method="post" action="' . $action . '/delete" class="inline" data-confirm="' . e($confirm)
+            ? '<form method="post" action="' . $action . '/delete" class="inline" data-part-delete="' . $section['id']
+              . '" data-confirm="' . e(set_part_confirm($section))
               . '" onsubmit="return confirm(this.dataset.confirm)">' . csrf_field()
               . '<button class="small danger-btn">Supprimer ' . $what . '</button></form>' : '')
         . '</div></details>';
