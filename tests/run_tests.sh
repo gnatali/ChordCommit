@@ -348,6 +348,14 @@ check "surcharge non cochée refusée" "Variante non cochée pour Gérard" "$(cu
 SETPAGE=$(curl -s -b $JAR $BASE/sets/1)
 check "durée surchargée du set" "4:00 (adaptée)" "$SETPAGE"
 check "durée totale calculée" "Durée totale : 4:00" "$SETPAGE"
+check "liste des sets : nombre et durée adaptée" "1 morceaux · 4:00" "$(curl -s -b $JAR $BASE/sets)"
+SONG_VIS() { php -r '$p=new PDO("sqlite:storage/test.sqlite"); $p->prepare("UPDATE partitions_songs SET visibility=? WHERE uuid=?")->execute([$argv[1],$argv[2]]);' "$1" "$UUID"; }
+SONG_VIS private
+check "liste des sets : privée d'un autre non comptée" "0 morceaux<" "$(curl -s -b $JAR2 $BASE/sets)"
+check "liste des sets : privée comptée pour l'admin" "1 morceaux · 4:00" "$(curl -s -b $JAR $BASE/sets)"
+SONG_VIS public
+check "set : listes de variantes envoyées une fois" 'data-member-id="2"' "${SETPAGE##*<template id=\"variant-options\">}"
+check_absent "set : pas de liste de variantes par morceau" 'data-member-id' "${SETPAGE%%<template id=\"variant-options\">*}"
 check "surcharge configuration visible" "Gérard : 12 Cordes *" "$SETPAGE"
 check_absent "set : plus de surcharge percussion" "Surcharge percussion" "$SETPAGE"
 check "tonalité transposée dans le set" ">A<" "$SETPAGE"
@@ -1786,6 +1794,7 @@ check_absent "en-têtes : pas de HSTS sans HTTPS" "Strict-Transport-Security" "$
 check "en-têtes : HSTS en HTTPS" "max-age=2592000" "$(php -r 'require "src/bootstrap.php"; echo security_headers(["cookie_secure"=>true])["Strict-Transport-Security"] ?? "";')"
 
 # Notes enharmoniques transposées, accords de l'éditeur reconnus au PDF
+check "doigtés : cache de requête et écritures" "tout est vert" "$(php tests/test_chord_cache.php 2>&1)"
 check "transposition Cb Fb E# B# et accords PDF" "tout est vert" "$(php tests/test_chords_audit.php 2>&1)"
 
 JOURNAL=$(curl -s -b $JAR $BASE/journal)
