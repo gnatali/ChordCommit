@@ -28,7 +28,7 @@ function set_or_404(int $id, array $user): array
 
 /**
  * Bouton « Préparer le set hors-ligne » (public/assets/set-offline.js) :
- * la page du set, la liste des sets, et pour chaque morceau le mode Jouer
+ * la page du set, son impression, la liste des sets, et pour chaque morceau le mode Jouer
  * du set et la fiche, où mène la croix du mode Jouer.
  */
 function set_offline_html(array $set, array $items, array $user): string
@@ -41,12 +41,12 @@ function set_offline_html(array $set, array $items, array $user): string
         ]];
     }
     $data = ['compte' => offline_account_key($user),
-             'pages' => ['/sets/' . (int)$set['id'], '/sets'], 'morceaux' => $songs];
+             'pages' => ['/sets/' . (int)$set['id'], '/sets', '/sets/' . (int)$set['id'] . '/print'], 'morceaux' => $songs];
     return '<div class="set-offline" id="set-offline" data-set="'
         . e(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '" hidden>'
         . '<button type="button" id="set-offline-btn">Préparer le set hors-ligne</button> '
         . '<span class="muted" id="set-offline-msg" role="status"></span></div>'
-        . '<script src="/assets/set-offline.js?v=59" defer></script>';
+        . '<script src="/assets/set-offline.js?v=60" defer></script>';
 }
 
 function can_edit_set(array $set, array $user): bool
@@ -132,6 +132,30 @@ function set_items_by_part(array $items): array
         $groups[$id]['items'][] = $it;
     }
     return array_values($groups);
+}
+
+/**
+ * Le set dans l'ordre : parties, vides comprises, et pauses. Les morceaux
+ * sans partie viennent en premier, sous l'identifiant 0.
+ *
+ * @return array<int, array{id:int, kind:string, label:string, duration:?int, items:array}>
+ */
+function set_sections(int $setId, array $items): array
+{
+    $byPart = array_column(set_items_by_part($items), null, 'part_id');
+    $sections = [];
+    if (isset($byPart[0])) {
+        $sections[] = ['id' => 0, 'kind' => 'set', 'label' => $byPart[0]['label'],
+                       'duration' => null, 'items' => $byPart[0]['items']];
+    }
+    $st = db()->prepare('SELECT * FROM partitions_set_parts WHERE set_id = ? ORDER BY sort_order, id');
+    $st->execute([$setId]);
+    foreach ($st->fetchAll() as $p) {
+        $sections[] = ['id' => (int)$p['id'], 'kind' => $p['kind'], 'label' => $p['label'],
+                       'duration' => $p['duration_seconds'] !== null ? (int)$p['duration_seconds'] : null,
+                       'items' => $byPart[(int)$p['id']]['items'] ?? []];
+    }
+    return $sections;
 }
 
 /** « 12 morceaux · 40:04 + 2 sans durée » : une durée manquante se voit. */
@@ -251,9 +275,16 @@ function set_part_heading(string $label, array $items, ?int $partId = null): str
         . e(set_duration_text(...set_durations($items))) . '</span></div>';
 }
 
+function set_pause_html(array $section): string
+{
+    return '<div class="set-pause"><span>' . e($section['label']) . '</span>'
+        . ($section['duration'] ? '<span class="muted">' . fmt_duration($section['duration']) . '</span>' : '') . '</div>';
+}
+
 /** Une ligne de morceau ; en édition, le titre n'est pas un lien. */
 function set_item_html(array $set, array $it, int $number, array $user, bool $link = true): string
 {
+    $title = $it['highlight'] ? '<mark>' . e($it['title']) . '</mark>' : e($it['title']);
     $badges = [];
     foreach ($it['configs'] as $c) {
         $badges[] = '<span class="badge badge-member" style="background:'
@@ -271,8 +302,8 @@ function set_item_html(array $set, array $it, int $number, array $user, bool $li
         $badges[] = '<span class="badge">' . e($it['recording']) . '</span>';
     }
     return '<div class="set-line"><span class="pos">' . $number . '</span>'
-        . ($link ? '<a class="set-song" href="' . e(set_play_url((int)$set['id'], $it)) . '">' . e($it['title']) . '</a> '
-            : '<span class="set-song">' . e($it['title']) . '</span> ')
+        . ($link ? '<a class="set-song" href="' . e(set_play_url((int)$set['id'], $it)) . '">' . $title . '</a> '
+            : '<span class="set-song">' . $title . '</span> ')
         . song_visibility_badge(['visibility' => $it['song_visibility'],
               'owner_member_id' => $it['owner_member_id']], $user)
         . '<span class="muted set-time">' . ($it['effective_duration'] !== null
@@ -300,7 +331,9 @@ function set_item_edit_html(array $set, array $it, int $number, array $user): st
         . '<label>Enregistrement <select name="recording"><option value="">—</option>'
         . '<option' . ($it['recording'] === 'record' ? ' selected' : '') . '>record</option>'
         . '<option' . ($it['recording'] === 'multitrack' ? ' selected' : '') . '>multitrack</option></select></label>'
-        . '<label class="field-wide">Note libre <input name="note" value="' . e($it['note'] ?? '') . '"></label></div>'
+        . '<label class="field-wide">Note libre <input name="note" value="' . e($it['note'] ?? '') . '"></label>'
+        . '<label class="check field-wide"><input type="checkbox" name="highlight" value="1"'
+        . ($it['highlight'] ? ' checked' : '') . '> Surligner dans la liste et à l’impression</label></div>'
         . '<button>Enregistrer</button></form>'
         . '<form method="post" action="' . $action . '/override-config" class="variant-override-form">' . csrf_field()
         . '<div class="form-grid">'
@@ -358,7 +391,7 @@ function save_set_order(array $set, array $body, array $user): array
             db()->rollBack();
             return [409, ['error' => 'Ce set a été modifié ailleurs entre-temps.']];
         }
-        $st = db()->prepare('SELECT id FROM partitions_set_parts WHERE set_id = ?');
+        $st = db()->prepare("SELECT id FROM partitions_set_parts WHERE set_id = ? AND kind = 'set'");
         $st->execute([$setId]);
         $partIds = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
         $visible = array_map(fn($it) => (int)$it['id'], set_items($setId, $user));
@@ -398,35 +431,53 @@ function save_set_order(array $set, array $body, array $user): array
     return [200, ['revision' => $body['revision'] + 1, 'durations' => (object)$durations]];
 }
 
-/** Renommer, déplacer ou supprimer une partie. */
-function set_part_form_html(string $url, array $part, int $rank, int $partCount, int $songCount): string
+/** Renommer, déplacer ou supprimer une partie ou une pause. */
+function set_part_form_html(string $url, array $section, bool $first, bool $last, bool $deletable): string
 {
-    $action = $url . '/parts/' . (int)$part['id'];
-    $confirm = 'Supprimer la partie « ' . $part['label'] . ' »'
-        . ($songCount > 0 ? ' et retirer ses ' . $songCount . ($songCount > 1 ? ' morceaux' : ' morceau') . ' du set' : '') . ' ?';
-    if ($songCount === 1) {
-        $confirm = str_replace('ses 1 morceau', 'son morceau', $confirm);
-    }
+    $action = $url . '/parts/' . $section['id'];
+    $pause = $section['kind'] === 'pause';
+    $what = $pause ? 'la pause' : 'la partie';
+    $songCount = count($section['items']);
+    $confirm = 'Supprimer ' . $what . ' « ' . $section['label'] . ' »'
+        . match (true) {
+            $songCount === 0 => '',
+            $songCount === 1 => ' et retirer son morceau du set',
+            default => ' et retirer ses ' . $songCount . ' morceaux du set',
+        } . ' ?';
     $move = fn(string $dir, string $text, bool $on): string => $on
         ? '<form method="post" action="' . $action . '/move" class="inline">' . csrf_field()
           . '<button class="small" name="dir" value="' . $dir . '">' . $text . '</button></form> ' : '';
-    return '<details class="set-part-edit"><summary>Modifier la partie</summary>'
+    return '<details class="set-part-edit"><summary>Modifier ' . $what . '</summary>'
         . '<form method="post" action="' . $action . '">' . csrf_field()
-        . '<label class="field-medium">Nom de la partie <input name="label" required maxlength="255" value="'
-        . e($part['label']) . '"></label><button>Renommer</button></form>'
+        . '<label class="field-medium">Nom de ' . $what . ' <input name="label" required maxlength="255" value="'
+        . e($section['label']) . '"></label>' . ($pause ? set_pause_minutes_field($section['duration']) : '')
+        . '<button>' . ($pause ? 'Enregistrer la pause' : 'Renommer') . '</button></form>'
         . '<div class="set-actions">'
-        . $move('up', 'Placer avant', $rank > 0) . $move('down', 'Placer après', $rank < $partCount - 1)
-        . ($partCount > 1
+        . $move('up', 'Placer avant', !$first) . $move('down', 'Placer après', !$last)
+        . ($deletable
             ? '<form method="post" action="' . $action . '/delete" class="inline" data-confirm="' . e($confirm)
               . '" onsubmit="return confirm(this.dataset.confirm)">' . csrf_field()
-              . '<button class="small danger-btn">Supprimer la partie</button></form>' : '')
+              . '<button class="small danger-btn">Supprimer ' . $what . '</button></form>' : '')
         . '</div></details>';
 }
 
-function set_part_label(array $post): string
+function set_pause_minutes_field(?int $seconds): string
+{
+    return '<label class="field-medium">Durée en minutes, facultative <input type="number" name="minutes" min="0" max="600" value="'
+        . ($seconds ? intdiv($seconds, 60) : '') . '"></label>';
+}
+
+/** Durée d'une pause reçue en minutes ; vide, nulle ou illisible -> null. */
+function set_pause_seconds(array $post): ?int
+{
+    $minutes = trim((string)($post['minutes'] ?? ''));
+    return ctype_digit($minutes) && (int)$minutes > 0 ? min(600, (int)$minutes) * 60 : null;
+}
+
+function set_part_label(array $post, string $default = 'Partie'): string
 {
     $label = mb_substr(trim((string)($post['label'] ?? '')), 0, 255);
-    return $label !== '' ? $label : 'Partie';
+    return $label !== '' ? $label : $default;
 }
 
 /** Champs nom, date, lieu, visibilité ; $set null à la création. */
@@ -502,8 +553,8 @@ function duplicate_set(array $set, array $infos, array $user): int
         $st = db()->prepare('SELECT * FROM partitions_set_parts WHERE set_id = ? ORDER BY sort_order');
         $st->execute([$set['id']]);
         foreach ($st->fetchAll() as $p) {
-            db()->prepare('INSERT INTO partitions_set_parts (set_id, label, sort_order) VALUES (?,?,?)')
-                ->execute([$newId, $p['label'], $p['sort_order']]);
+            db()->prepare('INSERT INTO partitions_set_parts (set_id, label, sort_order, kind, duration_seconds) VALUES (?,?,?,?,?)')
+                ->execute([$newId, $p['label'], $p['sort_order'], $p['kind'], $p['duration_seconds']]);
             $partMap[$p['id']] = (int)db()->lastInsertId();
         }
         $st = db()->prepare('SELECT i.*, s.owner_member_id, s.visibility AS song_visibility
@@ -522,11 +573,11 @@ function duplicate_set(array $set, array $infos, array $user): int
                 continue;
             }
             db()->prepare('INSERT INTO partitions_set_items
-                (set_id, part_id, position, song_uuid, transpose_semitones, capo, note, choir_level, recording, duration_override_seconds)
-                VALUES (?,?,?,?,?,?,?,?,?,?)')
+                (set_id, part_id, position, song_uuid, transpose_semitones, capo, note, choir_level, recording, duration_override_seconds, highlight)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)')
                 ->execute([$newId, $partMap[$it['part_id']] ?? null, $it['position'], $it['song_uuid'],
                            $it['transpose_semitones'], $it['capo'], $it['note'], $it['choir_level'],
-                           $it['recording'], $it['duration_override_seconds']]);
+                           $it['recording'], $it['duration_override_seconds'], $it['highlight']]);
             $newItem = (int)db()->lastInsertId();
             db()->prepare('INSERT INTO partitions_set_item_configs (set_item_id, member_id, config_option_id)
                            SELECT ?, member_id, config_option_id FROM partitions_set_item_configs WHERE set_item_id = ?')

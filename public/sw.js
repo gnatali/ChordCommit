@@ -13,14 +13,15 @@
 // Pages : réseau d'abord ; si la page complète n'est pas là au bout de
 // 3 secondes, la copie locale est affichée et mise à jour en arrière-plan.
 // Les POST ne sont jamais mis en cache.
-var VERSION = '59'; // à augmenter avec les ?v= de index.php
+var VERSION = '60'; // à augmenter avec les ?v= de index.php
 var DELAI_RESEAU = 3000;
 var ASSETS = 'partitions-assets';
 var PAGES = 'partitions-pages-';
 var ETAT = 'partitions-etat';
 var CLE_COMPTE = '/__compte-hors-ligne';
 var EN_TETE_COMPTE = 'X-Hors-Ligne-Compte';
-var VERSIONNES = ['/assets/style.css', '/assets/play.js', '/assets/set-song-picker.js', '/assets/set-offline.js', '/assets/set-order.js'];
+var VERSIONNES = ['/assets/style.css', '/assets/play.js', '/assets/set-song-picker.js', '/assets/set-offline.js', '/assets/set-order.js',
+  '/assets/set-print.js', '/assets/set-print.css'];
 var CORE = VERSIONNES.map(function (p) { return p + '?v=' + VERSION; })
   .concat(['/assets/favicon.svg', '/manifest.webmanifest']);
 var VERSIONS_GARDEES = 5; // une page ancienne garde le style et le script de sa version
@@ -32,7 +33,7 @@ var file = Promise.resolve(); // changements de compte, un à la fois
 
 function estPageGardee(url) {
   return /^\/(sets|songs)$/.test(url.pathname) && url.search === ''
-    || /^\/sets\/\d+(\/pdf)?$/.test(url.pathname)
+    || /^\/sets\/\d+(\/pdf|\/print)?$/.test(url.pathname)
     || /^\/songs\/[0-9a-f-]{36}(\/play|\/pdf)?$/.test(url.pathname)
     || /^\/members\/\d+\/avatar$/.test(url.pathname);
 }

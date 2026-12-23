@@ -39,7 +39,8 @@ données restent chez vous.
 - **Sets de concert** partagés ou privés, liste par groupes (à venir,
   sans date, passés), lecture séparée de l'édition, parties, durées calculées,
   morceaux rangés par glisser-déposer (souris, doigt ou clavier) avec
-  enregistrement immédiat et annulation,
+  enregistrement immédiat et annulation, pauses, morceaux surlignés,
+  impression en trois présentations (affiche, conducteur, scène),
   annotations du groupe (« qui joue quoi »), variantes de jeu par
   membre et par morceau (Slide, 12 cordes, Cajon…) avec surcharges
   par set.
@@ -131,8 +132,9 @@ Le hors-ligne est testé deux fois : `tests/test_service_worker.js`
 (réseau et caches simulés, toujours joué) et
 `tests/test_offline_browser.js` (vrai Chromium, réseau coupé puis lent),
 joué seulement si [Playwright](https://playwright.dev) est installé.
-Même condition pour `tests/test_set_order_browser.js`, qui déplace les
-morceaux d'un set à la souris, au doigt et au clavier.
+Même condition pour `tests/test_set_order_browser.js` (déplacer les
+morceaux d'un set à la souris, au doigt et au clavier) et
+`tests/test_set_print_browser.js` (pages imprimées).
 
 À chaque changement de `public/assets/` ou de `public/sw.js`, augmenter
 ensemble tous les `?v=` de `src/` (`grep -rn '?v=' src`) et `VERSION` dans
@@ -169,7 +171,7 @@ src/bootstrap.php    config, PDO, session, CSRF, journal, e-mails, rendu
 src/routes/          une page ou action par bloc, un fichier par domaine
                      (auth, songs, sets, deposits, admin, api…)
 src/page.php         gabarit HTML commun et réponses JSON
-src/songs.php, sets.php, deposits.php, members.php, avatars.php,
+src/songs.php, sets.php, set_print.php, deposits.php, members.php, avatars.php,
     variants.php, sync.php, passkey_pages.php, editor_page.php
                      fonctions de chaque domaine, utilisées par les routes
 src/editor.php       modèle d'édition sans perte des accords/paroles
