@@ -256,7 +256,7 @@ $csrf = $laurent->csrf('/profile');
 [$status, , $body] = $laurent->req('POST', '/passkeys/client-error',
     ['csrf' => $csrf, 'context' => 'register', 'name' => 'NotAllowedError',
      'message' => 'test diagnostic'], true);
-$dbTmp = new PDO('sqlite:' . dirname(__DIR__) . '/storage/test.sqlite');
+$dbTmp = require __DIR__ . '/base_test.php';
 $journalRow = $dbTmp->query("SELECT detail FROM partitions_journal
     WHERE action = 'passkey.client_error' ORDER BY id DESC LIMIT 1")->fetchColumn();
 mark('passkey erreur client journalisée', $status === 200
@@ -279,7 +279,7 @@ mark('passkey renommage replié',
     && str_contains($profile, '>Annuler</a>')
     && str_contains($profile, 'class="passkey-revoke-btn"'));
 // Renommage toujours fonctionnel depuis la carte.
-$dbCard = new PDO('sqlite:' . dirname(__DIR__) . '/storage/test.sqlite');
+$dbCard = require __DIR__ . '/base_test.php';
 $cardCredId = (int)$dbCard->query('SELECT id FROM partitions_passkey_credentials ORDER BY id DESC LIMIT 1')->fetchColumn();
 $csrf = $laurent->csrf('/profile');
 $laurent->req('POST', "/profile/passkeys/$cardCredId/rename",
@@ -346,7 +346,7 @@ mark('passkey compteur qui recule refusé', $status === 400
     && str_contains($res['error'] ?? '', 'Compteur'));
 
 // --- 4. Révocation par le membre, puis refus ---
-$db = new PDO('sqlite:' . dirname(__DIR__) . '/storage/test.sqlite');
+$db = require __DIR__ . '/base_test.php';
 $credRowId = (int)$db->query('SELECT id FROM partitions_passkey_credentials ORDER BY id DESC LIMIT 1')->fetchColumn();
 $csrf = $laurent->csrf('/profile');
 $laurent->req('POST', "/profile/passkeys/$credRowId/revoke", ['csrf' => $csrf]);

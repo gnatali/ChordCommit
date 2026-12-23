@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
-# Tests d'intégration locaux : serveur PHP intégré + SQLite + curl.
-# Aucun service externe, aucun e-mail réel (mail_driver=log).
+# Tests d'intégration locaux : serveur PHP intégré + curl, sur SQLite par
+# défaut. Aucun service externe, aucun e-mail réel (mail_driver=log).
+#
+# Pour jouer la même suite sur MySQL/MariaDB, fournir une base VIDE :
+#   CHORDCOMMIT_TEST_DSN='mysql:host=127.0.0.1;dbname=test;charset=utf8mb4' \
+#   CHORDCOMMIT_TEST_USER=... CHORDCOMMIT_TEST_PASSWORD=... bash tests/run_tests.sh
+# Une base contenant déjà des tables est refusée : rien n'y est effacé.
 set -u
 set +o pipefail # grep -q ferme le tuyau dès le motif trouvé : echo en SIGPIPE ferait échouer le pipeline sous pipefail (CI)
 cd "$(dirname "$0")/.."
@@ -33,12 +38,18 @@ check_before() { # check_before "nom" "premier motif" "second motif" "contenu"
   else FAIL=$((FAIL+1)); echo "ÉCHEC $1 ($2 pas avant $3)"; fi
 }
 
+export CHORDCOMMIT_TEST_DSN="${CHORDCOMMIT_TEST_DSN:-}"
+case "$CHORDCOMMIT_TEST_DSN" in
+  ''|mysql:*) ;;
+  *) echo "CHORDCOMMIT_TEST_DSN doit commencer par mysql: (ou rester vide pour SQLite)"; exit 1 ;;
+esac
 rm -f storage/test.sqlite storage/mail.log
 cat > config.php <<'EOF'
 <?php
 return [
-    'db_dsn' => 'sqlite:' . __DIR__ . '/storage/test.sqlite',
-    'db_user' => null, 'db_password' => null,
+    'db_dsn' => getenv('CHORDCOMMIT_TEST_DSN') ?: 'sqlite:' . __DIR__ . '/storage/test.sqlite',
+    'db_user' => getenv('CHORDCOMMIT_TEST_USER') ?: null,
+    'db_password' => getenv('CHORDCOMMIT_TEST_PASSWORD') ?: null,
     'sync_token' => 'jeton-de-test-local',
     'base_url' => 'http://127.0.0.1:8791',
     'mail_from' => 'partitions@example.fr',
@@ -50,11 +61,28 @@ return [
 ];
 EOF
 
+# Une base MySQL fournie doit être joignable et vide (jamais une vraie base).
+if [ -n "$CHORDCOMMIT_TEST_DSN" ]; then
+  php -r '
+    try { $p = require "tests/base_test.php"; $n = count($p->query("SHOW TABLES")->fetchAll()); }
+    catch (Throwable $e) { fwrite(STDERR, "Base de test injoignable : " . $e->getMessage() . "\n"); exit(1); }
+    if ($n > 0) { fwrite(STDERR, "Base de test refusée : elle contient déjà $n table(s).\n"); exit(1); }
+    echo "Base de test : MySQL/MariaDB ", $p->query("SELECT VERSION()")->fetchColumn(), "\n";
+  ' || exit 1
+else
+  echo "Base de test : SQLite"
+fi
+
+# Avant les migrations : sur MySQL, ce test emprunte la base vide puis la vide.
+VARIANT_OUT=$(php tests/test_variant_migration.php 2>&1)
+check "migration 014 : fusion héritée 5B" "Migration variante : tout est vert" "$VARIANT_OUT"
+grep -v '^OK' <<<"$VARIANT_OUT" | grep -v 'tout est vert'
+
 php bin/migrate.php > /tmp/migrate.out 2>&1
 check "migrations appliquées" "001_init : appliquée" "$(cat /tmp/migrate.out)"
+check "migrations menées à terme" "Migrations terminées." "$(cat /tmp/migrate.out)"
 php bin/migrate.php > /tmp/migrate2.out 2>&1
 check "migrations idempotentes" "déjà appliquée" "$(cat /tmp/migrate2.out)"
-check "migration 014 : fusion héritée 5B" "Migration variante : tout est vert" "$(php tests/test_variant_migration.php)"
 check "config e-mail : smtp_from dissocié de smtp_user" "Config e-mail : tout est vert" "$(php tests/test_mail_config.php)"
 check "recherche morceau set : filtre accents/auteur" "Recherche morceau set : tout est vert" "$(node tests/test_set_song_picker.js 2>&1)"
 
@@ -80,7 +108,7 @@ api_create_song() { # JSON d'UNE fiche -> POST /api/sync/republish mode=create
 seed_fixture_song() { # JSON d'UNE fiche -> upsert direct SQLite de test
   FIXTURE_JSON="$1" php -r '
     $s=json_decode(getenv("FIXTURE_JSON"),true);
-    $p=new PDO("sqlite:storage/test.sqlite");
+    $p=require "tests/base_test.php";
     $st=$p->prepare("SELECT * FROM partitions_songs WHERE uuid=?");
     $st->execute([$s["uuid"]]); $old=$st->fetch(PDO::FETCH_ASSOC) ?: [];
     $v=function($k) use ($s,$old){ return array_key_exists($k,$s)?$s[$k]:($old[$k]??null); };
@@ -94,7 +122,7 @@ seed_fixture_song() { # JSON d'UNE fiche -> upsert direct SQLite de test
   '
 }
 delete_fixture_song() {
-  FIXTURE_UUID="$1" php -r '$p=new PDO("sqlite:storage/test.sqlite"); $p->prepare("UPDATE partitions_songs SET deleted_at=? WHERE uuid=?")->execute([date("Y-m-d H:i:s"),getenv("FIXTURE_UUID")]);'
+  FIXTURE_UUID="$1" php -r '$p=require "tests/base_test.php"; $p->prepare("UPDATE partitions_songs SET deleted_at=? WHERE uuid=?")->execute([date("Y-m-d H:i:s"),getenv("FIXTURE_UUID")]);'
 }
 
 # Connexion admin
@@ -165,9 +193,9 @@ curl -s -b $JAR -o /dev/null --data-urlencode "csrf=$TOKEN" -d "label=12 Cordes&
 TOKEN=$(csrf $JAR /admin)
 curl -s -b $JAR -o /dev/null --data-urlencode "csrf=$TOKEN" -d "label=Cajon&color=%23000000" $BASE/admin/variants
 check "catalogue variantes : doublon refusé" "existe déjà" "$(curl -s -b $JAR $BASE/admin)"
-SLIDE_ID=$(php -r '$p=new PDO("sqlite:storage/test.sqlite"); echo $p->query("SELECT id FROM partitions_config_options WHERE label='\''Slide'\''")->fetchColumn();')
-DOUZE_ID=$(php -r '$p=new PDO("sqlite:storage/test.sqlite"); echo $p->query("SELECT id FROM partitions_config_options WHERE label='\''12 Cordes'\''")->fetchColumn();')
-CAJON_ID=$(php -r '$p=new PDO("sqlite:storage/test.sqlite"); echo $p->query("SELECT id FROM partitions_config_options WHERE label='\''Cajon'\''")->fetchColumn();')
+SLIDE_ID=$(php -r '$p=require "tests/base_test.php"; echo $p->query("SELECT id FROM partitions_config_options WHERE label='\''Slide'\''")->fetchColumn();')
+DOUZE_ID=$(php -r '$p=require "tests/base_test.php"; echo $p->query("SELECT id FROM partitions_config_options WHERE label='\''12 Cordes'\''")->fetchColumn();')
+CAJON_ID=$(php -r '$p=require "tests/base_test.php"; echo $p->query("SELECT id FROM partitions_config_options WHERE label='\''Cajon'\''")->fetchColumn();')
 # Gérard (sans compte) : Slide, 12 Cordes et Cajon cochées via sa fiche admin
 TOKEN=$(csrf $JAR /admin/members/2/edit)
 curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&variants[]=$SLIDE_ID&variants[]=$DOUZE_ID&variants[]=$CAJON_ID" $BASE/admin/members/2/variants
@@ -341,7 +369,7 @@ curl -s -b $JAR -o /dev/null --data-urlencode "csrf=$TOKEN" \
 TOKEN=$(csrf $JAR /sets/1)
 curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&member_id=2&config_option_id=$DOUZE_ID" $BASE/sets/1/items/1/override-config
 # Surcharge non cochée (Shake) refusée
-SHAKE_ID=$(php -r '$p=new PDO("sqlite:storage/test.sqlite"); echo $p->query("SELECT id FROM partitions_config_options WHERE label='\''Shake'\''")->fetchColumn();')
+SHAKE_ID=$(php -r '$p=require "tests/base_test.php"; echo $p->query("SELECT id FROM partitions_config_options WHERE label='\''Shake'\''")->fetchColumn();')
 TOKEN=$(csrf $JAR /sets/1)
 curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&member_id=2&config_option_id=$SHAKE_ID" $BASE/sets/1/items/1/override-config
 check "surcharge non cochée refusée" "Variante non cochée pour Gérard" "$(curl -s -b $JAR $BASE/sets/1)"
@@ -365,11 +393,11 @@ check "set partagé éditable par un autre membre" "Set 2" "$(curl -s -b $JAR $B
 # Set privé de Laurent : propriétaire seul, admin compris (21/12/2026)
 TOKEN=$(csrf $JAR2 /sets/new)
 curl -s -b $JAR2 -o /dev/null -d "csrf=$TOKEN&name=Set prive Laurent&visibility=private" $BASE/sets/new
-PRIVATE_SET=$(php -r '$p=new PDO("sqlite:storage/test.sqlite"); $st=$p->prepare("SELECT id FROM partitions_sets WHERE name=?"); $st->execute(["Set prive Laurent"]); echo $st->fetchColumn();')
-PRIVATE_PART=$(PRIVATE_SET=$PRIVATE_SET php -r '$p=new PDO("sqlite:storage/test.sqlite"); $st=$p->prepare("SELECT id FROM partitions_set_parts WHERE set_id=?"); $st->execute([(int)getenv("PRIVATE_SET")]); echo $st->fetchColumn();')
+PRIVATE_SET=$(php -r '$p=require "tests/base_test.php"; $st=$p->prepare("SELECT id FROM partitions_sets WHERE name=?"); $st->execute(["Set prive Laurent"]); echo $st->fetchColumn();')
+PRIVATE_PART=$(PRIVATE_SET=$PRIVATE_SET php -r '$p=require "tests/base_test.php"; $st=$p->prepare("SELECT id FROM partitions_set_parts WHERE set_id=?"); $st->execute([(int)getenv("PRIVATE_SET")]); echo $st->fetchColumn();')
 TOKEN=$(csrf $JAR2 /sets/$PRIVATE_SET)
 curl -s -b $JAR2 -o /dev/null -d "csrf=$TOKEN&song_uuid=$UUID&part_id=$PRIVATE_PART" $BASE/sets/$PRIVATE_SET/items
-PRIVATE_ITEM=$(PRIVATE_SET=$PRIVATE_SET php -r '$p=new PDO("sqlite:storage/test.sqlite"); $st=$p->prepare("SELECT id FROM partitions_set_items WHERE set_id=?"); $st->execute([(int)getenv("PRIVATE_SET")]); echo $st->fetchColumn();')
+PRIVATE_ITEM=$(PRIVATE_SET=$PRIVATE_SET php -r '$p=require "tests/base_test.php"; $st=$p->prepare("SELECT id FROM partitions_set_items WHERE set_id=?"); $st->execute([(int)getenv("PRIVATE_SET")]); echo $st->fetchColumn();')
 check "set privé : propriétaire le voit en liste" "Set prive Laurent" "$(curl -s -b $JAR2 $BASE/sets)"
 check_absent "set privé : absent de la liste admin" "Set prive Laurent" "$(curl -s -b $JAR $BASE/sets)"
 check "set privé : détail admin refusé" "Set introuvable" "$(curl -s -b $JAR $BASE/sets/$PRIVATE_SET)"
@@ -463,7 +491,7 @@ check "édition membre : instruments enregistrés" "Banjo" "$(curl -s -b $JAR $B
 # Catalogue global : ajout, renommage/recoloration/réordre, suppression libre et refusée si utilisée/cochée
 TOKEN=$(csrf $JAR /admin)
 curl -s -b $JAR -o /dev/null --data-urlencode "csrf=$TOKEN" -d "label=Normal&color=%233a5f2a" $BASE/admin/variants
-NORMAL_ID=$(php -r '$p=new PDO("sqlite:storage/test.sqlite"); echo $p->query("SELECT id FROM partitions_config_options WHERE label='\''Normal'\''")->fetchColumn();')
+NORMAL_ID=$(php -r '$p=require "tests/base_test.php"; echo $p->query("SELECT id FROM partitions_config_options WHERE label='\''Normal'\''")->fetchColumn();')
 TOKEN=$(csrf $JAR /admin)
 curl -s -b $JAR -o /dev/null --data-urlencode "csrf=$TOKEN" -d "label=Acoustique&color=%23112233" $BASE/admin/variants/$NORMAL_ID/edit
 check "catalogue : variante renommée" "Acoustique" "$(curl -s -b $JAR $BASE/admin)"
@@ -606,10 +634,11 @@ check "avatar lettres : retour au défaut" '>G<' "$(curl -s -b $JAR $BASE/admin)
 # Troisième compte (autre membre) inséré directement pour les refus d'accès
 php <<'PHP'
 <?php
-$p = new PDO('sqlite:storage/test.sqlite');
-$p->exec("INSERT INTO partitions_members (display_name, instruments, active, created_at) VALUES ('Autre','',1,datetime('now'))");
+$p = require "tests/base_test.php";
+$now = gmdate('Y-m-d H:i:s');
+$p->exec("INSERT INTO partitions_members (display_name, instruments, active, created_at) VALUES ('Autre','',1,'$now')");
 $id = $p->lastInsertId();
-$st = $p->prepare("INSERT INTO partitions_users (member_id,email,password_hash,role,created_at) VALUES (?,?,?,?,datetime('now'))");
+$st = $p->prepare("INSERT INTO partitions_users (member_id,email,password_hash,role,created_at) VALUES (?,?,?,?,'$now')");
 $st->execute([$id, 'autre@example.fr', password_hash('motdepasse-autre', PASSWORD_ARGON2ID), 'member']);
 PHP
 JAR3=/tmp/cookies-autre.txt; rm -f $JAR3
@@ -715,7 +744,7 @@ SCREEN=$(curl -s -b $JAR -F "csrf=$TOKEN" -F "file=@/tmp/depot.pdf;type=applicat
 # n'est pas révélé à l'admin déposant, aucun écran, dépôt enregistré.
 check_absent "similaires : dépôt en attente d'autrui non révélé" "Une partition similaire existe déjà" "$SCREEN"
 check_absent "similaires : nom du déposant tiers masqué" "par Laurent" "$SCREEN"
-ADMIN_DEP=$(php -r '$p=new PDO("sqlite:storage/test.sqlite"); echo $p->query("SELECT MAX(id) FROM partitions_deposits")->fetchColumn();')
+ADMIN_DEP=$(php -r '$p=require "tests/base_test.php"; echo $p->query("SELECT MAX(id) FROM partitions_deposits")->fetchColumn();')
 TOKEN=$(csrf $JAR /deposits)
 curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN" $BASE/deposits/$ADMIN_DEP/cancel
 TOKEN=$(csrf $JAR2 /deposits/new)
@@ -786,11 +815,12 @@ check_absent "dépôt annulé retiré : masqué déposant" "Annulable" "$(curl -
 # Filtre finalisés : état vide propre quand tout est masqué (autre membre)
 php <<'PHP'
 <?php
-$p = new PDO('sqlite:storage/test.sqlite');
+$p = require "tests/base_test.php";
+$now = gmdate('Y-m-d H:i:s');
 $uid = $p->query("SELECT id FROM partitions_users WHERE email = 'autre@example.fr'")->fetchColumn();
 $st = $p->prepare("INSERT INTO partitions_deposits
   (user_id, title, author, filename, storage_path, file_type, size_bytes, status, deposited_at, processed_at)
-  VALUES (?, 'FinaliseSeul', 'Quelquun', 'depot.pdf', 'deposits/x.pdf', 'pdf', 10, 'integre', datetime('now'), datetime('now'))");
+  VALUES (?, 'FinaliseSeul', 'Quelquun', 'depot.pdf', 'deposits/x.pdf', 'pdf', 10, 'integre', '$now', '$now')");
 $st->execute([$uid]);
 PHP
 DEPS_EMPTY=$(curl -s -b $JAR3 $BASE/deposits)
@@ -818,7 +848,7 @@ echo "$HEADERS" | grep -i 'set-cookie: partitions_remember=' | grep -qi 'samesit
   || { FAIL=$((FAIL+1)); echo "ÉCHEC rester connecté : SameSite absent"; }
 REM1=$(remember_value $JAR4)
 HASHCHECK=$(REM1="$REM1" php -r '
-  $p = new PDO("sqlite:storage/test.sqlite");
+  $p = require "tests/base_test.php";
   $r = $p->query("SELECT selector, validator_hash FROM partitions_remember_tokens")->fetch(PDO::FETCH_ASSOC);
   [$sel, $val] = explode(":", str_replace("%3A", ":", getenv("REM1")));
   echo ($r && $r["selector"] === $sel && strlen($r["validator_hash"]) === 64
@@ -840,14 +870,14 @@ check "délai de grâce : jeton indépendant utilisable" "Sortir" "$(curl -s -b 
 only_remember_jar $JAR5 $JAR9
 check "délai de grâce : jeton de l'autre réponse utilisable" "Sortir" "$(curl -s -b $JAR9 -c $JAR9 $BASE/songs)"
 # Validateur précédent rejoué après le délai = falsifié : refusé et tout est révoqué
-php -r '$p = new PDO("sqlite:storage/test.sqlite");
+php -r '$p = require "tests/base_test.php";
   $p->exec("UPDATE partitions_remember_tokens SET rotated_at = \"2020-01-01 00:00:00\"");'
 only_remember_jar $JAR5 $JAR6
 FAUX=$(curl -sL -b $JAR6 -c $JAR6 $BASE/songs)
 check "jeton falsifié : retour connexion" "Rester connecté" "$FAUX"
 check_absent "jeton falsifié : pas connecté" "Sortir" "$FAUX"
 check "jeton falsifié : révocation totale" "0" "$(php -r '
-  $p = new PDO("sqlite:storage/test.sqlite");
+  $p = require "tests/base_test.php";
   echo $p->query("SELECT COUNT(*) FROM partitions_remember_tokens t
                     JOIN partitions_users u ON u.id = t.user_id
                    WHERE u.email = '\''laurent@example.fr'\''")->fetchColumn();')"
@@ -881,7 +911,7 @@ JAR8=/tmp/cookies-autre-remember.txt; rm -f $JAR8
 TOKEN=$(csrf $JAR8 /login)
 curl -s -b $JAR8 -c $JAR8 -o /dev/null -d "csrf=$TOKEN&email=autre@example.fr&password=motdepasse-autre&remember=1" $BASE/login
 only_remember_jar $JAR8 $JAR5
-AUTRE_ID=$(php -r '$p = new PDO("sqlite:storage/test.sqlite");
+AUTRE_ID=$(php -r '$p = require "tests/base_test.php";
   echo $p->query("SELECT id FROM partitions_users WHERE email = '\''autre@example.fr'\''")->fetchColumn();')
 TOKEN=$(csrf $JAR /admin)
 curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN" $BASE/admin/users/$AUTRE_ID/toggle
@@ -889,7 +919,7 @@ DESACTIVE=$(curl -sL -b $JAR5 -c $JAR5 $BASE/songs)
 check "compte désactivé : retour connexion" "Rester connecté" "$DESACTIVE"
 check_absent "compte désactivé : pas connecté" "Sortir" "$DESACTIVE"
 TOKENS_AUTRE=$(AUTRE_ID="$AUTRE_ID" php -r '
-  $p = new PDO("sqlite:storage/test.sqlite");
+  $p = require "tests/base_test.php";
   echo $p->query("SELECT COUNT(*) FROM partitions_remember_tokens WHERE user_id = " . (int)getenv("AUTRE_ID"))->fetchColumn();')
 check "compte désactivé : jetons révoqués" "0" "$TOKENS_AUTRE"
 TOKEN=$(csrf $JAR /admin)
@@ -920,7 +950,7 @@ done
 FILE_UUID=22222222-2222-4222-8222-222222222222
 FILE_B64=$(printf '%%PDF-1.4 fichier joint' | base64 -w0)
 seed_fixture_song "{\"uuid\":\"$FILE_UUID\",\"title\":\"Fiche Fichier\",\"author\":\"Test\",\"lyrics\":\"[G]la\",\"files\":[{\"filename\":\"fiche.pdf\",\"content_base64\":\"$FILE_B64\"}]}"
-FILE_ID=$(FILE_UUID=$FILE_UUID php -r '$p=new PDO("sqlite:storage/test.sqlite"); $st=$p->prepare("SELECT id FROM partitions_song_files WHERE song_uuid=?"); $st->execute([getenv("FILE_UUID")]); echo $st->fetchColumn();')
+FILE_ID=$(FILE_UUID=$FILE_UUID php -r '$p=require "tests/base_test.php"; $st=$p->prepare("SELECT id FROM partitions_song_files WHERE song_uuid=?"); $st->execute([getenv("FILE_UUID")]); echo $st->fetchColumn();')
 check "fichier fiche active : membre OK" "%PDF" "$(curl -s -b $JAR2 $BASE/files/$FILE_ID | head -c 4)"
 check "fichier fiche active : admin OK" "%PDF" "$(curl -s -b $JAR $BASE/files/$FILE_ID | head -c 4)"
 delete_fixture_song "$FILE_UUID"
@@ -1013,7 +1043,7 @@ seed_fixture_song "{\"uuid\":\"$UUID\",\"title\":\"Tulsa Time\",\"author\":\"Eri
 PRIV_UUID=33333333-3333-4333-8333-333333333333
 PRIV_B64=$(printf '%%PDF-1.4 prive' | base64 -w0)
 seed_fixture_song "{\"uuid\":\"$PRIV_UUID\",\"title\":\"Secret Laurent\",\"author\":\"Laurent\",\"lyrics\":\"[G]secret\",\"owner_member_id\":3,\"visibility\":\"private\",\"files\":[{\"filename\":\"secret.pdf\",\"content_base64\":\"$PRIV_B64\"}]}"
-PRIV_FILE=$(PRIV_UUID=$PRIV_UUID php -r '$p=new PDO("sqlite:storage/test.sqlite"); $st=$p->prepare("SELECT id FROM partitions_song_files WHERE song_uuid=?"); $st->execute([getenv("PRIV_UUID")]); echo $st->fetchColumn();')
+PRIV_FILE=$(PRIV_UUID=$PRIV_UUID php -r '$p=require "tests/base_test.php"; $st=$p->prepare("SELECT id FROM partitions_song_files WHERE song_uuid=?"); $st->execute([getenv("PRIV_UUID")]); echo $st->fetchColumn();')
 check "privée : propriétaire la voit en liste" "Secret Laurent" "$(curl -s -b $JAR2 $BASE/songs)"
 check "privée : badge propriétaire" "Privée" "$(curl -s -b $JAR2 $BASE/songs)"
 check_absent "privée : absente liste autre membre" "Secret Laurent" "$(curl -s -b $JAR3 $BASE/songs)"
@@ -1050,7 +1080,7 @@ TOKEN=$(csrf $JAR3 /deposits/new)
 SCREEN=$(curl -s -b $JAR3 -F "csrf=$TOKEN" -F "file=@/tmp/depot.pdf;type=application/pdf" \
   -F "title=secret laurent" -F "author=Autre" $BASE/deposits/new)
 check_absent "similaires : privée d'autrui non révélée" "Une partition similaire existe déjà" "$SCREEN"
-AUTRE_DEP=$(php -r '$p=new PDO("sqlite:storage/test.sqlite"); echo $p->query("SELECT MAX(id) FROM partitions_deposits")->fetchColumn();')
+AUTRE_DEP=$(php -r '$p=require "tests/base_test.php"; echo $p->query("SELECT MAX(id) FROM partitions_deposits")->fetchColumn();')
 TOKEN=$(csrf $JAR3 /deposits)
 curl -s -b $JAR3 -o /dev/null -d "csrf=$TOKEN" $BASE/deposits/$AUTRE_DEP/cancel
 TOKEN=$(csrf $JAR2 /deposits/new)
@@ -1101,7 +1131,7 @@ curl -s -H 'X-Sync-Token: jeton-de-test-local' -H 'Content-Type: application/jso
   -d "{\"mode\":\"replace\",\"target_uuid\":\"$PRIV_UUID\",\"expected_revision\":\"$PRIV_REV\",\"title\":\"Secret Laurent\",\"author\":\"Laurent\",\"lyrics\":\"[G]v2\",\"owner_member_id\":1,\"visibility\":\"public\"}" \
   $BASE/api/sync/republish > /dev/null
 check "remplacement : propriétaire d'origine conservé" "3" \
-  "$(PRIV_UUID=$PRIV_UUID php -r '$p=new PDO("sqlite:storage/test.sqlite"); $st=$p->prepare("SELECT owner_member_id FROM partitions_songs WHERE uuid=?"); $st->execute([getenv("PRIV_UUID")]); echo $st->fetchColumn();')"
+  "$(PRIV_UUID=$PRIV_UUID php -r '$p=require "tests/base_test.php"; $st=$p->prepare("SELECT owner_member_id FROM partitions_songs WHERE uuid=?"); $st->execute([getenv("PRIV_UUID")]); echo $st->fetchColumn();')"
 # Impersonation : ses privées oui, celles des autres non, bascule des siennes
 GERARD_UUID=55555555-5555-4555-8555-555555555555
 seed_fixture_song "{\"uuid\":\"$GERARD_UUID\",\"title\":\"Secret Gerard\",\"author\":\"Gerard\",\"lyrics\":\"[G]g\",\"owner_member_id\":2,\"visibility\":\"private\"}"
@@ -1155,8 +1185,8 @@ check "éditeur : privée du propriétaire" "Accords, mot à mot" \
 check "éditeur : privée d'autrui introuvable" "Partition introuvable" \
   "$(curl -s -b $JAR3 $BASE/songs/$PRIV_UUID/edit)"
 # Enregistrement sans modification : contenu strictement identique, pas de version
-EDIT_LYRICS() { EDIT_UUID=$EDIT_UUID php -r '$p=new PDO("sqlite:storage/test.sqlite"); $st=$p->prepare("SELECT lyrics FROM partitions_songs WHERE uuid=?"); $st->execute([getenv("EDIT_UUID")]); echo $st->fetchColumn();'; }
-EDIT_VERSIONS() { EDIT_UUID=$EDIT_UUID php -r '$p=new PDO("sqlite:storage/test.sqlite"); $st=$p->prepare("SELECT COUNT(*) FROM partitions_song_versions WHERE song_uuid=?"); $st->execute([getenv("EDIT_UUID")]); echo $st->fetchColumn();'; }
+EDIT_LYRICS() { EDIT_UUID=$EDIT_UUID php -r '$p=require "tests/base_test.php"; $st=$p->prepare("SELECT lyrics FROM partitions_songs WHERE uuid=?"); $st->execute([getenv("EDIT_UUID")]); echo $st->fetchColumn();'; }
+EDIT_VERSIONS() { EDIT_UUID=$EDIT_UUID php -r '$p=require "tests/base_test.php"; $st=$p->prepare("SELECT COUNT(*) FROM partitions_song_versions WHERE song_uuid=?"); $st->execute([getenv("EDIT_UUID")]); echo $st->fetchColumn();'; }
 TOKEN=$(csrf $JAR2 /songs/$EDIT_UUID/edit)
 curl -s -b $JAR2 -o /dev/null -d "csrf=$TOKEN&title=Morceau Editable&author=Laurent&song_key=G&capo=2&tempo=96&duration=&video_url=&tablature=e|--3--|" \
   -d "chords[0]=Em7&chords[1]=G&chords[2]=C&chords[3]=G&chords[4]=&chords[5]=C&chords[6]=&chords[7]=D&chords[8]=&chords[9]=&chords[10]=" \
@@ -1185,7 +1215,7 @@ check "éditeur : sans CSRF refusé" "Jeton CSRF invalide" \
 # Historique : liste, consultation, restauration (contenu actuel conservé)
 check "historique : liste propriétaire" "contenu d’avant" \
   "$(curl -s -b $JAR2 $BASE/songs/$EDIT_UUID/versions)"
-VER_ID=$(EDIT_UUID=$EDIT_UUID php -r '$p=new PDO("sqlite:storage/test.sqlite"); $st=$p->prepare("SELECT MIN(id) FROM partitions_song_versions WHERE song_uuid=?"); $st->execute([getenv("EDIT_UUID")]); echo $st->fetchColumn();')
+VER_ID=$(EDIT_UUID=$EDIT_UUID php -r '$p=require "tests/base_test.php"; $st=$p->prepare("SELECT MIN(id) FROM partitions_song_versions WHERE song_uuid=?"); $st->execute([getenv("EDIT_UUID")]); echo $st->fetchColumn();')
 check "historique : consultation version" "Restaurer cette version" \
   "$(curl -s -b $JAR2 $BASE/songs/$EDIT_UUID/versions/$VER_ID)"
 TOKEN=$(csrf $JAR2 /songs/$EDIT_UUID/versions)
@@ -1249,9 +1279,9 @@ check "republication replace : propriétaire d'origine conservé" '"owner_member
 check "republication replace : visibilité actuelle conservée" '"visibility":"public"' "$SONG_API"
 check "republication replace : durée annotation conservée" '"duration_seconds":225' "$SONG_API"
 check "republication replace : commentaire annotation conservé" "Annotation a conserver" \
-  "$(EDIT_UUID=$EDIT_UUID php -r '$p=new PDO("sqlite:storage/test.sqlite"); $st=$p->prepare("SELECT comments FROM partitions_song_group WHERE song_uuid=?"); $st->execute([getenv("EDIT_UUID")]); echo $st->fetchColumn();')"
+  "$(EDIT_UUID=$EDIT_UUID php -r '$p=require "tests/base_test.php"; $st=$p->prepare("SELECT comments FROM partitions_song_group WHERE song_uuid=?"); $st->execute([getenv("EDIT_UUID")]); echo $st->fetchColumn();')"
 check "republication replace : présence set conservée" "1" \
-  "$(EDIT_UUID=$EDIT_UUID php -r '$p=new PDO("sqlite:storage/test.sqlite"); $st=$p->prepare("SELECT COUNT(*) FROM partitions_set_items WHERE song_uuid=?"); $st->execute([getenv("EDIT_UUID")]); echo $st->fetchColumn();')"
+  "$(EDIT_UUID=$EDIT_UUID php -r '$p=require "tests/base_test.php"; $st=$p->prepare("SELECT COUNT(*) FROM partitions_set_items WHERE song_uuid=?"); $st->execute([getenv("EDIT_UUID")]); echo $st->fetchColumn();')"
 check "republication replace : version d'avant historisée" "$((EDIT_VER_BEFORE + 1))" "$(EDIT_VERSIONS)"
 check "republication replace : rejeu idempotent malgré révision périmée" '"action":"unchanged"' \
   "$(curl -s -H 'X-Sync-Token: jeton-de-test-local' -H 'Content-Type: application/json' -d "$REPLACE_BODY" $BASE/api/sync/republish)"
@@ -1276,7 +1306,7 @@ check "normalisation republication : exotique non séparable intact" '[C Zz]exot
 check "normalisation republication : rejeu du payload collé idempotent" '"action":"unchanged"' \
   "$(curl -s -H 'X-Sync-Token: jeton-de-test-local' -H 'Content-Type: application/json' -d "$GLUE_BODY" $BASE/api/sync/republish)"
 check "normalisation republication : journalisée" 'normalized_chord_sequences' \
-  "$(php -r '$p=new PDO("sqlite:storage/test.sqlite"); echo $p->query("SELECT detail FROM partitions_journal WHERE action='\''song.republish_create'\'' ORDER BY id DESC LIMIT 1")->fetchColumn();')"
+  "$(php -r '$p=require "tests/base_test.php"; echo $p->query("SELECT detail FROM partitions_journal WHERE action='\''song.republish_create'\'' ORDER BY id DESC LIMIT 1")->fetchColumn();')"
 GLUE_REV=$(curl -s -H 'X-Sync-Token: jeton-de-test-local' $BASE/api/sync/songs/$GLUE_UUID | php -r '$s=json_decode(stream_get_contents(STDIN),true); echo $s["song"]["revision"];')
 check "normalisation republication : replace collé normalisé" '"action":"replaced"' \
   "$(curl -s -H 'X-Sync-Token: jeton-de-test-local' -H 'Content-Type: application/json' \
@@ -1333,7 +1363,7 @@ FICHE_OWNER=$(curl -s -b $JAR2 $BASE/songs/$EDIT_UUID)
 check "accord visuel : doigté morceau affiché" 'doigté 320033' "$FICHE_OWNER"
 check "accord visuel : badge portée morceau" 'doigté du morceau' "$FICHE_OWNER"
 check "accord visuel : historique version créée" "$((EDIT_VER_BEFORE + 1))" "$(EDIT_VERSIONS)"
-CHORD_VER_ID=$(EDIT_UUID=$EDIT_UUID php -r '$p=new PDO("sqlite:storage/test.sqlite"); $st=$p->prepare("SELECT MAX(id) FROM partitions_song_versions WHERE song_uuid=?"); $st->execute([getenv("EDIT_UUID")]); echo $st->fetchColumn();')
+CHORD_VER_ID=$(EDIT_UUID=$EDIT_UUID php -r '$p=require "tests/base_test.php"; $st=$p->prepare("SELECT MAX(id) FROM partitions_song_versions WHERE song_uuid=?"); $st->execute([getenv("EDIT_UUID")]); echo $st->fetchColumn();')
 check "accord visuel : doigté effectif en Jouer" 'doigté 320033' \
   "$(curl -s -b $JAR2 $BASE/songs/$EDIT_UUID/play)"
 curl -s -b $JAR2 $BASE/songs/$EDIT_UUID/pdf -o /tmp/edit.pdf
@@ -1354,7 +1384,7 @@ curl -s -b $JAR2 -o /dev/null -d "csrf=$TOKEN&original_name=D&name=D&fingering=x
 check "accord visuel : partagée refusée non-admin" 'réservée à l’administrateur' \
   "$(curl -s -b $JAR2 $BASE/songs/$EDIT_UUID)"
 check "accord visuel : partagée non écrite" "0" \
-  "$(php -r '$p=new PDO("sqlite:storage/test.sqlite"); echo $p->query("SELECT COUNT(*) FROM partitions_shared_chord_fingerings WHERE chord_name='\''D'\''")->fetchColumn();')"
+  "$(php -r '$p=require "tests/base_test.php"; echo $p->query("SELECT COUNT(*) FROM partitions_shared_chord_fingerings WHERE chord_name='\''D'\''")->fetchColumn();')"
 # Autre membre : enregistrement refusé ; sans CSRF refusé ; doigté invalide refusé
 TOKEN=$(csrf $JAR3 /songs/$EDIT_UUID)
 check "accord visuel : autre membre refusé" 'Édition réservée au propriétaire' \
@@ -1448,8 +1478,8 @@ curl -s -b $JAR -c $JAR -o /dev/null -d "csrf=$TOKEN" $BASE/logout
 # --- Séparation d'accords collés depuis la tuile en édition (option 1) ---
 SPLIT_UUID=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
 seed_fixture_song "{\"uuid\":\"$SPLIT_UUID\",\"title\":\"Morceau Colle\",\"author\":\"Laurent\",\"song_key\":\"G\",\"lyrics\":\"## Couplet\n[G]Hey, where did we [C] [G]go? [C G]Days [G Em]girl [C][G]deja [C G D]trois [C Zz]invalide\",\"owner_member_id\":3,\"visibility\":\"public\"}" > /dev/null
-SPLIT_LYRICS() { SPLIT_UUID=$SPLIT_UUID php -r '$p=new PDO("sqlite:storage/test.sqlite"); $st=$p->prepare("SELECT lyrics FROM partitions_songs WHERE uuid=?"); $st->execute([getenv("SPLIT_UUID")]); echo $st->fetchColumn();'; }
-SPLIT_VERSIONS() { SPLIT_UUID=$SPLIT_UUID php -r '$p=new PDO("sqlite:storage/test.sqlite"); $st=$p->prepare("SELECT COUNT(*) FROM partitions_song_versions WHERE song_uuid=?"); $st->execute([getenv("SPLIT_UUID")]); echo $st->fetchColumn();'; }
+SPLIT_LYRICS() { SPLIT_UUID=$SPLIT_UUID php -r '$p=require "tests/base_test.php"; $st=$p->prepare("SELECT lyrics FROM partitions_songs WHERE uuid=?"); $st->execute([getenv("SPLIT_UUID")]); echo $st->fetchColumn();'; }
+SPLIT_VERSIONS() { SPLIT_UUID=$SPLIT_UUID php -r '$p=require "tests/base_test.php"; $st=$p->prepare("SELECT COUNT(*) FROM partitions_song_versions WHERE song_uuid=?"); $st->execute([getenv("SPLIT_UUID")]); echo $st->fetchColumn();'; }
 SPLIT_FICHE=$(curl -s -b $JAR2 $BASE/songs/$SPLIT_UUID)
 check_absent "séparation : pas de bouton en lecture de la fiche" 'chord-split' "$SPLIT_FICHE"
 check "alignement : compteur lecture accords individuels" 'id="chords-count">5</span>' "$SPLIT_FICHE"
@@ -1548,7 +1578,7 @@ check "suite : sélection accord actuel dans l'ordre" 'accord actuel : ' "$SPLIT
 check "suite : chips retrait unitaire dans le script" 'data-remove-index' "$SPLIT_EDIT"
 check "suite : tuiles distinctes après suite" 'data-chord-card="D"' "$SPLIT_EDIT"
 # Restauration de la version d'avant la première séparation
-SPLIT_VER_ID=$(SPLIT_UUID=$SPLIT_UUID php -r '$p=new PDO("sqlite:storage/test.sqlite"); $st=$p->prepare("SELECT MIN(id) FROM partitions_song_versions WHERE song_uuid=?"); $st->execute([getenv("SPLIT_UUID")]); echo $st->fetchColumn();')
+SPLIT_VER_ID=$(SPLIT_UUID=$SPLIT_UUID php -r '$p=require "tests/base_test.php"; $st=$p->prepare("SELECT MIN(id) FROM partitions_song_versions WHERE song_uuid=?"); $st->execute([getenv("SPLIT_UUID")]); echo $st->fetchColumn();')
 TOKEN=$(csrf $JAR2 /songs/$SPLIT_UUID/versions)
 curl -s -b $JAR2 -o /dev/null -d "csrf=$TOKEN" $BASE/songs/$SPLIT_UUID/versions/$SPLIT_VER_ID/restore
 check "séparation : restauration ramène le collé" '[C] [G]go?' "$(SPLIT_LYRICS)"
@@ -1599,7 +1629,7 @@ check_absent "création : privée invisible autre membre liste" 'Chanson Maison'
 check "création : privée autre membre 404" 'Partition introuvable' "$(curl -s -b $JAR3 $BASE/songs/$NEW_UUID)"
 check "création : admin voit la privée" 'Chanson Maison' "$(curl -s -b $JAR $BASE/songs)"
 check "création : propriétaire en base" '3-private' \
-  "$(NEW_UUID=$NEW_UUID php -r '$p=new PDO("sqlite:storage/test.sqlite"); $st=$p->prepare("SELECT owner_member_id || char(45) || visibility FROM partitions_songs WHERE uuid=?"); $st->execute([getenv("NEW_UUID")]); echo $st->fetchColumn();')"
+  "$(NEW_UUID=$NEW_UUID php -r '$p=require "tests/base_test.php"; $st=$p->prepare("SELECT owner_member_id, visibility FROM partitions_songs WHERE uuid=?"); $st->execute([getenv("NEW_UUID")]); echo implode("-", $st->fetch(PDO::FETCH_NUM));')"
 # Doublon probable : avertissement non bloquant puis confirmation
 TOKEN=$(csrf $JAR2 /songs/new)
 DUPWARN=$(curl -s -b $JAR2 --data-urlencode "csrf=$TOKEN" --data-urlencode "title=Tulsa Time" \
@@ -1610,7 +1640,7 @@ TOKEN=$(csrf $JAR2 /songs/new)
 curl -s -b $JAR2 -o /dev/null --data-urlencode "csrf=$TOKEN" --data-urlencode "title=Tulsa Time" \
   --data-urlencode "author=Quelquun" -d "visibility=private&confirm_similar=1" $BASE/songs/new
 check "création doublon : créée après confirmation" '2' \
-  "$(php -r '$p=new PDO("sqlite:storage/test.sqlite"); echo $p->query("SELECT COUNT(*) FROM partitions_songs WHERE title='\''Tulsa Time'\'' AND deleted_at IS NULL")->fetchColumn();')"
+  "$(php -r '$p=require "tests/base_test.php"; echo $p->query("SELECT COUNT(*) FROM partitions_songs WHERE title='\''Tulsa Time'\'' AND deleted_at IS NULL")->fetchColumn();')"
 # Impersonation : la fiche créée appartient au musicien navigué (Gérard, id 2)
 TOKEN=$(csrf $JAR /admin/members/2/edit)
 curl -s -b $JAR -c $JAR -o /dev/null -d "csrf=$TOKEN" $BASE/admin/members/2/impersonate
@@ -1618,7 +1648,7 @@ TOKEN=$(csrf $JAR /songs/new)
 curl -s -b $JAR -o /dev/null --data-urlencode "csrf=$TOKEN" --data-urlencode "title=Fiche Gerard" \
   --data-urlencode "author=Gérard" -d "visibility=private" $BASE/songs/new
 check "création impersonation : propriétaire musicien" '2' \
-  "$(php -r '$p=new PDO("sqlite:storage/test.sqlite"); echo $p->query("SELECT owner_member_id FROM partitions_songs WHERE title='\''Fiche Gerard'\''")->fetchColumn();')"
+  "$(php -r '$p=require "tests/base_test.php"; echo $p->query("SELECT owner_member_id FROM partitions_songs WHERE title='\''Fiche Gerard'\''")->fetchColumn();')"
 TOKEN=$(csrf $JAR /songs)
 curl -s -b $JAR -c $JAR -o /dev/null -d "csrf=$TOKEN" $BASE/logout
 # Mise à jour par fichier : dépôt déclaré, fiche inchangée, suivi Dépôts + API
@@ -1632,13 +1662,13 @@ check "maj fichier : API rattachement fiche" "\"update_of_song_uuid\":\"$NEW_UUI
 check "maj fichier : API déclarée" '"declared_update":true' "$API_DEPOSITS"
 check "maj fichier : API visibilité conservée privée" '"visibility":"private"' "$API_DEPOSITS"
 # Faux fichier refusé, aucun dépôt créé
-DEPOSITS_BEFORE=$(php -r '$p=new PDO("sqlite:storage/test.sqlite"); echo $p->query("SELECT COUNT(*) FROM partitions_deposits")->fetchColumn();')
+DEPOSITS_BEFORE=$(php -r '$p=require "tests/base_test.php"; echo $p->query("SELECT COUNT(*) FROM partitions_deposits")->fetchColumn();')
 TOKEN=$(csrf $JAR2 /songs/$NEW_UUID)
 curl -s -b $JAR2 -o /dev/null -F "csrf=$TOKEN" -F "file=@/tmp/faux.pdf;type=application/pdf" \
   $BASE/songs/$NEW_UUID/update-deposit
 check "maj fichier : faux PDF refusé" 'Seuls les PDF et DOCX' "$(curl -s -b $JAR2 $BASE/songs/$NEW_UUID)"
 check "maj fichier : aucun dépôt sur refus" "$DEPOSITS_BEFORE" \
-  "$(php -r '$p=new PDO("sqlite:storage/test.sqlite"); echo $p->query("SELECT COUNT(*) FROM partitions_deposits")->fetchColumn();')"
+  "$(php -r '$p=require "tests/base_test.php"; echo $p->query("SELECT COUNT(*) FROM partitions_deposits")->fetchColumn();')"
 # Autre membre sur fiche publique : pas de bloc, POST refusé
 check_absent "maj fichier : bloc absent autre membre public" 'Mettre à jour depuis un fichier' \
   "$(curl -s -b $JAR3 $BASE/songs/$UUID)"
@@ -1651,7 +1681,7 @@ TOKEN=$(csrf $JAR /songs/$NEW_UUID)
 curl -s -b $JAR -o /dev/null -F "csrf=$TOKEN" -F "file=@/tmp/depot.pdf;type=application/pdf" \
   $BASE/songs/$NEW_UUID/update-deposit
 check "maj fichier : dépôt admin rattaché" '2' \
-  "$(NEW_UUID=$NEW_UUID php -r '$p=new PDO("sqlite:storage/test.sqlite"); $st=$p->prepare("SELECT COUNT(*) FROM partitions_deposits WHERE update_of_song_uuid=? AND declared_update=1"); $st->execute([getenv("NEW_UUID")]); echo $st->fetchColumn();')"
+  "$(NEW_UUID=$NEW_UUID php -r '$p=require "tests/base_test.php"; $st=$p->prepare("SELECT COUNT(*) FROM partitions_deposits WHERE update_of_song_uuid=? AND declared_update=1"); $st->execute([getenv("NEW_UUID")]); echo $st->fetchColumn();')"
 
 # Ancien miroir désactivé et journal
 check "ancien miroir : 410 documenté" "miroir global désactivé" \
@@ -1659,7 +1689,7 @@ check "ancien miroir : 410 documenté" "miroir global désactivé" \
 check_absent "ancien miroir : aucune donnée exposée" "Concert test" \
   "$(curl -s -H 'X-Sync-Token: jeton-de-test-local' $BASE/api/sync/mirror)"
 # ---------- Audit du 23/12/2026 : non-régressions ----------
-sql() { php -r '$p=new PDO("sqlite:storage/test.sqlite"); $q=$p->query($argv[1]); echo $q->fetchColumn();' "$1"; }
+sql() { php -r '$p=require "tests/base_test.php"; $q=$p->query($argv[1]); echo $q->fetchColumn();' "$1"; }
 code() { curl -s -g -o /dev/null -w '%{http_code}' "$@"; }
 
 # Nom de membre hostile : jamais dans le JavaScript de confirmation
@@ -1684,7 +1714,7 @@ ASET=$(sql "SELECT MAX(id) FROM partitions_sets")
 APART=$(sql "SELECT id FROM partitions_set_parts WHERE set_id=$ASET")
 curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&song_uuid=$AUDIT_UUID&part_id=$APART" $BASE/sets/$ASET/items
 AITEM=$(sql "SELECT id FROM partitions_set_items WHERE set_id=$ASET")
-php -r '$p=new PDO("sqlite:storage/test.sqlite"); $p->exec("INSERT INTO partitions_set_item_configs SELECT ".(int)$argv[1].",1,MIN(id) FROM partitions_config_options");' "$AITEM"
+php -r '$p=require "tests/base_test.php"; $p->exec("INSERT INTO partitions_set_item_configs SELECT ".(int)$argv[1].",1,MIN(id) FROM partitions_config_options");' "$AITEM"
 check "retrait d'un morceau surchargé : surcharge présente" "1" "$(sql "SELECT COUNT(*) FROM partitions_set_item_configs WHERE set_item_id=$AITEM")"
 check "retrait d'un morceau surchargé : pas d'erreur" "302" "$(code -b $JAR -d "csrf=$TOKEN" $BASE/sets/$ASET/items/$AITEM/remove)"
 check "retrait d'un morceau surchargé : tout est parti" "0" "$(sql "SELECT (SELECT COUNT(*) FROM partitions_set_items WHERE id=$AITEM)+(SELECT COUNT(*) FROM partitions_set_item_configs WHERE set_item_id=$AITEM)")"

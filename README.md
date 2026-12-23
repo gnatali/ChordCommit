@@ -118,6 +118,16 @@ local), lance le serveur PHP intégré et joue la suite d'intégration :
 migrations, comptes et invitations, passkeys (authenticator virtuel
 ES256), bibliothèque, éditeurs, sets, dépôts, API, journal.
 
+La même suite se joue sur MySQL ou MariaDB (extension `pdo_mysql`) en
+indiquant une base **vide** ; une base contenant déjà des tables est
+refusée :
+
+```bash
+CHORDCOMMIT_TEST_DSN='mysql:host=127.0.0.1;dbname=chordcommit_test;charset=utf8mb4' \
+CHORDCOMMIT_TEST_USER=root CHORDCOMMIT_TEST_PASSWORD=test \
+bash tests/run_tests.sh
+```
+
 Pour explorer à la main :
 
 ```bash
@@ -182,8 +192,8 @@ possible. L'API est authentifiée par un jeton secret
 
 Le dépôt contient un workflow de déploiement vers un hébergement
 mutualisé en SSH (`.github/workflows/deploy.yml`) : toute pull
-request vers `main` lance la suite de tests complète en CI, sans
-déploiement ; tout push sur `main` la relance, puis — si la variable de
+request vers `main` lance la suite de tests complète en CI (SQLite,
+MySQL et MariaDB), sans déploiement ; tout push sur `main` la relance, puis — si la variable de
 dépôt `OVH_DEPLOY_ENABLED` vaut `true` — sauvegarde le serveur (code
 et tables `partitions_`, dans `~/backups/`, 10 conservées),
 synchronise `public/`, `src/`, `migrations/` et `bin/` par rsync,
