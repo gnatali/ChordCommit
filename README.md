@@ -167,6 +167,14 @@ possible. L'API est authentifiée par un jeton secret
 - Mots de passe Argon2id, CSRF sur tous les formulaires, sessions
   HttpOnly/SameSite (+ Secure en HTTPS), limitation des échecs de
   connexion.
+- Changement de mot de passe : toutes les sessions ouvertes du compte
+  se ferment, les autres liens de réinitialisation en attente aussi.
+- « Mot de passe oublié » : 3 demandes par e-mail et 20 par adresse IP
+  et par heure, que le compte existe ou non ; jetons expirés purgés.
+- En-têtes de sécurité (CSP, HSTS en HTTPS, `nosniff`, cadres refusés)
+  envoyés par PHP, donc sans toucher au `.htaccess` du serveur.
+- Édition, restauration, séparation d'accord, doigtés et duplication de
+  set en transaction : tout est enregistré, ou rien.
 - « Rester connecté » : jeton 90 jours, seule l'empreinte SHA-256 du
   validateur est en base, rotation à chaque usage, révocation à la
   déconnexion et au changement de mot de passe.

@@ -864,12 +864,24 @@ check_absent "déconnexion : ancien cookie refusé" "Sortir" "$DECO"
 TOKEN=$(csrf $JAR4 /login)
 curl -s -b $JAR4 -c $JAR4 -o /dev/null -d "csrf=$TOKEN&email=laurent@example.fr&password=motdepasse-laurent&remember=1" $BASE/login
 only_remember_jar $JAR4 $JAR5
+check "reset mot de passe : session ouverte avant" "Sortir" "$(curl -s -b $JAR2 $BASE/songs)"
 TOKEN=$(csrf $JAR4 /forgot)
+curl -s -b $JAR4 -c $JAR4 -o /dev/null -d "csrf=$TOKEN&email=laurent@example.fr" $BASE/forgot
+RESET_TOKEN_AVANT=$(grep -o 'reset?token=[a-f0-9]*' storage/mail.log | tail -1 | cut -d= -f2)
 curl -s -b $JAR4 -c $JAR4 -o /dev/null -d "csrf=$TOKEN&email=laurent@example.fr" $BASE/forgot
 RESET_TOKEN=$(grep -o 'reset?token=[a-f0-9]*' storage/mail.log | tail -1 | cut -d= -f2)
 TOKEN=$(csrf $JAR4 "/reset?token=$RESET_TOKEN")
 curl -s -b $JAR4 -c $JAR4 -o /dev/null -d "csrf=$TOKEN&token=$RESET_TOKEN&password=motdepasse-laurent2" $BASE/reset
 check_absent "reset mot de passe : ancien cookie refusé" "Sortir" "$(curl -s -b $JAR5 -c $JAR5 $BASE/songs)"
+# Session ordinaire ouverte ailleurs avant le changement : fermée aussi
+FERMEE=$(curl -sL -b $JAR2 -c $JAR2 $BASE/songs)
+check "reset mot de passe : session ouverte ailleurs fermée" "Rester connecté" "$FERMEE"
+check_absent "reset mot de passe : session ailleurs déconnectée" "Sortir" "$FERMEE"
+check "reset mot de passe : session d'un autre compte conservée" "Sortir" "$(curl -s -b $JAR $BASE/songs)"
+check "reset mot de passe : autre lien en attente annulé" "Lien invalide" "$(curl -s "$BASE/reset?token=$RESET_TOKEN_AVANT")"
+TOKEN=$(csrf $JAR2 /login)
+curl -s -b $JAR2 -c $JAR2 -o /dev/null -d "csrf=$TOKEN&email=laurent@example.fr&password=motdepasse-laurent2" $BASE/login
+check "reset mot de passe : reconnexion avec le nouveau" "Sortir" "$(curl -s -b $JAR2 $BASE/songs)"
 # Sans la case : pas de cookie persistant
 JAR7=/tmp/cookies-sans-remember.txt; rm -f $JAR7
 TOKEN=$(csrf $JAR7 /login)
@@ -1715,6 +1727,63 @@ php -r '$c=array_fill(0,1200,""); $c[1150]="G"; echo "csrf=$argv[1]&title=Long&a
 check "texte long : envoi JSON accepté" "302" "$(code -b $JAR --data @/tmp/long-json.txt $BASE/songs/$LONG_UUID/edit)"
 check "texte long : accord au 1151e mot enregistré" "1" "$(sql "SELECT lyrics LIKE '%[G]un%' FROM partitions_songs WHERE uuid='$LONG_UUID'")"
 check "éditeur : accords JSON illisibles refusés" "422" "$(code -b $JAR -d "csrf=$TOKEN&title=Long&chords_json=x" $BASE/songs/$LONG_UUID/edit)"
+
+# Transactions : la dernière écriture (journal) échoue, rien ne doit rester
+sql_exec() { php -r '$p=new PDO("sqlite:storage/test.sqlite"); $p->exec("PRAGMA foreign_keys=ON"); $p->exec($argv[1]);' "$1"; }
+etat_fiche() { sql "SELECT title||'~'||lyrics||'~'||(SELECT COUNT(*) FROM partitions_song_versions WHERE song_uuid='$AUDIT_UUID')||'~'||(SELECT COUNT(*) FROM partitions_song_chord_fingerings WHERE song_uuid='$AUDIT_UUID') FROM partitions_songs WHERE uuid='$AUDIT_UUID'"; }
+etat_sets() { sql "SELECT (SELECT COUNT(*) FROM partitions_sets)||'~'||(SELECT COUNT(*) FROM partitions_set_parts)||'~'||(SELECT COUNT(*) FROM partitions_set_items)"; }
+seed_fixture_song '{"uuid":"'$AUDIT_UUID'","title":"Audit","author":"Test","lyrics":"[C G] | [Am]\n[D]mot suivant"}' > /dev/null
+AVERSION=$(sql "SELECT MAX(id) FROM partitions_song_versions WHERE song_uuid='$AUDIT_UUID'")
+FICHE_AVANT=$(etat_fiche); SETS_AVANT=$(etat_sets)
+sql_exec "CREATE TRIGGER panne_journal BEFORE INSERT ON partitions_journal WHEN NEW.action IN ('song.edit','song.restore','set.duplicate','chord.song_fingering','chord.split') BEGIN SELECT RAISE(ABORT, 'panne simulée'); END"
+panne() { # panne "nom" état_avant fonction_état arguments curl...
+  local nom="$1" avant="$2" etat="$3" lignes; shift 3
+  lignes=$(wc -l < /tmp/server.log)
+  # Selon display_errors, PHP écrit l'erreur dans la réponse ou dans son journal.
+  check "$nom interrompue : erreur provoquée" "panne simulée" "$(curl -s -g -b $JAR "$@"; tail -n +$((lignes+1)) /tmp/server.log)"
+  check "$nom interrompue : rien d'enregistré" "=$avant=" "=$($etat)="
+}
+panne "édition" "$FICHE_AVANT" etat_fiche -d "csrf=$TOKEN&title=Moitie&author=Test&duration=3:30" $BASE/songs/$AUDIT_UUID/edit
+panne "restauration" "$FICHE_AVANT" etat_fiche -d "csrf=$TOKEN" $BASE/songs/$AUDIT_UUID/versions/$AVERSION/restore
+panne "duplication" "$SETS_AVANT" etat_sets -d "csrf=$TOKEN" $BASE/sets/1/duplicate
+panne "modification de doigté" "$FICHE_AVANT" etat_fiche -d "csrf=$TOKEN&original_name=D&name=E&rename_lyrics=1&fingering=022100&base_fret=1" $BASE/songs/$AUDIT_UUID/chord-fingering
+panne "séparation" "$FICHE_AVANT" etat_fiche -d "csrf=$TOKEN&name=C%20G" $BASE/songs/$AUDIT_UUID/chord-split
+sql_exec "DROP TRIGGER panne_journal"
+check "édition après panne : fonctionne" "302" "$(code -b $JAR -d "csrf=$TOKEN&title=Audit 2&author=Test" $BASE/songs/$AUDIT_UUID/edit)"
+
+# Mot de passe oublié : limites par e-mail et par IP, purge des jetons
+sql_exec "DELETE FROM partitions_reset_requests"
+sql_exec "INSERT INTO partitions_password_resets (user_id, token_hash, expires_at, created_at) VALUES (1,'perime','2020-01-01 01:00:00','2020-01-01 00:00:00'),(1,'valable','2099-01-01 01:00:00','2020-01-01 00:00:00')"
+JAR10=/tmp/cookies-oubli.txt; rm -f $JAR10
+TOKEN_OUBLI=$(csrf $JAR10 /forgot)
+oubli() { code -b $JAR10 -d "csrf=$TOKEN_OUBLI&email=$1" $BASE/forgot; }
+mails_oubli() { grep -c 'reset?token=' storage/mail.log; }
+MAILS_AVANT=$(mails_oubli)
+check "oubli : trois demandes acceptées" "302 302 302" "$(oubli laurent@example.fr) $(oubli laurent@example.fr) $(oubli LAURENT@example.fr)"
+check "oubli : quatrième demande refusée" "429" "$(oubli laurent@example.fr)"
+check "oubli : trois e-mails seulement" "=$((MAILS_AVANT+3))=" "=$(mails_oubli)="
+check "oubli : adresse inconnue, même limite" "302 302 302 429" "$(oubli inconnu@example.fr) $(oubli inconnu@example.fr) $(oubli inconnu@example.fr) $(oubli inconnu@example.fr)"
+check "oubli : autre adresse non bloquée" "302" "$(oubli autre@example.fr)"
+check "oubli : jeton expiré purgé" "0" "$(sql "SELECT COUNT(*) FROM partitions_password_resets WHERE token_hash='perime'")"
+check "oubli : jeton encore valable conservé" "1" "$(sql "SELECT COUNT(*) FROM partitions_password_resets WHERE token_hash='valable'")"
+sql_exec "UPDATE partitions_reset_requests SET requested_at='2020-01-01 00:00:00'"
+check "oubli : de nouveau possible après une heure" "302" "$(oubli laurent@example.fr)"
+check "oubli : anciennes demandes effacées" "=1=" "=$(sql "SELECT COUNT(*) FROM partitions_reset_requests")="
+for i in $(seq 1 19); do oubli "ip$i@example.fr" > /dev/null; done
+check "oubli : limite par adresse IP" "429" "$(oubli ip20@example.fr)"
+
+# En-têtes de sécurité : pages, erreurs et API
+for cible in /login /reset?token=x /api/sync/deposits; do
+  ENTETES=$(curl -s -D - -o /dev/null $BASE$cible)
+  check "en-têtes $cible : CSP" "frame-ancestors 'none'" "$ENTETES"
+  check "en-têtes $cible : nosniff" "X-Content-Type-Options: nosniff" "$ENTETES"
+  check "en-têtes $cible : cadres refusés" "X-Frame-Options: DENY" "$ENTETES"
+  check "en-têtes $cible : référent" "Referrer-Policy: same-origin" "$ENTETES"
+  check "en-têtes $cible : permissions" "Permissions-Policy: camera=()" "$ENTETES"
+  check_absent "en-têtes $cible : version de PHP masquée" "X-Powered-By" "$ENTETES"
+done
+check_absent "en-têtes : pas de HSTS sans HTTPS" "Strict-Transport-Security" "$ENTETES"
+check "en-têtes : HSTS en HTTPS" "max-age=2592000" "$(php -r 'require "src/bootstrap.php"; echo security_headers(["cookie_secure"=>true])["Strict-Transport-Security"] ?? "";')"
 
 # Notes enharmoniques transposées, accords de l'éditeur reconnus au PDF
 check "transposition Cb Fb E# B# et accords PDF" "tout est vert" "$(php tests/test_chords_audit.php 2>&1)"
