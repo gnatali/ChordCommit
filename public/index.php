@@ -47,10 +47,10 @@ function song_title_sort_key(string $title): string
     return preg_replace("/^(?:le|la|les|the)\\s+|^l'/u", '', $key) ?? $key;
 }
 
-/** Lettre de l'ascenseur alphabétique pour un titre ou un auteur (A-Z, sinon '#'). */
-function song_letter(string $title): string
+/** Lettre de l'ascenseur alphabétique pour une clé de tri (A-Z, sinon '#'). */
+function sort_key_letter(string $key): string
 {
-    $first = mb_substr(song_title_sort_key($title), 0, 1);
+    $first = mb_substr($key, 0, 1);
     return ($first >= 'a' && $first <= 'z') ? strtoupper($first) : '#';
 }
 
@@ -966,33 +966,43 @@ function set_items(int $setId, ?array $user = null): array
         $items = array_values(array_filter($items, fn($it) => can_view_song(
             ['visibility' => $it['song_visibility'], 'owner_member_id' => $it['owner_member_id']], $user)));
     }
+    // Variantes : habituelles du morceau, puis surcharges du set, une par
+    // membre. Deux requêtes pour tout le set, quel que soit son nombre de
+    // morceaux.
+    $configs = function (string $sql) use ($setId): array {
+        $q = db()->prepare(
+            'SELECT c.*, m.display_name, m.avatar_path, m.avatar_updated_at,
+                    m.avatar_initials, m.avatar_color, o.label, o.color ' . $sql . '
+              ORDER BY c.member_id');
+        $q->execute([$setId]);
+        return $q->fetchAll();
+    };
+    $usual = $overrides = [];
+    if ($items !== []) {
+        foreach ($configs('FROM partitions_song_member_configs c
+               JOIN partitions_members m ON m.id = c.member_id
+               JOIN partitions_config_options o ON o.id = c.config_option_id
+              WHERE c.song_uuid IN
+                    (SELECT song_uuid FROM partitions_set_items WHERE set_id = ?)') as $r) {
+            $usual[$r['song_uuid']][(int)$r['member_id']] = $r;
+        }
+        foreach ($configs('FROM partitions_set_item_configs c
+               JOIN partitions_set_items i ON i.id = c.set_item_id
+               JOIN partitions_members m ON m.id = c.member_id
+               JOIN partitions_config_options o ON o.id = c.config_option_id
+              WHERE i.set_id = ?') as $r) {
+            $r['override'] = true;
+            $overrides[(int)$r['set_item_id']][(int)$r['member_id']] = $r;
+        }
+    }
     foreach ($items as &$it) {
         $it['effective_duration'] = $it['duration_override_seconds'] !== null
             ? (int)$it['duration_override_seconds']
             : ($it['ref_duration'] !== null ? (int)$it['ref_duration'] : null);
-        // Variantes : habituel du morceau, surchargé par le set, par membre (une seule).
-        $cfg = [];
-        $q = db()->prepare(
-            'SELECT m.id AS member_id, m.display_name, m.avatar_path, m.avatar_updated_at, m.avatar_initials, m.avatar_color, o.label, o.color FROM partitions_song_member_configs c
-               JOIN partitions_members m ON m.id = c.member_id
-               JOIN partitions_config_options o ON o.id = c.config_option_id
-              WHERE c.song_uuid = ?');
-        $q->execute([$it['song_uuid']]);
-        foreach ($q->fetchAll() as $r) {
-            $cfg[$r['display_name']] = $r;
-        }
-        $q = db()->prepare(
-            'SELECT m.id AS member_id, m.display_name, m.avatar_path, m.avatar_updated_at, m.avatar_initials, m.avatar_color, o.label, o.color FROM partitions_set_item_configs c
-               JOIN partitions_members m ON m.id = c.member_id
-               JOIN partitions_config_options o ON o.id = c.config_option_id
-              WHERE c.set_item_id = ?');
-        $q->execute([$it['id']]);
-        foreach ($q->fetchAll() as $r) {
-            $r['override'] = true;
-            $cfg[$r['display_name']] = $r;
-        }
-        $it['configs'] = array_values($cfg);
+        $it['configs'] = array_values(array_replace(
+            $usual[$it['song_uuid']] ?? [], $overrides[(int)$it['id']] ?? []));
     }
+    unset($it);
     return $items;
 }
 
@@ -1720,22 +1730,31 @@ if ($path === '/songs' && $method === 'GET') {
         $where[] = 'EXISTS (SELECT 1 FROM partitions_song_years y WHERE y.song_uuid = s.uuid AND y.year = ?)';
         $params[] = (int)$year;
     }
-    $st = db()->prepare('SELECT s.*, g.duration_seconds, g.added_year, m.display_name AS owner_name
+    $st = db()->prepare('SELECT s.uuid, s.title, s.author, s.visibility, s.owner_member_id,
+                                  g.duration_seconds, g.added_year, m.display_name AS owner_name
                            FROM partitions_songs s
                            LEFT JOIN partitions_song_group g ON g.song_uuid = s.uuid
                            LEFT JOIN partitions_members m ON m.id = s.owner_member_id
                           WHERE ' . implode(' AND ', $where));
     $st->execute($params);
     $songs = $st->fetchAll();
+    // Clés de tri calculées une seule fois par fiche, pas à chaque comparaison.
+    $titleKeys = $authorKeys = [];
+    foreach ($songs as $s) {
+        $titleKeys[$s['uuid']] = song_title_sort_key($s['title']);
+        if ($sort === 'author_asc') {
+            $authorKeys[$s['uuid']] = song_title_sort_key($s['author'] ?? '');
+        }
+    }
     // Tri en PHP : accents/casse/articles gérés pareil en MySQL et SQLite,
     // valeurs absentes (année, durée) toujours en fin de liste.
-    usort($songs, function ($a, $b) use ($sort) {
-        $byTitle = song_title_sort_key($a['title']) <=> song_title_sort_key($b['title']);
+    usort($songs, function ($a, $b) use ($sort, $titleKeys, $authorKeys) {
+        $byTitle = $titleKeys[$a['uuid']] <=> $titleKeys[$b['uuid']];
         switch ($sort) {
             case 'title_desc':
                 return -$byTitle;
             case 'author_asc':
-                $byAuthor = song_title_sort_key($a['author'] ?? '') <=> song_title_sort_key($b['author'] ?? '');
+                $byAuthor = $authorKeys[$a['uuid']] <=> $authorKeys[$b['uuid']];
                 return $byAuthor !== 0 ? $byAuthor : $byTitle;
             case 'year_desc':
             case 'year_asc':
@@ -1764,9 +1783,8 @@ if ($path === '/songs' && $method === 'GET') {
     $alphaIndex = '';
     $letterOf = null;
     if ($songs !== [] && in_array($sort, ['title_asc', 'title_desc', 'author_asc'], true)) {
-        $letterOf = $sort === 'author_asc'
-            ? fn($s) => song_letter($s['author'] ?? '')
-            : fn($s) => song_letter($s['title']);
+        $letterKeys = $sort === 'author_asc' ? $authorKeys : $titleKeys;
+        $letterOf = fn($s) => sort_key_letter($letterKeys[$s['uuid']]);
         $anchors = [];
         foreach ($songs as $s) {
             $anchors[$letterOf($s)] = true;
@@ -2974,8 +2992,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/versions/(\d+)/restore$#', $path, $m)
     // Doigtés du morceau : restaurés si la version les a conservés
     // (versions d'avant la migration 013 : null, on ne touche à rien).
     if (($r['chord_fingerings'] ?? null) !== null) {
-        db()->prepare('DELETE FROM partitions_song_chord_fingerings WHERE song_uuid = ?')
-            ->execute([$song['uuid']]);
+        delete_song_chord_fingerings($song['uuid']);
         foreach (json_decode((string)$r['chord_fingerings'], true) ?: [] as $cf) {
             save_song_chord_fingering($song['uuid'], $cf['chord_name'],
                 $cf['fingering'], (int)$cf['base_fret'],
@@ -3062,9 +3079,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-fingering$#', $path, $m)
     }
     if ($scope === 'song') {
         if ($rename && $name !== $originalName) {
-            db()->prepare('DELETE FROM partitions_song_chord_fingerings
-                            WHERE song_uuid = ? AND chord_name = ?')
-                ->execute([$song['uuid'], $originalName]);
+            delete_song_chord_fingerings($song['uuid'], $originalName);
         }
         save_song_chord_fingering($song['uuid'], $name, $fingering, $base, $memberId);
     } else {
@@ -3164,9 +3179,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-split$#', $path, $m)
         ->execute([$newLyrics, editor_chords_list($newLyrics), $song['uuid']]);
     // Un doigté propre au morceau enregistré sous le nom collé n'a plus
     // d'objet ; il reste dans la version d'avant, restaurable.
-    db()->prepare('DELETE FROM partitions_song_chord_fingerings
-                    WHERE song_uuid = ? AND chord_name = ?')
-        ->execute([$song['uuid'], $name]);
+    delete_song_chord_fingerings($song['uuid'], $name);
     journal(!empty($user['id']) ? (int)$user['id'] : 0,
             'chord.split', 'song', $song['uuid'],
             ['title' => $song['title'], 'chord' => $name,
@@ -3242,6 +3255,7 @@ if (preg_match('#^/files/(\d+)$#', $path, $m)) {
         : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'));
     header('Content-Disposition: attachment; filename="' . basename($file['filename']) . '"');
     header('Content-Length: ' . filesize($full));
+    session_write_close(); // ne bloque pas les autres pages de l'utilisateur
     readfile($full);
     exit;
 }
@@ -3261,6 +3275,7 @@ if (preg_match('#^/members/(\d+)/avatar$#', $path, $m) && $method === 'GET') {
     header('Content-Disposition: inline; filename="avatar-' . (int)$member['id'] . '"');
     header('Cache-Control: private, max-age=86400');
     header('Content-Length: ' . filesize($full));
+    session_write_close(); // ne bloque pas les autres pages de l'utilisateur
     readfile($full);
     exit;
 }
@@ -3420,22 +3435,32 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
 // ---------- Sets ----------
 if ($path === '/sets' && $method === 'GET') {
     $user = require_login();
+    // Nombre et durée agrégés en SQL, avec les mêmes règles que set_items()
+    // et can_view_song() : durée adaptée sinon de référence, privées non
+    // visibles du lecteur exclues.
+    $isAdmin = $user['role'] === 'admin';
     $st = db()->prepare(
-        "SELECT s.*, m.display_name AS creator FROM partitions_sets s
-           LEFT JOIN partitions_members m ON m.id = s.created_by_member_id
+        "SELECT s.*, t.item_count, t.total_duration FROM partitions_sets s
+           LEFT JOIN (SELECT i.set_id, COUNT(*) AS item_count,
+                             SUM(COALESCE(i.duration_override_seconds, g.duration_seconds)) AS total_duration
+                        FROM partitions_set_items i
+                        JOIN partitions_songs so ON so.uuid = i.song_uuid
+                        LEFT JOIN partitions_song_group g ON g.song_uuid = i.song_uuid
+                       " . ($isAdmin ? '' : "WHERE so.visibility <> 'private' OR so.owner_member_id = ?") . "
+                       GROUP BY i.set_id) t ON t.set_id = s.id
           WHERE s.deleted_at IS NULL AND (s.visibility = 'shared'
                  OR s.created_by_member_id = ? OR s.created_by = ?)
           ORDER BY COALESCE(s.event_date, s.created_at) DESC");
-    $st->execute([$user['member_id'], $user['id']]);
+    $st->execute([...($isAdmin ? [] : [$user['member_id']]),
+                  $user['member_id'], $user['id']]);
     $rows = '';
     foreach ($st->fetchAll() as $s) {
-        $items = set_items((int)$s['id'], $user);
-        $total = array_sum(array_filter(array_column($items, 'effective_duration')));
+        $total = (int)$s['total_duration'];
         $rows .= '<li><a href="/sets/' . (int)$s['id'] . '">' . e($s['name']) . '</a> '
                . '<span class="muted">' . e($s['event_date'] ?? '') . ' ' . e($s['place'] ?? '') . '</span> '
                . '<span class="badge">' . ($s['visibility'] === 'shared' ? 'partagé' : 'privé') . '</span> '
                . '<span class="badge">' . ($s['status'] === 'final' ? 'figé' : 'brouillon') . '</span> '
-               . '<span class="muted">' . count($items) . ' morceaux' . ($total ? ' · ' . fmt_duration($total) : '') . '</span></li>';
+               . '<span class="muted">' . (int)$s['item_count'] . ' morceaux' . ($total ? ' · ' . fmt_duration($total) : '') . '</span></li>';
     }
     layout('Sets', '<h1>Sets</h1><p><a class="button primary" href="/sets/new">Nouveau set</a></p>'
         . '<ul class="songs">' . ($rows ?: '<li class="muted">Aucun set.</li>') . '</ul>', $user);
@@ -3564,12 +3589,12 @@ if (preg_match('#^/sets/(\d+)$#', $path, $m) && $method === 'GET') {
                 . '<button>Enregistrer</button></form>'
                 . '<form method="post" action="/sets/' . (int)$set['id'] . '/items/' . (int)$it['id'] . '/override-config" class="variant-override-form">' . csrf_field()
                 . '<div class="form-grid">'
-                . '<label>Surcharge variante — membre <select name="member_id" class="variant-member">' . $memberOptions . '</select></label>'
+                . '<label>Surcharge variante — membre <select name="member_id" class="variant-member"></select></label>'
                 . '<label>Variante pour ce set '
                 . hint_html('Variante pour ce set',
                     'Remplace la variante habituelle de ce membre pour ce concert seulement, '
                     . 'parmi celles cochées dans son profil. « Aucune » retire la surcharge.')
-                . ' <select name="config_option_id" class="variant-select">' . $variantOptions . '</select></label></div>'
+                . ' <select name="config_option_id" class="variant-select"></select></label></div>'
                 . '<button>Surcharge</button></form>'
                 . '<form method="post" action="/sets/' . (int)$set['id'] . '/items/' . (int)$it['id'] . '/move" class="inline">' . csrf_field()
                 . '<button name="dir" value="up">↑</button><button name="dir" value="down">↓</button></form> '
@@ -3612,13 +3637,22 @@ if (preg_match('#^/sets/(\d+)$#', $path, $m) && $method === 'GET') {
             . '<form method="post" action="/sets/' . (int)$set['id'] . '/delete" class="inline">' . csrf_field()
             . '<button>Supprimer</button></form>';
     }
-    $body .= '<script>document.querySelectorAll(".variant-override-form").forEach(function(f){'
-        . 'var m=f.querySelector(".variant-member"),v=f.querySelector(".variant-select");'
-        . 'function maj(){if(!m||!v)return;Array.prototype.forEach.call(v.options,function(o){'
+    // Listes membres/variantes identiques pour chaque morceau : envoyées une
+    // seule fois, copiées dans un formulaire quand on déplie son morceau.
+    if ($editable && $items !== []) {
+        $body .= '<template id="variant-options"><select>' . $memberOptions . '</select>'
+            . '<select>' . $variantOptions . '</select></template>'
+            . '<script>document.querySelectorAll(".variant-override-form").forEach(function(f){'
+        . 'var d=f.closest("details"),m=f.querySelector(".variant-member"),v=f.querySelector(".variant-select");'
+        . 'function remplir(){if(m.options.length)return;'
+        . 'var l=document.getElementById("variant-options").content.cloneNode(true).querySelectorAll("select");'
+        . 'm.append.apply(m,l[0].childNodes);v.append.apply(v,l[1].childNodes);m.selectedIndex=0;v.selectedIndex=0;maj();}'
+        . 'function maj(){Array.prototype.forEach.call(v.options,function(o){'
         . 'var show=!o.dataset.memberId||o.dataset.memberId===m.value;'
         . 'o.hidden=!show;o.disabled=!show;});'
         . 'if(v.selectedOptions.length&&v.selectedOptions[0].disabled)v.value="";}'
-        . 'if(m){m.addEventListener("change",maj);maj();}});</script>';
+        . 'm.addEventListener("change",maj);d.addEventListener("toggle",remplir);if(d.open)remplir();});</script>';
+    }
     layout($set['name'], $body, $user);
     exit;
 }
@@ -3828,8 +3862,16 @@ if (preg_match('#^/sets/(\d+)/pdf$#', $path, $m)) {
             . ($it['note'] ? ' · ' . $it['note'] : '');
     }
     $sections[] = ['title' => $set['name'], 'lines' => $summary];
+    // Paroles et doigtés de tout le set chargés en une fois. Un morceau
+    // absent de la liste (supprimé) garde le refus de song_or_404().
+    $st = db()->prepare('SELECT uuid, title, author, lyrics FROM partitions_songs
+                          WHERE deleted_at IS NULL AND uuid IN
+                                (SELECT song_uuid FROM partitions_set_items WHERE set_id = ?)');
+    $st->execute([$set['id']]);
+    $songs = array_column($st->fetchAll(), null, 'uuid');
+    preload_song_chord_fingerings(array_column($items, 'song_uuid'));
     foreach ($items as $it) {
-        $song = song_or_404($it['song_uuid'], $user);
+        $song = $songs[$it['song_uuid']] ?? song_or_404($it['song_uuid'], $user);
         $lines = array_filter([
             ($song['author'] ?? '') . '  ' . fmt_duration($it['effective_duration']),
             $it['note'] ?? '',
@@ -4072,6 +4114,7 @@ if (preg_match('#^/deposits/(\d+)/download$#', $path, $m) && $method === 'GET') 
         : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'));
     header('Content-Disposition: attachment; filename="' . basename($d['filename']) . '"');
     header('Content-Length: ' . filesize($full));
+    session_write_close(); // ne bloque pas les autres pages de l'utilisateur
     readfile($full);
     exit;
 }
