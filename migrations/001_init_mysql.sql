@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS partitions_invitations (
   token_hash VARCHAR(255) NOT NULL UNIQUE,
   expires_at DATETIME NOT NULL,
   accepted_at DATETIME,
-  created_by INT REFERENCES partitions_users(id),
+  created_by INT UNSIGNED REFERENCES partitions_users(id),
   created_at DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -121,7 +121,7 @@ CREATE TABLE IF NOT EXISTS partitions_sets (
   visibility VARCHAR(255) NOT NULL DEFAULT 'shared',
   status VARCHAR(255) NOT NULL DEFAULT 'draft',
   parent_set_id INT UNSIGNED REFERENCES partitions_sets(id),
-  created_by INT REFERENCES partitions_users(id),
+  created_by INT UNSIGNED REFERENCES partitions_users(id),
   created_at DATETIME NOT NULL,
   updated_at DATETIME NOT NULL,
   deleted_at DATETIME
