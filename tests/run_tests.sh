@@ -512,8 +512,8 @@ check "suppression membre libre" "Membre supprimé" "$(curl -s -b $JAR $BASE/adm
 
 # --- Avatar par membre (admin, profil, affichage, accès) ---
 check "avatar : repli initiales sans photo" "avatar-initials" "$(curl -s -b $JAR $BASE/admin)"
-printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=' | base64 -d > /tmp/avatar1.png
-printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==' | base64 -d > /tmp/avatar2.png
+printf 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAFElEQVQImWM8YWPDgA0wYRUdtBIA/xQBULaJOz8AAAAASUVORK5CYII=' | base64 -d > /tmp/avatar1.png
+printf 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAFElEQVQImWO0qTjBgA0wYRUdtBIALHMBjKya6EQAAAAASUVORK5CYII=' | base64 -d > /tmp/avatar2.png
 TOKEN=$(csrf $JAR /admin/members/2/edit)
 curl -s -b $JAR -o /dev/null -F "csrf=$TOKEN" -F "avatar=@/tmp/avatar1.png;type=image/png" $BASE/admin/members/2/avatar
 check "avatar : envoi admin enregistré" "Photo enregistrée" "$(curl -s -b $JAR $BASE/admin/members/2/edit)"
