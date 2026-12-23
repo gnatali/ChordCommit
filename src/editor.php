@@ -61,7 +61,7 @@ function editor_is_chord_only_line(string $line): bool
         return false;
     }
     $without = preg_replace('/\[[^\]]+\]/', '', $line);
-    return (bool)preg_match('/^[\s\|\:\/\\\\x×%\–—\.\(\)0-9-]*$/u', (string)$without);
+    return (bool)preg_match('/^[\s\|\:\/\\\\x×%–—\.\(\)0-9-]*$/u', (string)$without);
 }
 
 /** Crochets en attente collés les uns aux autres, sans espace ? */

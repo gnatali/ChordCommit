@@ -178,10 +178,6 @@ check "durée de référence affichée" "Durée 3:30" "$FICHE"
 check "filtre par année" "Tulsa Time" "$(curl -s -b $JAR "$BASE/songs?year=2026")"
 check "ligne d'accords Intro complète" '<span class="chord-only">Em7</span><span class="chord-only">D/F#</span><span class="chord-only">G</span><span class="bar">|</span><span class="chord-only">C</span>' "$FICHE"
 # Diagnostic CI (PHP 8.5) : montrer le rendu réel de la ligne d'accords
-echo "DEBUG paroles BDD : $(php -r '$p=new PDO("sqlite:storage/test.sqlite"); echo json_encode($p->query("SELECT lyrics FROM partitions_songs WHERE uuid='\''11111111-1111-4111-8111-111111111111'\''")->fetchColumn());')"
-printf '%s' "$FICHE" > /tmp/fiche-debug.html
-echo "DEBUG fiche autour Intro : $(python3 -c "import pathlib; t=pathlib.Path('/tmp/fiche-debug.html').read_text(); i=t.find('>Intro<'); print(repr(t[i:i+600]))")"
-echo "DEBUG php : $(php -v | head -1)"
 check "cadre Accords présent" 'details class="chords-box"' "$FICHE"
 check "diagramme Em7" 'doigté 022030' "$FICHE"
 check "diagramme D/F#" 'doigté 2x0232' "$FICHE"

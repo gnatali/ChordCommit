@@ -178,7 +178,7 @@ function pdf_physical_lines(array $sections): array
                 continue;
             }
             $withoutChords = preg_replace('/\[[^\]]+\]/', '', $line);
-            if (preg_match('/^[\s\|\:\/\\x×%\-–—\.\(\)0-9]*$/u', $withoutChords)) {
+            if (preg_match('/^[\s\|\:\/x×%\-–—\.\(\)0-9]*$/u', $withoutChords)) {
                 $tokens = preg_split('/(\[[^\]]+\])/', trim($line), -1, PREG_SPLIT_DELIM_CAPTURE) ?: [];
                 $rowText = '';
                 foreach ($tokens as $tok) {

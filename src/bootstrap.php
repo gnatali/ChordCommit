@@ -1109,7 +1109,7 @@ function render_lyrics(string $lyrics): string
         // aéré, barres à leur place (défaut Shallow : Intro écrasée).
         $withoutChords = preg_replace('/\[[^\]]+\]/', '', $line);
         if (str_contains($line, '[')
-            && preg_match('/^[\s\|\:\/\\x×%\-–—\.\(\)0-9]*$/u', $withoutChords)) {
+            && preg_match('/^[\s\|\:\/x×%\-–—\.\(\)0-9]*$/u', $withoutChords)) {
             $html .= '<div class="line chord-line">';
             $tokens = preg_split('/(\[[^\]]+\])/', trim($line), -1, PREG_SPLIT_DELIM_CAPTURE);
             foreach ($tokens as $tok) {
