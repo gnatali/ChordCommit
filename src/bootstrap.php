@@ -228,6 +228,23 @@ function send_security_headers(): void
     }
 }
 
+/**
+ * Script qui rouvre la page en HTTPS si elle a été chargée en HTTP : le
+ * navigateur y refuse les cookies « Secure », donc aucune session ne tient et
+ * tout formulaire finit en « Jeton CSRF invalide ».
+ * Fait dans la page et non par une redirection serveur : derrière le
+ * répartiteur OVH, PHP ne sait pas de façon fiable si la visite est en HTTPS,
+ * et une erreur ferait boucler tout le site. Le navigateur, lui, le sait.
+ */
+function https_upgrade_js(array $cfg): string
+{
+    if (!($cfg['cookie_secure'] ?? true)) {
+        return ''; // site volontairement en HTTP (tests, développement)
+    }
+    return '<script>if(location.protocol==="http:"){location.replace("https://"+location.host'
+        . '+location.pathname+location.search+location.hash);}</script>';
+}
+
 function start_session(): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
@@ -284,7 +301,7 @@ function csrf_check(): void
     start_session();
     if (!hash_equals($_SESSION['csrf'] ?? '', $_POST['csrf'] ?? '')) {
         http_response_code(419);
-        exit('Jeton CSRF invalide, rechargez la page.');
+        exit(https_upgrade_js(config()) . 'Jeton CSRF invalide, rechargez la page.');
     }
 }
 
