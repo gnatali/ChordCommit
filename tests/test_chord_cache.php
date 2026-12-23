@@ -6,10 +6,12 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 require_once dirname(__DIR__) . '/src/editor.php';
 require dirname(__DIR__) . '/src/chord_editor.php';
 
-if (!is_sqlite()) {
-    exit("Test réservé à la base SQLite de test.\n");
+// Hors SQLite, seulement dans la copie temporaire de run_tests.sh, dont la
+// base a été vérifiée vide : jamais sur une vraie base MySQL.
+if (!is_sqlite() && !getenv('CHORDCOMMIT_TEST_COPY')) {
+    exit("Test réservé à la base de test.\n");
 }
-db()->exec('PRAGMA foreign_keys = OFF'); // morceaux fictifs
+db()->exec(is_sqlite() ? 'PRAGMA foreign_keys = OFF' : 'SET FOREIGN_KEY_CHECKS = 0'); // morceaux fictifs
 db()->beginTransaction(); // tout est annulé à la fin
 $errors = [];
 $expect = function (string $label, ?string $scope, ?string $fingering, string $uuid = 'cache-a') use (&$errors): void {
