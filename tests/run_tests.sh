@@ -224,7 +224,7 @@ check "blocs : script dépliage" 'closest(".block-toggle")' "$FICHE"
 # Formulaires v51/v52 : grilles esprit POC, champs courts en ligne, alignés en bas
 check "formulaires : grille annotations" 'class="form-grid"' "$FICHE"
 check_before "formulaires : années avant commentaires (POC)" "Année d’ajout" "Commentaires du groupe" "$FICHE"
-check "formulaires : assets v56" 'style.css?v=56' "$FICHE"
+check "formulaires : assets v57" 'style.css?v=57' "$FICHE"
 CSS=$(curl -s $BASE/assets/style.css)
 check "formulaires v52 : champs alignés en bas" 'align-content: space-between' "$CSS"
 check "formulaires v52 : grille étirée" 'align-items: stretch' "$CSS"
@@ -353,7 +353,7 @@ check_absent "set : plus de surcharge percussion" "Surcharge percussion" "$SETPA
 check "tonalité transposée dans le set" ">A<" "$SETPAGE"
 check "note libre du set" "Intro slide" "$SETPAGE"
 check "ajout set : formulaire recherche par complétion" 'class="set-add-song-form"' "$SETPAGE"
-check "ajout set : script de complétion v56" '/assets/set-song-picker.js?v=56' "$SETPAGE"
+check "ajout set : script de complétion v57" '/assets/set-song-picker.js?v=57' "$SETPAGE"
 check "ajout set : aide saisie titre/auteur" 'la liste se filtre en direct' "$SETPAGE"
 check "ajout set : repli select sans JS" '<select name="song_uuid" required>' "$SETPAGE"
 check "ajout set : partie inchangée" '<select name="part_id">' "$SETPAGE"
@@ -1750,7 +1750,22 @@ check "journal : création sans fichier tracée" "song.create" "$JOURNAL"
 check "journal : action en tant que mentionnée" "en tant que, par admin" "$JOURNAL"
 
 # Service worker hors-ligne servi
-check "service worker présent" "partitions-v56" "$(curl -s $BASE/sw.js)"
+SW=$(curl -s $BASE/sw.js)
+check "service worker présent" "var VERSION = '57'" "$SW"
+check "service worker : même version que les pages" "sw.js?v=$(echo "$SW" | grep -o "var VERSION = '[0-9]*'" | grep -o '[0-9]*')" "$(curl -s $BASE/login)"
+check "hors-ligne : scénarios du service worker" "Service worker : tout est vert" "$(node tests/test_service_worker.js 2>&1)"
+# En-tête de compte : posé pour un membre connecté, jamais sans session
+check "hors-ligne : page du set rattachée au compte" "X-Hors-Ligne-Compte: u1" "$(curl -s -D - -o /dev/null -b $JAR $BASE/sets/1)"
+check_absent "hors-ligne : pas de compte sans connexion" "X-Hors-Ligne-Compte" "$(curl -s -D - -o /dev/null $BASE/sets/1)"
+check "hors-ligne : bouton de préparation" 'Préparer le set hors-ligne</button>' "$(curl -s -b $JAR $BASE/sets/1)"
+# Vrai navigateur : seulement si Playwright est installé (absent de la CI)
+if node -e "require('playwright')" 2>/dev/null; then
+  OFFLINE=$(node tests/test_offline_browser.js 2>&1)
+  echo "$OFFLINE"
+  check "hors-ligne : vrai navigateur" "Hors-ligne navigateur : tout est vert" "$OFFLINE"
+else
+  echo "IGNORÉ hors-ligne : vrai navigateur (Playwright absent)"
+fi
 
 echo
 echo "Résultat : $PASS réussis, $FAIL échoués"

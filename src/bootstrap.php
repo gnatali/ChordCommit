@@ -517,7 +517,20 @@ function require_login(): array
     if ($user === null) {
         redirect('/login');
     }
+    header('X-Hors-Ligne-Compte: ' . offline_account_key($user));
     return $user;
+}
+
+/**
+ * Compte à qui la réponse est destinée, lu par public/sw.js pour ranger les
+ * pages hors-ligne par compte. Un administrateur « en tant que » un membre a
+ * son propre rangement : u1-m3.
+ */
+function offline_account_key(array $user): string
+{
+    return !empty($user['impersonating'])
+        ? 'u' . (int)$user['impersonator_user_id'] . '-m' . (int)$user['member_id']
+        : 'u' . (int)$user['id'];
 }
 
 function require_admin(): array
