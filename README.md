@@ -1,0 +1,192 @@
+# ChordCommit
+
+Gestionnaire de partitions de guitare auto-hébergé pour un groupe de
+musique : bibliothèque commune privée, accords alignés au-dessus des
+paroles, sets de concert, mode « Jouer » sur téléphone, dépôts de
+partitions relus par l'administrateur.
+
+*Self-hosted chord-sheet manager for a music group: private shared
+library, chords aligned over lyrics, concert set lists, phone play
+mode with metronome and autoscroll, member deposits with review.
+PHP 8.2+, no framework, no Composer, MySQL or SQLite.*
+
+Conçu pour tourner sur un hébergement mutualisé classique (Apache +
+PHP + MySQL) comme sur un petit serveur, sans dépendance externe :
+aucun framework, aucun Composer, aucune bibliothèque tierce, les
+données restent chez vous.
+
+## Fonctionnalités
+
+- **Bibliothèque privée** : rien n'est visible sans connexion, le site
+  est fermé aux moteurs de recherche (`robots.txt`, `noindex`).
+  Recherche titre/auteur, tris (titre, auteur, année, durée) avec
+  ascenseur par lettre, filtres.
+- **Partitions publiques ou privées** par musicien : chacun voit les
+  partitions du groupe plus les siennes ; l'administrateur voit tout.
+- **Éditeur visuel mot à mot** : toucher un mot (ou un fragment de mot)
+  pour y poser un accord, suites d'accords sur un même mot, historique
+  des versions restaurable, édition réservée au propriétaire et à
+  l'administrateur.
+- **Diagrammes d'accords** générés en SVG, doigtés éditables par
+  morceau, barrés déduits automatiquement du doigté.
+- **Transposition**, tonalité, capo, tempo, tablature, lien vidéo.
+- **Mode « Jouer »** : plein écran, défilement automatique réglable,
+  métronome, Wake Lock (l'écran ne s'éteint pas en concert), cache
+  hors-ligne des pages visitées (service worker).
+- **Sets de concert** partagés ou privés, parties, durées calculées,
+  annotations du groupe (« qui joue quoi »), variantes de jeu par
+  membre et par morceau (Slide, 12 cordes, Cajon…) avec surcharges
+  par set.
+- **Dépôts de partitions** PDF/DOCX par les membres, privés par défaut,
+  détection de doublons et de mises à jour, relecture par
+  l'administrateur via l'API de republication unitaire (voir plus bas).
+- **Membres sans compte** : un musicien sans e-mail ni compétences
+  numériques figure dans l'annuaire, les annotations et les sets ;
+  une invitation ultérieure se rattache à sa fiche.
+- **Comptes** : invitation par e-mail, mots de passe Argon2id, clés
+  d'accès (passkeys WebAuthn, implémentation maison), « rester
+  connecté » 90 jours révocable, impersonation administrateur
+  (« se connecter en tant que… », journalisée), journal des
+  modifications réservé à l'administrateur.
+- **Export PDF** sans dépendance : générateur minimal intégré,
+  accords au-dessus des mots.
+- **E-mails** : pilote `smtp` (relais SMTP authentifié, compte
+  d'authentification et adresse d'expédition dissociables), `mail()`
+  ou journal local pour les tests.
+
+## Format des partitions
+
+Les paroles sont stockées en texte, l'accord entre crochets juste
+avant le fragment de mot qu'il surmonte — y compris à l'intérieur
+d'un mot :
+
+```
+## Couplet 1
+[G]Livin' on Tulsa [D]time
+hardco[D]re, [C][G]suite d'accords sur un mot
+```
+
+`##` marque un titre de section (affiché en rouge, hors paroles).
+Une suite d'accords avant un même mot s'écrit en crochets adjacents
+`[C][G]mot`, jamais `[C G]mot`.
+
+## Prérequis
+
+- PHP 8.2 ou plus, extensions : `pdo_mysql` ou `pdo_sqlite`,
+  `mbstring`, `fileinfo`, `gd` (avatars), `openssl` (passkeys).
+- MySQL/MariaDB en production, ou SQLite pour un petit groupe ou les
+  tests : même code, DSN configurable. Les tables sont préfixées
+  `partitions_`, la base peut donc être partagée avec autre chose.
+- Apache avec `.htaccess` (ou équivalent : tout router vers
+  `public/index.php`), HTTPS recommandé (passkeys et cookies).
+- Un dossier `storage/` inscriptible par PHP, hors racine web.
+
+## Installation
+
+```bash
+git clone https://github.com/gnatali/ChordCommit.git
+cd ChordCommit
+cp config.example.php config.php   # puis remplir : base, URL, e-mails, jeton
+php bin/migrate.php
+php bin/create-admin.php "Votre nom" admin@example.fr 'mot-de-passe-long'
+```
+
+Pointer ensuite la racine web du domaine sur `public/` — seul ce
+dossier doit être exposé ; `src/`, `storage/` et `config.php`
+restent hors de l'arborescence servie. Activer la redirection HTTPS
+dans `public/.htaccess` une fois le certificat en place.
+
+`config.php` contient les secrets (base de données, SMTP, jeton de
+synchronisation) : il est dans `.gitignore` et ne doit jamais être
+commité. `config.example.php` documente chaque réglage.
+
+Sauvegarde : la base de données **et** `storage/` (pièces jointes et
+dépôts y vivent).
+
+## Tester en local
+
+Prérequis : PHP 8.2+ avec `pdo_sqlite`, `mbstring`, `fileinfo`,
+`curl` ; Node pour les deux tests JavaScript (optionnel).
+
+```bash
+bash tests/run_tests.sh
+```
+
+Le script crée un `config.php` de test (SQLite, e-mails en journal
+local), lance le serveur PHP intégré et joue la suite d'intégration :
+migrations, comptes et invitations, passkeys (authenticator virtuel
+ES256), bibliothèque, éditeurs, sets, dépôts, API, journal.
+
+Pour explorer à la main :
+
+```bash
+php bin/migrate.php
+php bin/create-admin.php "Admin" admin@example.fr 'mot-de-passe-long'
+php -S 127.0.0.1:8791 -t public public/index.php
+```
+
+## Arborescence
+
+```
+config.example.php   modèle de configuration (copier en config.php)
+public/              racine web (seul dossier exposé)
+  index.php          contrôleur unique : toutes les routes
+  assets/            style.css, play.js (métronome, défilement), favicon.svg
+  sw.js              service worker hors-ligne
+src/bootstrap.php    config, PDO, session, CSRF, journal, e-mails, rendu
+src/editor.php       modèle d'édition sans perte des accords/paroles
+src/chord_editor.php éditeur visuel de diagrammes d'accords
+src/webauthn.php     clés d'accès : CBOR minimal, COSE vers PEM, ES256/RS256/EdDSA
+src/pdf.php          générateur PDF minimal
+migrations/          migrations SQL versionnées, MySQL et SQLite
+bin/migrate.php      applique les migrations
+bin/create-admin.php crée le premier administrateur
+storage/             fichiers joints et dépôts (hors public, accès direct refusé)
+tests/               suite d'intégration et tests unitaires
+```
+
+## API de relecture des dépôts
+
+Les dépôts PDF/DOCX des membres sont relus hors du site, puis
+republiés **fiche par fiche** : aucune réécriture globale n'est
+possible. L'API est authentifiée par un jeton secret
+(en-tête `X-Sync-Token`, défini dans `config.php`) :
+
+- `GET /api/sync/deposits` — dépôts en attente de relecture ;
+- `GET /api/sync/deposits/{id}/file` — fichier déposé ;
+- `GET /api/sync/songs/{uuid}` — fiche actuelle, pour comparaison ;
+- `POST /api/sync/republish` — republication unitaire, création ou
+  remplacement à identité conservée, conflit signalé (409) si la
+  fiche a été éditée sur le site depuis la relecture, jamais
+  d'écrasement silencieux ;
+- `POST /api/sync/deposits/{id}/status` — intégré ou refusé (motif).
+
+## Sécurité
+
+- Mots de passe Argon2id, CSRF sur tous les formulaires, sessions
+  HttpOnly/SameSite (+ Secure en HTTPS), limitation des échecs de
+  connexion.
+- « Rester connecté » : jeton 90 jours, seule l'empreinte SHA-256 du
+  validateur est en base, rotation à chaque usage, révocation à la
+  déconnexion et au changement de mot de passe.
+- Passkeys : défi à usage unique, compteur anti-clonage, clé publique
+  seule en base.
+- Fichiers déposés stockés hors dossier public, servis après contrôle
+  d'accès et du type réel (`finfo`).
+- Visibilités vérifiées côté serveur sur chaque surface (liste,
+  fiche, mode Jouer, fichiers, PDF, sets, annotations) ; un set privé
+  n'est visible que de son propriétaire, administrateur compris.
+
+## Licence
+
+Copyright © 2026 Guillaume (gnatali).
+
+ChordCommit est un logiciel libre sous licence
+[GNU Affero General Public License v3](LICENSE) : vous pouvez
+l'utiliser, l'étudier, le modifier et le redistribuer ; si vous le
+proposez en service en ligne, vous devez en publier le code source
+correspondant.
+
+Aucune partition n'est fournie avec le logiciel : le contenu que vous
+y déposez reste le vôtre, et il vous appartient de respecter les
+droits des auteurs des morceaux.

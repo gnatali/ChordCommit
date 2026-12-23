@@ -1,0 +1,11 @@
+# Apache (hébergement mutualisé compatible) : tout passe par index.php,
+# sauf les fichiers réels. La racine web du domaine doit pointer sur public/.
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.php [QSA,L]
+# HTTPS forcé (à activer quand le certificat du domaine est en place) :
+# RewriteCond %{HTTPS} off
+# RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+# Limites d'upload : pas de php_value ici (PHP-FPM renvoie 500) ;
+# régler via .user.ini si besoin (upload_max_filesize / post_max_size).

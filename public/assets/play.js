@@ -1,0 +1,323 @@
+// Mode Jouer, aligné sur l'espace Muse : barre compacte en pictogrammes,
+// défilement fractionnaire (9 à 90 px/s, vitesses 1/10 à 10/10), métronome
+// sur une ligne (1er temps accentué, 4 points). Plein écran : API native
+// du navigateur (site ouvert dans Chrome, masque la barre d'adresse) avec
+// repli automatique sur la surcouche interne si elle est refusée/absente,
+// et Wake Lock écran pour empêcher la mise en veille pendant le plein
+// écran. Rien ne démarre sans action.
+(function () {
+  var sheet = document.getElementById('sheet');
+  var controls = document.getElementById('play-controls');
+  var scrollBtn = document.getElementById('scroll-btn');
+  var floatPause = document.getElementById('float-pause');
+  var speedInput = document.getElementById('scroll-speed');
+  var speedLabel = document.getElementById('speed-label');
+  var fsBtn = document.getElementById('fs-btn');
+  var reduceBtn = document.getElementById('reduce-btn');
+  var scrolling = false, raf = null, last = null, pos = 0;
+  // Défilement manuel pendant l'auto : pendant le geste (et l'inertie qui
+  // suit), l'avance automatique est suspendue et l'accumulateur suit la
+  // position réelle ; la reprise part de là où l'utilisateur a lâché,
+  // sans saut arrière. lastWritten = dernière position imposée par l'auto,
+  // pour repérer les déplacements venus d'ailleurs (molette, barre de
+  // défilement, clavier, inertie tactile).
+  var manualHold = false, manualUntil = 0, lastWritten = null;
+  var immersive = false, controlsShown = true, nativeFs = false;
+  var wakeLock = null, wakeLockPending = false;
+
+  function speed() { return Math.min(10, Math.max(1, parseInt(speedInput.value, 10) || 3)); }
+  function showSpeed() {
+    var v = speed();
+    speedLabel.textContent = v + '/10';
+    // Remplissage normalisé : 1/10 = piste vide, 10/10 = piste pleine.
+    speedInput.style.setProperty('--speed-fill', ((v - 1) / 9 * 100).toFixed(3) + '%');
+  }
+  function setSpeed(v) { speedInput.value = Math.min(10, Math.max(1, v)); showSpeed(); }
+  speedInput.addEventListener('input', showSpeed);
+  document.getElementById('speed-down').addEventListener('click', function () { setSpeed(speed() - 1); });
+  document.getElementById('speed-up').addEventListener('click', function () { setSpeed(speed() + 1); });
+  showSpeed();
+
+  function refreshFloat() {
+    // Jouer/pause et réduire : toujours présents en plein écran.
+    floatPause.classList.toggle('on', immersive);
+    floatPause.classList.toggle('raised', immersive && controlsShown);
+    reduceBtn.classList.toggle('on', immersive);
+  }
+  function refreshScrollBtns() {
+    [scrollBtn, floatPause].forEach(function (b) {
+      b.textContent = scrolling ? '⏸' : '▶';
+      b.setAttribute('aria-pressed', scrolling ? 'true' : 'false');
+      b.setAttribute('aria-label', scrolling ? 'Pause du défilement' : 'Faire défiler tout seul');
+      b.title = scrolling ? 'Pause du défilement' : 'Faire défiler tout seul';
+    });
+  }
+  function syncManual() {
+    pos = sheet.scrollTop;
+    lastWritten = pos;
+    last = null;
+  }
+  function step(ts) {
+    if (!scrolling) return;
+    // Geste manuel en cours ou inertie : ne rien imposer, suivre la
+    // position réelle. La reprise repartira de cette position.
+    if (manualHold || ts < manualUntil) {
+      syncManual();
+      raf = requestAnimationFrame(step);
+      return;
+    }
+    // Déplacement extérieur non signalé par un geste (barre de
+    // défilement, clavier, saut) : l'adopter au lieu de l'écraser.
+    // Tolérance 2 px : le navigateur arrondit les positions fractionnaires.
+    if (lastWritten !== null && Math.abs(sheet.scrollTop - lastWritten) > 2) {
+      syncManual();
+      manualUntil = ts + 120;
+      raf = requestAnimationFrame(step);
+      return;
+    }
+    if (last !== null) {
+      pos += speed() * 9 * (ts - last) / 1000; // fractionnaire, aucun arrondi par image
+      lastWritten = pos;
+      sheet.scrollTop = pos;
+      if (pos >= sheet.scrollHeight - sheet.clientHeight) { stopScroll(); return; }
+    }
+    last = ts;
+    raf = requestAnimationFrame(step);
+  }
+  function startScroll() {
+    scrolling = true; last = null; pos = sheet.scrollTop; lastWritten = pos;
+    manualHold = false; manualUntil = 0;
+    refreshScrollBtns(); refreshFloat();
+    raf = requestAnimationFrame(step);
+  }
+  function stopScroll() {
+    scrolling = false; manualHold = false; manualUntil = 0;
+    if (raf) cancelAnimationFrame(raf);
+    refreshScrollBtns(); refreshFloat();
+  }
+  refreshScrollBtns();
+  scrollBtn.addEventListener('click', function () { scrolling ? stopScroll() : startScroll(); });
+  floatPause.addEventListener('click', function () { scrolling ? stopScroll() : startScroll(); });
+  // Défilement manuel pendant l'auto : suspendre l'avance pendant le
+  // geste, resynchroniser sur la position réelle, reprendre après
+  // l'inertie depuis la nouvelle position.
+  sheet.addEventListener('touchstart', function () {
+    if (scrolling) { manualHold = true; syncManual(); }
+  }, { passive: true });
+  sheet.addEventListener('touchmove', function () {
+    if (scrolling) { manualHold = true; syncManual(); }
+  }, { passive: true });
+  sheet.addEventListener('pointerdown', function () {
+    if (scrolling) { manualHold = true; syncManual(); }
+  });
+  window.addEventListener('pointerup', function (e) {
+    if (scrolling && manualHold && e.pointerType !== 'touch') {
+      manualHold = false; syncManual();
+      manualUntil = performance.now() + 250; // laisser l'inertie se poser
+    }
+  });
+  window.addEventListener('pointercancel', function (e) {
+    if (scrolling && manualHold && e.pointerType !== 'touch') {
+      manualHold = false; syncManual();
+      manualUntil = performance.now() + 250;
+    }
+  });
+  sheet.addEventListener('wheel', function () {
+    if (scrolling) { manualUntil = performance.now() + 250; last = null; }
+  }, { passive: true });
+  // Inertie tactile et déplacements extérieurs : tout écart net avec la
+  // dernière position imposée par l'auto est un geste de l'utilisateur.
+  sheet.addEventListener('scroll', function () {
+    if (scrolling && lastWritten !== null
+        && Math.abs(sheet.scrollTop - lastWritten) > 2) {
+      syncManual();
+      manualUntil = performance.now() + 180;
+    }
+  }, { passive: true });
+  document.addEventListener('visibilitychange', function () {
+    last = null;
+    // Le navigateur relâche le Wake Lock quand l'onglet passe en
+    // arrière-plan : le reprendre au retour visible, si toujours en
+    // plein écran.
+    if (document.visibilityState === 'visible' && immersive) acquireWakeLock();
+  });
+
+  // Métronome : une ligne, indépendant du défilement, arrêté à la fermeture
+  // (la page se ferme, le timer meurt avec elle).
+  var metroBtn = document.getElementById('metro-btn');
+  var tempoInput = document.getElementById('metro-tempo');
+  var dots = document.getElementById('metro-dots');
+  var audio = null, timer = null, beat = 0;
+  function tempo() { return Math.min(240, Math.max(30, parseInt(tempoInput.value, 10) || 80)); }
+  function click(accent) {
+    var osc = audio.createOscillator(), gain = audio.createGain();
+    osc.frequency.value = accent ? 1568 : 1046;
+    gain.gain.setValueAtTime(0.5, audio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.07);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(); osc.stop(audio.currentTime + 0.08);
+  }
+  function tick() {
+    click(beat === 0);
+    Array.prototype.forEach.call(dots.children, function (d, i) {
+      d.className = i === beat ? ('lit' + (beat === 0 ? ' first' : '')) : '';
+    });
+    beat = (beat + 1) % 4;
+  }
+  function startMetro() {
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.resume) audio.resume();
+    beat = 0; dots.classList.add('on'); tick();
+    timer = setInterval(tick, 60000 / tempo());
+    metroBtn.classList.add('active');
+    metroBtn.setAttribute('aria-pressed', 'true');
+    metroBtn.setAttribute('aria-label', 'Arrêter le métronome');
+  }
+  function stopMetro() {
+    clearInterval(timer); timer = null;
+    dots.classList.remove('on');
+    metroBtn.classList.remove('active');
+    metroBtn.setAttribute('aria-pressed', 'false');
+    metroBtn.setAttribute('aria-label', 'Démarrer le métronome');
+  }
+  metroBtn.addEventListener('click', function () { timer ? stopMetro() : startMetro(); });
+  function setTempo(v) {
+    tempoInput.value = Math.min(240, Math.max(30, v));
+    if (timer) { stopMetro(); startMetro(); }
+  }
+  tempoInput.addEventListener('change', function () { setTempo(tempo()); });
+  document.getElementById('tempo-down').addEventListener('click', function () { setTempo(tempo() - 1); });
+  document.getElementById('tempo-up').addEventListener('click', function () { setTempo(tempo() + 1); });
+
+  // Plein écran : vrai fullscreen natif si le navigateur l'accorde (barre
+  // d'adresse masquée), sinon surcouche interne plein viewport. Dans les
+  // deux cas partition seule pleine hauteur, contrôles masqués. La ligne
+  // lue reste stable : on compense le déplacement du haut de la zone.
+  function applyLayout() {
+    var topBefore = sheet.getBoundingClientRect().top;
+    var scrollBefore = sheet.scrollTop;
+    document.body.classList.toggle('play-immersive', immersive);
+    controls.classList.toggle('play-overlay', immersive);
+    controls.classList.toggle('play-hidden', immersive && !controlsShown);
+    var topAfter = sheet.getBoundingClientRect().top;
+    sheet.scrollTop = Math.max(0, scrollBefore + (topAfter - topBefore));
+    if (scrolling) syncManual();
+    refreshFloat();
+  }
+  function showControls(show) { controlsShown = show; applyLayout(); }
+  // Wake Lock écran : pas de mise en veille pendant le plein écran
+  // (natif ou repli interne). API absente ou refusée : silencieux, le
+  // plein écran fonctionne comme avant.
+  function acquireWakeLock() {
+    if (!immersive || wakeLock || wakeLockPending) return;
+    if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+    wakeLockPending = true;
+    try {
+      navigator.wakeLock.request('screen').then(function (lock) {
+        wakeLockPending = false;
+        if (!immersive) { // sorti du plein écran entre-temps
+          if (lock.release) lock.release().catch(function () {});
+          return;
+        }
+        wakeLock = lock;
+        lock.addEventListener('release', function () {
+          if (wakeLock === lock) wakeLock = null;
+        });
+      }).catch(function (e) {
+        wakeLockPending = false;
+        if (window.console) console.log('Wake Lock refusé :', e && e.name);
+      });
+    } catch (e) {
+      wakeLockPending = false;
+      if (window.console) console.log('Wake Lock indisponible :', e && e.name);
+    }
+  }
+  function releaseWakeLock() {
+    var lock = wakeLock;
+    wakeLock = null;
+    if (lock && lock.release) lock.release().catch(function () {});
+  }
+  function enterImmersive() {
+    immersive = true; controlsShown = false; applyLayout();
+    acquireWakeLock();
+    // Vrai plein écran par-dessus la surcouche interne : si l'API est
+    // absente ou refusée, la surcouche reste, rien ne casse.
+    var el = document.documentElement;
+    var req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req) return;
+    try {
+      var r = req.call(el, { navigationUI: 'hide' });
+      if (r && r.catch) r.catch(function () {
+        // Certains navigateurs refusent l'option : réessayer sans.
+        try { var r2 = req.call(el); if (r2 && r2.catch) r2.catch(function () {}); }
+        catch (e) { /* repli interne */ }
+      });
+    } catch (e) {
+      try { var r3 = req.call(el); if (r3 && r3.catch) r3.catch(function () {}); }
+      catch (e2) { /* repli interne */ }
+    }
+  }
+  function exitImmersive() {
+    immersive = false; controlsShown = true; applyLayout();
+    releaseWakeLock();
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      var exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) { var r = exit.call(document); if (r && r.catch) r.catch(function () {}); }
+    }
+  }
+  fsBtn.addEventListener('click', enterImmersive);
+  reduceBtn.addEventListener('click', exitImmersive);
+  // Sortie par Échap / geste système : synchroniser l'état interne.
+  function onFsChange() {
+    var active = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    if (active) { nativeFs = true; applyLayout(); }
+    else if (nativeFs) {
+      nativeFs = false;
+      if (immersive) {
+        immersive = false; controlsShown = true; applyLayout();
+        releaseWakeLock();
+      }
+    }
+  }
+  document.addEventListener('fullscreenchange', onFsChange);
+  document.addEventListener('webkitfullscreenchange', onFsChange);
+  // Fermeture du mode Jouer (navigation, onglet fermé) : relâcher aussi.
+  window.addEventListener('pagehide', releaseWakeLock);
+  // Toucher la partition en plein écran : réafficher / masquer les contrôles.
+  // Distinguer le toucher bref du défilement manuel au doigt.
+  var touchStart = null;
+  sheet.addEventListener('touchstart', function (e) {
+    var t = e.changedTouches[0];
+    touchStart = { x: t.clientX, y: t.clientY, time: Date.now() };
+  }, { passive: true });
+  sheet.addEventListener('touchend', function (e) {
+    var start = touchStart;
+    touchStart = null;
+    var moved = 0;
+    if (start) {
+      var t = e.changedTouches[0];
+      moved = Math.abs(t.clientX - start.x) + Math.abs(t.clientY - start.y);
+    }
+    if (scrolling) {
+      // Fin du geste : reprendre depuis la position réelle, après
+      // l'inertie si le doigt a vraiment déplacé la partition. Un
+      // toucher bref ne retarde pas la reprise.
+      manualHold = false; syncManual();
+      if (moved >= 12) manualUntil = performance.now() + 250;
+    }
+    if (!immersive || !start) return;
+    if (moved < 12 && Date.now() - start.time < 400) showControls(!controlsShown);
+  }, { passive: true });
+  sheet.addEventListener('touchcancel', function () {
+    touchStart = null;
+    if (scrolling) {
+      manualHold = false; syncManual();
+      manualUntil = performance.now() + 250;
+    }
+  }, { passive: true });
+  sheet.addEventListener('click', function () {
+    // Souris (desktop) : même bascule, sans gêner la sélection de texte.
+    if (immersive && !window.matchMedia('(pointer: coarse)').matches
+        && String(window.getSelection()) === '') showControls(!controlsShown);
+  });
+})();

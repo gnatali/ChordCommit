@@ -1,0 +1,3 @@
+# Site privé du groupe de musique : aucune indexation.
+User-agent: *
+Disallow: /

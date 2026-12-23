@@ -1,0 +1,15 @@
+# Configuration locale et secrets : jamais dans le dépôt
+config.php
+.env
+
+# Données d'exécution : partitions déposées, pièces jointes, avatars,
+# base SQLite, journaux — seuls les garde-fous sont versionnés
+storage/*
+!storage/.htaccess
+deposits/
+*.sqlite
+*.sqlite-journal
+*.log
+
+# Divers
+.DS_Store
