@@ -1,7 +1,7 @@
 # ChordCommit — tests puis déploiement automatique sur l'hébergement OVH.
 #
 # Déclenchement : toute pull request vers main lance les tests (CI, sans
-# déploiement) ; tout push sur main relance les tests, puis le déploiement
+# déploiement), sur SQLite, MySQL et MariaDB ; tout push sur main relance les tests, puis le déploiement
 # suit automatiquement si la variable OVH_DEPLOY_ENABLED vaut "true".
 # Lancement manuel possible (workflow_dispatch), avec mode simulation
 # (dry_run) qui ne fait que tester la connexion et lister les changements.
@@ -40,7 +40,7 @@ concurrency:
 
 jobs:
   tests:
-    name: Tests d'intégration
+    name: Tests d'intégration (SQLite)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -56,9 +56,56 @@ jobs:
       - name: Suite de tests
         run: bash tests/run_tests.sh
 
+  tests-mysql:
+    # MySQL 8.x ignore les REFERENCES écrits dans la définition d'une colonne,
+    # MariaDB (10.5+) les applique : la suite doit passer dans les deux cas.
+    name: Tests d'intégration (${{ matrix.nom }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nom: MySQL 8.4
+            image: mysql:8.4
+            sante: mysqladmin ping -h 127.0.0.1 -uroot -ptest --silent
+          - nom: MariaDB 11.4
+            image: mariadb:11.4
+            sante: healthcheck.sh --connect --innodb_initialized
+    services:
+      base:
+        image: ${{ matrix.image }}
+        env:
+          # Base jetable, détruite avec le job : aucun secret ici.
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: chordcommit_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "${{ matrix.sante }}"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: PHP 8.5 (comme la production)
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: pdo_mysql, pdo_sqlite, mbstring, fileinfo, gd, openssl, curl
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Suite de tests
+        env:
+          CHORDCOMMIT_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=chordcommit_test;charset=utf8mb4
+          CHORDCOMMIT_TEST_USER: root
+          CHORDCOMMIT_TEST_PASSWORD: test
+        run: bash tests/run_tests.sh
+
   deploy:
     name: Déploiement OVH
-    needs: tests
+    needs: [tests, tests-mysql]
     # Jamais sur une pull request (CI seulement).
     # Au push : seulement si le déploiement est activé dans les variables.
     # En lancement manuel : toujours (simulation par défaut).

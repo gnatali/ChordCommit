@@ -130,6 +130,16 @@ joué seulement si [Playwright](https://playwright.dev) est installé.
 ensemble les `?v=` de `public/index.php` et `VERSION` dans
 `public/sw.js` : une URL versionnée est servie depuis le cache.
 
+La suite complète se joue aussi sur MySQL ou MariaDB (extension `pdo_mysql`) en
+indiquant une base **vide** ; une base contenant déjà des tables est
+refusée :
+
+```bash
+CHORDCOMMIT_TEST_DSN='mysql:host=127.0.0.1;dbname=chordcommit_test;charset=utf8mb4' \
+CHORDCOMMIT_TEST_USER=root CHORDCOMMIT_TEST_PASSWORD=test \
+bash tests/run_tests.sh
+```
+
 Pour explorer à la main :
 
 ```bash
@@ -180,6 +190,14 @@ possible. L'API est authentifiée par un jeton secret
 - Mots de passe Argon2id, CSRF sur tous les formulaires, sessions
   HttpOnly/SameSite (+ Secure en HTTPS), limitation des échecs de
   connexion.
+- Changement de mot de passe : toutes les sessions ouvertes du compte
+  se ferment, les autres liens de réinitialisation en attente aussi.
+- « Mot de passe oublié » : 3 demandes par e-mail et 20 par adresse IP
+  et par heure, que le compte existe ou non ; jetons expirés purgés.
+- En-têtes de sécurité (CSP, HSTS en HTTPS, `nosniff`, cadres refusés)
+  envoyés par PHP, donc sans toucher au `.htaccess` du serveur.
+- Édition, restauration, séparation d'accord, doigtés et duplication de
+  set en transaction : tout est enregistré, ou rien.
 - « Rester connecté » : jeton 90 jours, seule l'empreinte SHA-256 du
   validateur est en base, rotation à chaque usage, révocation à la
   déconnexion et au changement de mot de passe.
@@ -195,8 +213,8 @@ possible. L'API est authentifiée par un jeton secret
 
 Le dépôt contient un workflow de déploiement vers un hébergement
 mutualisé en SSH (`.github/workflows/deploy.yml`) : toute pull
-request vers `main` lance la suite de tests complète en CI, sans
-déploiement ; tout push sur `main` la relance, puis — si la variable de
+request vers `main` lance la suite de tests complète en CI (SQLite,
+MySQL et MariaDB), sans déploiement ; tout push sur `main` la relance, puis — si la variable de
 dépôt `OVH_DEPLOY_ENABLED` vaut `true` — sauvegarde le serveur (code
 et tables `partitions_`, dans `~/backups/`, 10 conservées),
 synchronise `public/`, `src/`, `migrations/` et `bin/` par rsync,

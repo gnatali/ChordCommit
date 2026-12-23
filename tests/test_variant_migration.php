@@ -1,19 +1,39 @@
 <?php
 declare(strict_types=1);
-// Migration 014 sur base héritée simulée (conflits 5B) : SQLite temporaire.
+// Migration 014 sur base héritée simulée (conflits 5B) : SQLite temporaire,
+// ou la base MySQL/MariaDB vide de CHORDCOMMIT_TEST_DSN, vidée à la fin.
 $root = dirname(__DIR__);
+$dsn = getenv('CHORDCOMMIT_TEST_DSN') ?: '';
+$dialect = $dsn === '' ? 'sqlite' : 'mysql';
 $file = sys_get_temp_dir() . '/partitions-variant-migration-' . getmypid() . '.sqlite';
-@unlink($file);
-$pdo = new PDO('sqlite:' . $file, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-$apply = function (string $name) use ($pdo, $root): void {
-    $sql = file_get_contents("$root/migrations/{$name}_sqlite.sql");
+if ($dialect === 'sqlite') {
+    @unlink($file);
+    $pdo = new PDO('sqlite:' . $file, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+} else {
+    $pdo = new PDO($dsn, getenv('CHORDCOMMIT_TEST_USER') ?: null, getenv('CHORDCOMMIT_TEST_PASSWORD') ?: null,
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    // Seule une base vide est acceptée : le nettoyage final ne peut donc
+    // supprimer que des tables créées ici.
+    if ($pdo->query('SHOW TABLES')->fetchAll()) {
+        fwrite(STDERR, "Base de test refusée : elle n'est pas vide.\n");
+        exit(1);
+    }
+    register_shutdown_function(function () use ($pdo): void {
+        $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+        foreach ($pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) as $table) {
+            $pdo->exec("DROP TABLE `$table`");
+        }
+    });
+}
+$apply = function (string $name) use ($pdo, $root, $dialect): void {
+    $sql = file_get_contents("$root/migrations/{$name}_$dialect.sql");
     foreach (array_filter(array_map('trim', explode(";\n", $sql))) as $stmt) {
         $stmt = preg_replace('/^--.*$/m', '', $stmt);
         if (trim($stmt) !== '') $pdo->exec($stmt);
     }
 };
-foreach (glob("$root/migrations/*_sqlite.sql") as $f) {
-    $v = basename($f, '_sqlite.sql');
+foreach (glob("$root/migrations/*_$dialect.sql") as $f) {
+    $v = basename($f, "_$dialect.sql");
     if ($v < '014') $apply($v);
 }
 $now = '2026-12-22 16:00:00';
@@ -73,9 +93,12 @@ $check('dépôt percussion seule reprise en variante', $q(
     "SELECT config_label FROM partitions_deposits WHERE title='A'"), 'Cajon');
 $check('dépôt variante existante conservée', $q(
     "SELECT config_label FROM partitions_deposits WHERE title='B'"), 'Slide');
-$check('tables percussion supprimées', (int)$q(
-    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name LIKE '%percussion%'"), 0);
-$cols = array_column($pdo->query('PRAGMA table_info(partitions_deposits)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+$tables = $pdo->query($dialect === 'sqlite'
+    ? "SELECT name FROM sqlite_master WHERE type='table'" : 'SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+$check('tables percussion supprimées', count(preg_grep('/percussion/', $tables)), 0);
+$cols = $dialect === 'sqlite'
+    ? array_column($pdo->query('PRAGMA table_info(partitions_deposits)')->fetchAll(PDO::FETCH_ASSOC), 'name')
+    : $pdo->query('SHOW COLUMNS FROM partitions_deposits')->fetchAll(PDO::FETCH_COLUMN);
 $check('colonne percussion_label supprimée', in_array('percussion_label', $cols, true), false);
 $check('journal ancien lisible', (int)$q(
     "SELECT COUNT(*) FROM partitions_journal WHERE action='annotation.percussion'"), 1);

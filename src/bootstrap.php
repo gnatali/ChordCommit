@@ -41,6 +41,26 @@ function is_sqlite(): bool
     return str_starts_with(config()['db_dsn'], 'sqlite:');
 }
 
+/**
+ * Exécute les écritures de $work d'un seul tenant : tout est validé, ou
+ * rien ne l'est si l'une échoue. Ne jamais appeler redirect() ou exit
+ * dans $work : la transaction serait annulée à la fin du script.
+ */
+function in_transaction(callable $work): mixed
+{
+    db()->beginTransaction();
+    try {
+        $result = $work();
+        db()->commit();
+        return $result;
+    } catch (Throwable $e) {
+        if (db()->inTransaction()) {
+            db()->rollBack();
+        }
+        throw $e;
+    }
+}
+
 function now(): string
 {
     return date('Y-m-d H:i:s');
@@ -175,6 +195,39 @@ function redirect(string $path): never
     exit;
 }
 
+/**
+ * En-têtes de sécurité communs à toutes les réponses PHP. Envoyés ici et
+ * non dans public/.htaccess, que le déploiement ne remplace jamais.
+ * Les scripts et styles des pages étant en ligne, la CSP doit garder
+ * 'unsafe-inline' ; elle bloque les ressources, envois et cadres externes.
+ */
+function security_headers(array $cfg): array
+{
+    $headers = [
+        'Content-Security-Policy' => "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+            . "style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; "
+            . "base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+        'X-Content-Type-Options' => 'nosniff',
+        'X-Frame-Options' => 'DENY',
+        // Les liens /reset et /invite portent un jeton : jamais transmis ailleurs.
+        'Referrer-Policy' => 'same-origin',
+        'Permissions-Policy' => 'camera=(), microphone=(), geolocation=()',
+    ];
+    if ($cfg['cookie_secure'] ?? true) {
+        // Site déclaré en HTTPS : 30 jours, sans engager les sous-domaines.
+        $headers['Strict-Transport-Security'] = 'max-age=2592000';
+    }
+    return $headers;
+}
+
+function send_security_headers(): void
+{
+    header_remove('X-Powered-By');
+    foreach (security_headers(config()) as $name => $value) {
+        header($name . ': ' . $value);
+    }
+}
+
 function start_session(): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
@@ -188,6 +241,28 @@ function start_session(): void
         'samesite' => 'Lax',
     ]);
     session_start();
+}
+
+/** Empreinte du mot de passe gardée en session (jamais le haché lui-même). */
+function password_fingerprint(string $passwordHash): string
+{
+    return hash('sha256', $passwordHash);
+}
+
+/**
+ * Ouvre la session d'un compte, quelle que soit la voie de connexion.
+ * $passwordHash est celui lu au moment de l'authentification : dès que le
+ * mot de passe change, current_user() refuse toutes les sessions d'avant.
+ */
+function open_user_session(int $userId, string $passwordHash): void
+{
+    start_session();
+    session_regenerate_id(true);
+    unset($_SESSION['impersonated_member_id'], $_SESSION['impersonator_name'],
+          $_SESSION['impersonated_name']);
+    $_SESSION['user_id'] = $userId;
+    $_SESSION['password_fingerprint'] = password_fingerprint($passwordHash);
+    $_SESSION['csrf'] = bin2hex(random_bytes(32));
 }
 
 function csrf_token(): string
@@ -351,7 +426,7 @@ function try_remember_login(): ?array
     }
     [$selector, $validator] = $parts;
     $st = db()->prepare(
-        'SELECT t.*, u.disabled_at FROM partitions_remember_tokens t
+        'SELECT t.*, u.disabled_at, u.password_hash FROM partitions_remember_tokens t
            JOIN partitions_users u ON u.id = t.user_id
           WHERE t.selector = ?'
     );
@@ -403,10 +478,7 @@ function try_remember_login(): ?array
                       $token['id'], $presentedHash]);
         $rotated = $st->rowCount() === 1;
     }
-    start_session();
-    session_regenerate_id(true);
-    $_SESSION['user_id'] = $userId;
-    $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    open_user_session($userId, $token['password_hash']);
     if ($rotated) {
         set_remember_cookie($selector . ':' . $newValidator, $expires);
         extend_session_cookie();
@@ -419,6 +491,59 @@ function try_remember_login(): ?array
         ->execute([now(), $userId]);
     journal($userId, 'login.auto', 'user', $userId, []);
     return current_user();
+}
+
+// ---------- Mot de passe oublié : limitation et purge ----------
+// Fenêtre égale à la durée de vie d'un lien : qui atteint la limite par
+// e-mail a déjà reçu des liens encore valables.
+const RESET_LIFETIME = 3600;
+const RESET_MAX_PER_EMAIL = 3;
+const RESET_MAX_PER_IP = 20;
+
+/** Supprime les jetons de réinitialisation expirés, utilisés ou non. */
+function purge_password_resets(): void
+{
+    db()->prepare('DELETE FROM partitions_password_resets WHERE expires_at < ?')
+        ->execute([now()]);
+}
+
+/** Crée un jeton de réinitialisation et retourne sa valeur en clair. */
+function issue_password_reset(int $userId): string
+{
+    purge_password_resets();
+    $token = bin2hex(random_bytes(32));
+    db()->prepare('INSERT INTO partitions_password_resets (user_id, token_hash, expires_at, created_at)
+                   VALUES (?,?,?,?)')
+        ->execute([$userId, hash('sha256', $token),
+                   date('Y-m-d H:i:s', time() + RESET_LIFETIME), now()]);
+    return $token;
+}
+
+/**
+ * Compte une demande /forgot ; false si la limite est atteinte. Toute
+ * adresse est comptée, connue ou non : le refus ne révèle aucun compte.
+ * La demande est inscrite avant d'être comptée, pour que des envois
+ * simultanés ne passent pas ensemble ; un refus ne prolonge pas l'attente.
+ */
+function allow_reset_request(string $email, string $ip): bool
+{
+    $since = date('Y-m-d H:i:s', time() - RESET_LIFETIME);
+    db()->prepare('DELETE FROM partitions_reset_requests WHERE requested_at < ?')
+        ->execute([$since]);
+    db()->prepare('INSERT INTO partitions_reset_requests (email, ip, requested_at) VALUES (?,?,?)')
+        ->execute([$email, $ip, now()]);
+    $id = (int)db()->lastInsertId();
+    foreach (['email' => [$email, RESET_MAX_PER_EMAIL], 'ip' => [$ip, RESET_MAX_PER_IP]]
+             as $column => [$value, $max]) {
+        $st = db()->prepare("SELECT COUNT(*) FROM partitions_reset_requests
+                              WHERE $column = ? AND id <= ?");
+        $st->execute([$value, $id]);
+        if ((int)$st->fetchColumn() > $max) {
+            db()->prepare('DELETE FROM partitions_reset_requests WHERE id = ?')->execute([$id]);
+            return false;
+        }
+    }
+    return true;
 }
 
 /** État d'impersonation en session (admin naviguant en tant que musicien), ou null. */
@@ -457,9 +582,12 @@ function current_user(): ?array
     );
     $st->execute([$_SESSION['user_id']]);
     $user = $st->fetch() ?: null;
-    if ($user === null) {
-        // Compte désactivé ou supprimé : la voie cookie tranchera (révocation).
-        unset($_SESSION['user_id'], $_SESSION['impersonated_member_id'],
+    if ($user === null
+        || !hash_equals(password_fingerprint($user['password_hash']),
+                        (string)($_SESSION['password_fingerprint'] ?? ''))) {
+        // Compte désactivé ou supprimé, ou mot de passe changé depuis la
+        // connexion : la voie cookie tranchera (révocation).
+        unset($_SESSION['user_id'], $_SESSION['password_fingerprint'], $_SESSION['impersonated_member_id'],
               $_SESSION['impersonator_name'], $_SESSION['impersonated_name']);
         return try_remember_login();
     }
