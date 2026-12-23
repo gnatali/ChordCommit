@@ -1,0 +1,90 @@
+# ChordCommit — tests puis déploiement automatique sur l'hébergement OVH.
+#
+# Déclenchement : tout push sur main lance les tests ; le déploiement suit
+# automatiquement si la variable de dépôt OVH_DEPLOY_ENABLED vaut "true".
+# Lancement manuel possible (workflow_dispatch), avec mode simulation
+# (dry_run) qui ne fait que tester la connexion et lister les changements.
+#
+# Configuration du dépôt (Settings > Secrets and variables > Actions) :
+#   Secret    OVH_SSH_KEY        clé privée SSH dédiée au déploiement
+#   Variable  OVH_HOST           hôte SSH (ex. ssh.cluster100.hosting.ovh.net)
+#   Variable  OVH_USER           utilisateur SSH du site
+#   Variable  OVH_PATH           dossier de l'application sur le serveur (défaut ".")
+#   Variable  OVH_URL            URL publique du site, pour le contrôle santé
+#   Variable  OVH_DEPLOY_ENABLED "true" pour activer le déploiement au push
+#
+# Voir .github/scripts/deploy.sh pour le détail et les exclusions.
+
+name: Tests et déploiement OVH
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Simulation seulement : connexion et liste des changements, aucune écriture sur le serveur"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-ovh
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    name: Tests d'intégration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: PHP 8.5 (comme la production)
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: pdo_sqlite, mbstring, fileinfo, gd, openssl, curl
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Suite de tests
+        run: bash tests/run_tests.sh
+
+  deploy:
+    name: Déploiement OVH
+    needs: tests
+    # Au push : seulement si le déploiement est activé dans les variables.
+    # En lancement manuel : toujours (simulation par défaut).
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.OVH_DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: ${{ vars.OVH_URL }}
+    env:
+      OVH_HOST: ${{ vars.OVH_HOST }}
+      OVH_USER: ${{ vars.OVH_USER }}
+      OVH_PATH: ${{ vars.OVH_PATH }}
+      OVH_URL: ${{ vars.OVH_URL }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clé SSH de déploiement et empreinte du serveur
+        env:
+          OVH_SSH_KEY: ${{ secrets.OVH_SSH_KEY }}
+        run: |
+          if [ -z "$OVH_SSH_KEY" ]; then
+            echo "::error::Secret OVH_SSH_KEY absent : créez-le dans Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$OVH_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          # Empreinte épinglée du serveur OVH (cluster100) : si elle change,
+          # le déploiement échoue au lieu de faire confiance à un inconnu.
+          echo "ssh.cluster100.hosting.ovh.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDzgDZB8iYU8CvRn8DkDn4GGZoYN6Kw+Go7O16vL2aeF" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+      - name: Déployer (sauvegarde, synchronisation, migration, contrôle santé)
+        run: bash .github/scripts/deploy.sh
