@@ -677,3 +677,10 @@ ol.setlist li.set-drop-bar { height: 4px; padding: 0; border: 0; border-radius: 
 .set-order-shown main { padding-bottom: 96px; }
 .set-added { color: #a8d99c; }
 #ajouter { scroll-margin-top: 120px; }
+
+/* Pauses et surlignage d'un set (v60). */
+.set-pause { display: flex; justify-content: center; gap: 12px; margin-top: 22px; padding: 10px 12px;
+  background: #23401f; border-radius: 10px; font-style: italic; overflow-wrap: anywhere; }
+.set-song mark { background: #ffe14d; color: #14161a; border-radius: 4px; padding: 0 5px; }
+.form-grid > label.check { justify-content: flex-start; align-content: center; }
+.form-grid > label.check > input { flex: 0 0 auto; }

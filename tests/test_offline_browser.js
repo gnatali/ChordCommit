@@ -121,6 +121,10 @@ const relais = http.createServer(async (req, res) => {
     verifier('hors-ligne : ouverture de l’application sur les sets', r.t.includes('Concert'), r.t.slice(0, 80));
     r = await texte('/sets/1');
     verifier('hors-ligne : page du set', r.t.includes('Morceau 3'), r.t.slice(0, 80));
+    r = await texte('/sets/1/print');
+    verifier('hors-ligne : impression du set, mise en page comprise', r.t.includes('Livret PDF') && await page.evaluate(() =>
+      getComputedStyle(document.querySelector('.sheet-a4')).backgroundColor === 'rgb(255, 255, 255)'
+      && document.querySelector('.affiche .fit').style.fontSize !== ''), r.t.slice(0, 80));
     await texte(jouer(1));
     for (const i of [2, 3]) {
       await page.locator('[aria-label="Morceau suivant du set"]').click({ timeout: 3000 }).catch(() => {});

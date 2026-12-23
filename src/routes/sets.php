@@ -106,12 +106,19 @@ if (preg_match('#^/sets/(\d+)$#', $path, $m) && $method === 'GET') {
         $body .= '<a class="button" href="' . $url . '/edit">Modifier</a> ';
     }
     if ($items !== []) {
-        $body .= '<a class="button" href="' . $url . '/pdf">Export PDF du set</a></div>'
+        $body .= '<a class="button" href="' . $url . '/print">Imprimer</a></div>'
                . set_offline_html($set, $items, $user);
     } else {
         $body .= '</div><p class="muted">Ce set ne contient encore aucun morceau.</p>';
     }
-    foreach (set_items_by_part($items) as $group) {
+    foreach ($items !== [] ? set_sections((int)$set['id'], $items) : [] as $group) {
+        if ($group['kind'] === 'pause') {
+            $body .= set_pause_html($group);
+            continue;
+        }
+        if ($group['items'] === []) {
+            continue;
+        }
         $body .= set_part_heading($group['label'], $group['items']) . '<ol class="setlist">';
         foreach ($group['items'] as $n => $it) {
             $body .= '<li class="set-item">' . set_item_html($set, $it, $n + 1, $user) . '</li>';
@@ -119,6 +126,20 @@ if (preg_match('#^/sets/(\d+)$#', $path, $m) && $method === 'GET') {
         $body .= '</ol>';
     }
     layout($set['name'], $body, $user);
+    exit;
+}
+
+// Impression : trois présentations, choisies dans la page.
+if (preg_match('#^/sets/(\d+)/print$#', $path, $m) && $method === 'GET') {
+    $user = require_login();
+    $set = set_or_404((int)$m[1], $user);
+    $items = set_items((int)$set['id'], $user);
+    if ($items === []) {
+        redirect('/sets/' . $set['id']);
+    }
+    $sections = array_values(array_filter(set_sections((int)$set['id'], $items),
+        fn($s) => $s['kind'] === 'pause' || $s['items'] !== []));
+    layout($set['name'], set_print_html($set, $sections, $items), $user);
     exit;
 }
 
@@ -149,9 +170,9 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
         $songOptions = implode('', array_map(fn($s) => '<option value="' . e($s['uuid']) . '">'
             . e($s['title'] . ' — ' . ($s['author'] ?? '')
                 . (($s['visibility'] ?? 'public') === 'private' ? ' (privée)' : '')) . '</option>', $songs));
-        $parts = db()->prepare('SELECT * FROM partitions_set_parts WHERE set_id = ? ORDER BY sort_order, id');
-        $parts->execute([$set['id']]);
-        $partRows = $parts->fetchAll();
+        $sections = set_sections((int)$set['id'], $items);
+        $placed = array_values(array_filter($sections, fn($s) => $s['id'] !== 0));
+        $partRows = array_values(array_filter($placed, fn($s) => $s['kind'] === 'set'));
         // Après un ajout : même partie proposée pour le morceau suivant.
         $added = array_values(array_filter($items, fn($it) => (int)$it['id'] === (int)($_GET['ajoute'] ?? 0)))[0] ?? null;
         $partOptions = implode('', array_map(fn($p) => '<option value="' . (int)$p['id'] . '"'
@@ -165,23 +186,16 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
             . '<form method="post" action="' . $url . '/update">' . csrf_field()
             . set_infos_fields($set, owns_set($set, $user))
             . '<button>Enregistrer les informations</button></form></details>';
-        // Parties vides comprises : on y ajoute, renomme ou supprime.
-        $byPart = [];
-        foreach (set_items_by_part($items) as $group) {
-            $byPart[$group['part_id']] = $group;
-        }
-        $groups = [];
-        if (isset($byPart[0])) {
-            $groups[] = $byPart[0] + ['part' => null];
-        }
-        foreach ($partRows as $n => $p) {
-            $groups[] = ['part' => $p, 'rang' => $n, 'label' => $p['label'],
-                         'items' => $byPart[(int)$p['id']]['items'] ?? []];
-        }
-        foreach ($groups as $group) {
-            $body .= set_part_heading($group['label'], $group['items'], (int)($group['part']['id'] ?? 0));
-            if ($group['part'] !== null) {
-                $body .= set_part_form_html($url, $group['part'], $group['rang'], count($partRows), count($group['items']));
+        foreach ($sections as $group) {
+            $pause = $group['kind'] === 'pause';
+            $body .= $pause ? set_pause_html($group)
+                : set_part_heading($group['label'], $group['items'], $group['id']);
+            if ($group['id'] !== 0) {
+                $body .= set_part_form_html($url, $group, $group === $placed[0], $group === $placed[count($placed) - 1],
+                    $pause || count($partRows) > 1);
+            }
+            if ($pause) {
+                continue;
             }
             $list = '';
             foreach ($group['items'] as $n => $it) {
@@ -189,7 +203,7 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
             }
             // La ligne « Aucun morceau » reste en dernier : le style la masque
             // dès qu'un morceau la précède, même déposé sans recharger.
-            $body .= '<ol class="setlist" data-part="' . (int)($group['part']['id'] ?? 0) . '" data-label="'
+            $body .= '<ol class="setlist" data-part="' . $group['id'] . '" data-label="'
                 . e($group['label']) . '">' . $list . '<li class="set-empty muted">Aucun morceau.</li></ol>';
         }
         $body .= '<h2 id="ajouter">Ajouter un morceau</h2>'
@@ -205,15 +219,20 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
             . '<select name="song_uuid" required>' . $songOptions . '</select></label>'
             . '<label>Partie <select name="part_id">' . $partOptions . '</select></label></div>'
             . '<button type="submit">Ajouter</button></form>'
-            . '<script src="/assets/set-song-picker.js?v=59" defer></script>'
+            . '<script src="/assets/set-song-picker.js?v=60" defer></script>'
             . '<h2>Ajouter une partie</h2>'
             . '<form method="post" action="' . $url . '/parts">' . csrf_field()
             . '<label class="field-medium">Libellé <input name="label" placeholder="Set 2, Rappel…"></label>'
             . '<button>Ajouter la partie</button></form>'
+            . '<h2>Ajouter une pause</h2>'
+            . '<form method="post" action="' . $url . '/parts">' . csrf_field()
+            . '<input type="hidden" name="kind" value="pause">'
+            . '<label class="field-medium">Nom <input name="label" maxlength="255" placeholder="Pause fraîcheur…"></label>'
+            . set_pause_minutes_field(null) . '<button>Ajouter la pause</button></form>'
             // Sans JavaScript, les flèches ↑ ↓ de chaque morceau restent le repli.
             . '<div id="set-order" data-url="' . $url . '/order" data-revision="' . (int)$set['revision']
             . '" data-csrf="' . e(csrf_token()) . '" hidden></div>'
-            . '<script src="/assets/set-order.js?v=59" defer></script>';
+            . '<script src="/assets/set-order.js?v=60" defer></script>';
     }
     $body .= '<h2>Gestion</h2><div class="set-actions">'
         . '<form method="post" action="' . $url . '/duplicate" class="inline">' . csrf_field()
@@ -259,7 +278,7 @@ if (preg_match('#^/sets/(\d+)/(items|parts|update|duplicate|toggle-status|delete
     if ($m[2] === 'items') {
         $song = song_or_404($_POST['song_uuid'] ?? '', $user);
         $partId = (int)($_POST['part_id'] ?? 0);
-        $st = db()->prepare('SELECT 1 FROM partitions_set_parts WHERE id = ? AND set_id = ?');
+        $st = db()->prepare("SELECT 1 FROM partitions_set_parts WHERE id = ? AND set_id = ? AND kind = 'set'");
         $st->execute([$partId, $set['id']]);
         if (!$st->fetch()) {
             flash('Partie introuvable dans ce set.');
@@ -291,9 +310,12 @@ if (preg_match('#^/sets/(\d+)/(items|parts|update|duplicate|toggle-status|delete
     } elseif ($m[2] === 'parts') {
         $st = db()->prepare('SELECT COALESCE(MAX(sort_order), -1) + 1 AS p FROM partitions_set_parts WHERE set_id = ?');
         $st->execute([$set['id']]);
-        db()->prepare('INSERT INTO partitions_set_parts (set_id, label, sort_order) VALUES (?,?,?)')
-            ->execute([$set['id'], set_part_label($_POST), (int)$st->fetch()['p']]);
-        journal((int)$user['id'], 'set.part.add', 'set', $set['id'], ['label' => trim($_POST['label'] ?? '')]);
+        $pause = ($_POST['kind'] ?? '') === 'pause';
+        $label = set_part_label($_POST, $pause ? 'Pause' : 'Partie');
+        db()->prepare('INSERT INTO partitions_set_parts (set_id, label, sort_order, kind, duration_seconds) VALUES (?,?,?,?,?)')
+            ->execute([$set['id'], $label, (int)$st->fetch()['p'], $pause ? 'pause' : 'set',
+                       $pause ? set_pause_seconds($_POST) : null]);
+        journal((int)$user['id'], $pause ? 'set.pause.add' : 'set.part.add', 'set', $set['id'], ['label' => $label]);
     } elseif ($m[2] === 'duplicate') {
         $newId = duplicate_set($set, ['name' => mb_substr($set['name'], 0, 247) . ' (copie)',
             'event_date' => $set['event_date'], 'place' => $set['place'],
@@ -357,8 +379,10 @@ if (preg_match('#^/sets/(\d+)/parts/(\d+)(/(move|delete))?$#', $path, $m) && $me
     $label = $parts[$partId]['label'];
     $action = $m[4] ?? 'rename';
     if ($action === 'rename') {
-        $new = set_part_label($_POST);
-        db()->prepare('UPDATE partitions_set_parts SET label = ? WHERE id = ?')->execute([$new, $partId]);
+        $pause = $parts[$partId]['kind'] === 'pause';
+        $new = set_part_label($_POST, $pause ? 'Pause' : 'Partie');
+        db()->prepare('UPDATE partitions_set_parts SET label = ?, duration_seconds = ? WHERE id = ?')
+            ->execute([$new, $pause ? set_pause_seconds($_POST) : null, $partId]);
         journal((int)$user['id'], 'set.part.rename', 'set', $set['id'], ['from' => $label, 'to' => $new]);
     } elseif ($action === 'move') {
         $ids = array_keys($parts);
@@ -381,7 +405,8 @@ if (preg_match('#^/sets/(\d+)/parts/(\d+)(/(move|delete))?$#', $path, $m) && $me
         $songs = $st->fetchAll();
         // Ne jamais retirer sans le dire un morceau que le lecteur ne voit pas.
         $hidden = array_filter($songs, fn($s) => !can_view_song($s, $user));
-        if (count($parts) === 1) {
+        $pause = $parts[$partId]['kind'] === 'pause';
+        if (!$pause && count(array_filter($parts, fn($p) => $p['kind'] === 'set')) === 1) {
             flash('Un set garde au moins une partie : renommez-la, ou supprimez le set.');
         } elseif ($hidden !== []) {
             flash('Partie non supprimée : elle contient une partition privée d’un autre musicien.');
@@ -396,7 +421,7 @@ if (preg_match('#^/sets/(\d+)/parts/(\d+)(/(move|delete))?$#', $path, $m) && $me
                 journal((int)$user['id'], 'set.part.delete', 'set', $set['id'],
                     ['label' => $label, 'songs' => count($songs)]);
             });
-            flash('Partie « ' . $label . ' » supprimée.');
+            flash(($pause ? 'Pause' : 'Partie') . ' « ' . $label . ' » supprimée.');
         }
     }
     set_touch((int)$set['id']);
@@ -428,12 +453,12 @@ if (preg_match('#^/sets/(\d+)/items/(\d+)(/(move|remove|override-config))?$#', $
     }
     if ($action === 'update') {
         db()->prepare('UPDATE partitions_set_items SET transpose_semitones = ?, capo = ?, note = ?,
-                       choir_level = ?, recording = ?, duration_override_seconds = ? WHERE id = ? AND set_id = ?')
+                       choir_level = ?, recording = ?, duration_override_seconds = ?, highlight = ? WHERE id = ? AND set_id = ?')
             ->execute([(int)($_POST['transpose'] ?? 0),
                        ($_POST['capo'] ?? '') !== '' ? (int)$_POST['capo'] : null,
                        trim($_POST['note'] ?? ''), max(0, min(3, (int)($_POST['choir_level'] ?? 0))),
                        ($_POST['recording'] ?? '') ?: null,
-                       parse_duration($_POST['duration_override'] ?? ''), $itemId, $set['id']]);
+                       parse_duration($_POST['duration_override'] ?? ''), empty($_POST['highlight']) ? 0 : 1, $itemId, $set['id']]);
         journal((int)$user['id'], 'set.item.update', 'set', $set['id'], ['item' => $itemId]);
     } elseif ($action === 'remove') {
         // Les surcharges de variante partent avec l'élément (clé étrangère).
@@ -504,14 +529,20 @@ if (preg_match('#^/sets/(\d+)/pdf$#', $path, $m)) {
     $items = set_items((int)$set['id'], $user);
     $sections = [];
     $summary = [$set['event_date'] ?? '', $set['place'] ?? '', ''];
-    foreach ($items as $it) {
-        $summary[] = ($it['part_label'] ? '[' . $it['part_label'] . '] ' : '')
-            . $it['title'] . ' — ' . ($it['author'] ?? '') . ' · ' . fmt_duration($it['effective_duration'])
-            . ($it['note'] ? ' · ' . $it['note'] : '');
+    foreach (set_sections((int)$set['id'], $items) as $group) {
+        if ($group['kind'] === 'pause') {
+            $summary[] = '— ' . $group['label'] . ($group['duration'] ? ' · ' . fmt_duration($group['duration']) : '') . ' —';
+        }
+        foreach ($group['items'] as $it) {
+            $summary[] = ($it['part_label'] ? '[' . $it['part_label'] . '] ' : '')
+                . $it['title'] . ' — ' . ($it['author'] ?? '') . ' · ' . fmt_duration($it['effective_duration'])
+                . ($it['note'] ? ' · ' . $it['note'] : '');
+        }
     }
     $sections[] = ['title' => $set['name'], 'lines' => $summary];
     // Paroles et doigtés de tout le set chargés en une fois. Un morceau
-    // absent de la liste (supprimé) garde le refus de song_or_404().
+    // supprimé du répertoire reste au sommaire, sans paroles : il ne doit
+    // pas faire perdre le livret entier.
     $st = db()->prepare('SELECT uuid, title, author, lyrics FROM partitions_songs
                           WHERE deleted_at IS NULL AND uuid IN
                                 (SELECT song_uuid FROM partitions_set_items WHERE set_id = ?)');
@@ -519,7 +550,11 @@ if (preg_match('#^/sets/(\d+)/pdf$#', $path, $m)) {
     $songs = array_column($st->fetchAll(), null, 'uuid');
     preload_song_chord_fingerings(array_column($items, 'song_uuid'));
     foreach ($items as $it) {
-        $song = $songs[$it['song_uuid']] ?? song_or_404($it['song_uuid'], $user);
+        $song = $songs[$it['song_uuid']] ?? null;
+        if ($song === null) {
+            $sections[] = ['title' => $it['title'], 'lines' => ['Partition supprimée du répertoire.']];
+            continue;
+        }
         $lines = array_filter([
             ($song['author'] ?? '') . '  ' . fmt_duration($it['effective_duration']),
             $it['note'] ?? '',
