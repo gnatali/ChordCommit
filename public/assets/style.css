@@ -644,3 +644,36 @@ ol.setlist .variant-override-form { border-top: 1px solid #2a2e37; margin-top: 1
 .set-badges { display: flex; flex-wrap: wrap; gap: 5px; margin: 5px 0 0 36px; }
 .set-item .note { margin-left: 36px; }
 .set-infos { margin: 14px 0; }
+
+/* Édition du set (v59) : une ligne par morceau, réglages au toucher,
+   poignée ajoutée par set-order.js. */
+.set-item[data-item] { display: flex; align-items: flex-start; gap: 4px; }
+ol.setlist li.set-item[data-item] { padding: 4px 0; }
+ol.setlist .set-item[data-item] > details { flex: 1; min-width: 0; margin: 0; }
+.set-item[data-item] summary { list-style: none; padding: 8px 4px; min-height: 44px; color: inherit; border-radius: 8px; }
+.set-item[data-item] summary::-webkit-details-marker { display: none; }
+.set-item[data-item] details[open] > summary { background: #1d2026; }
+.set-item[data-item] details[open] { padding-bottom: 14px; }
+.set-item ~ .set-empty { display: none; }
+.set-grip { flex: 0 0 44px; height: 46px; padding: 0; background: none; border-color: transparent; color: #aab0bd;
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.set-grip svg { width: 24px; height: 24px; display: block; margin: 0 auto; pointer-events: none;
+  stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+.set-order-on .set-move { display: none; }
+.set-order-blocked .set-grip { visibility: hidden; }
+.set-dragging, .set-dragging .set-grip { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.set-moving { opacity: .35; }
+ol.setlist li.set-drop-bar { height: 4px; padding: 0; border: 0; border-radius: 2px; background: #ffd479; }
+.set-ghost { position: fixed; z-index: 60; pointer-events: none; max-width: min(320px, 80vw); padding: 10px 14px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #8a5a00; color: #fff;
+  border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.set-order-bar { position: fixed; z-index: 50; left: 0; right: 0; bottom: 0; display: flex; gap: 12px;
+  align-items: center; justify-content: center; padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  background: #1d2026; border-top: 1px solid #4a5060; }
+.set-order-bar[hidden], .set-order-bar > button[hidden] { display: none; }
+.set-order-bar > span { min-width: 0; overflow-wrap: anywhere; }
+.set-order-bar > button { flex: 0 0 auto; }
+.set-order-bar.erreur { background: #4a1f1f; border-color: #a34848; }
+.set-order-shown main { padding-bottom: 96px; }
+.set-added { color: #a8d99c; }
+#ajouter { scroll-margin-top: 120px; }

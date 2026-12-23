@@ -46,7 +46,7 @@ function set_offline_html(array $set, array $items, array $user): string
         . e(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '" hidden>'
         . '<button type="button" id="set-offline-btn">Préparer le set hors-ligne</button> '
         . '<span class="muted" id="set-offline-msg" role="status"></span></div>'
-        . '<script src="/assets/set-offline.js?v=58" defer></script>';
+        . '<script src="/assets/set-offline.js?v=59" defer></script>';
 }
 
 function can_edit_set(array $set, array $user): bool
@@ -243,14 +243,16 @@ function set_header_html(array $set, array $items): string
         . '<p class="muted">' . e(implode(' · ', $infos)) . '</p>';
 }
 
-function set_part_heading(string $label, array $items): string
+/** $partId : repère de l'édition, où la durée change sans recharger. */
+function set_part_heading(string $label, array $items, ?int $partId = null): string
 {
-    return '<div class="set-part"><h2>' . e($label) . '</h2><span class="muted">'
+    return '<div class="set-part"><h2>' . e($label) . '</h2><span class="muted"'
+        . ($partId !== null ? ' data-duration="' . $partId . '"' : '') . '>'
         . e(set_duration_text(...set_durations($items))) . '</span></div>';
 }
 
-/** Une ligne de morceau, en lecture comme en édition. */
-function set_item_html(array $set, array $it, int $number, array $user): string
+/** Une ligne de morceau ; en édition, le titre n'est pas un lien. */
+function set_item_html(array $set, array $it, int $number, array $user, bool $link = true): string
 {
     $badges = [];
     foreach ($it['configs'] as $c) {
@@ -269,7 +271,8 @@ function set_item_html(array $set, array $it, int $number, array $user): string
         $badges[] = '<span class="badge">' . e($it['recording']) . '</span>';
     }
     return '<div class="set-line"><span class="pos">' . $number . '</span>'
-        . '<a class="set-song" href="' . e(set_play_url((int)$set['id'], $it)) . '">' . e($it['title']) . '</a> '
+        . ($link ? '<a class="set-song" href="' . e(set_play_url((int)$set['id'], $it)) . '">' . e($it['title']) . '</a> '
+            : '<span class="set-song">' . e($it['title']) . '</span> ')
         . song_visibility_badge(['visibility' => $it['song_visibility'],
               'owner_member_id' => $it['owner_member_id']], $user)
         . '<span class="muted set-time">' . ($it['effective_duration'] !== null
@@ -279,6 +282,120 @@ function set_item_html(array $set, array $it, int $number, array $user): string
               ? e(transpose_chord($it['song_key'], (int)$it['transpose_semitones'])) : '') . '</span></div>'
         . ($badges !== [] ? '<div class="set-badges">' . implode(' ', $badges) . '</div>' : '')
         . ($it['note'] ? '<div class="note">' . e($it['note']) . '</div>' : '');
+}
+
+/** Un morceau en édition : toucher sa ligne ouvre ses réglages. */
+function set_item_edit_html(array $set, array $it, int $number, array $user): string
+{
+    $action = '/sets/' . (int)$set['id'] . '/items/' . (int)$it['id'];
+    return '<li class="set-item" data-item="' . (int)$it['id'] . '" data-title="' . e($it['title']) . '">'
+        . '<details><summary>' . set_item_html($set, $it, $number, $user, false) . '</summary>'
+        . '<form method="post" action="' . $action . '">' . csrf_field()
+        . '<div class="form-grid form-grid-compact">'
+        . '<label>Transposition (demi-tons) <input type="number" name="transpose" value="' . (int)$it['transpose_semitones'] . '"></label>'
+        . '<label>Capo du set <input type="number" name="capo" value="' . e((string)($it['capo'] ?? '')) . '"></label>'
+        . '<label>Durée adaptée <input name="duration_override" placeholder="m:ss, vide = référence" value="'
+            . ($it['duration_override_seconds'] !== null ? fmt_duration((int)$it['duration_override_seconds']) : '') . '"></label>'
+        . '<label>Chœurs (0-3) <input type="number" name="choir_level" min="0" max="3" value="' . (int)$it['choir_level'] . '"></label>'
+        . '<label>Enregistrement <select name="recording"><option value="">—</option>'
+        . '<option' . ($it['recording'] === 'record' ? ' selected' : '') . '>record</option>'
+        . '<option' . ($it['recording'] === 'multitrack' ? ' selected' : '') . '>multitrack</option></select></label>'
+        . '<label class="field-wide">Note libre <input name="note" value="' . e($it['note'] ?? '') . '"></label></div>'
+        . '<button>Enregistrer</button></form>'
+        . '<form method="post" action="' . $action . '/override-config" class="variant-override-form">' . csrf_field()
+        . '<div class="form-grid">'
+        . '<label>Surcharge variante — membre <select name="member_id" class="variant-member"></select></label>'
+        . '<label>Variante pour ce set '
+            . hint_html('Variante pour ce set',
+                'Remplace la variante habituelle de ce membre pour ce concert seulement, '
+            . 'parmi celles cochées dans son profil. « Aucune » retire la surcharge.')
+        . ' <select name="config_option_id" class="variant-select"></select></label></div>'
+        . '<button>Surcharge</button></form>'
+        . '<form method="post" action="' . $action . '/move" class="inline set-move">' . csrf_field()
+        . '<button name="dir" value="up">↑</button><button name="dir" value="down">↓</button></form> '
+        . '<form method="post" action="' . $action . '/remove" class="inline">' . csrf_field()
+        . '<button class="danger-btn">Retirer du set</button></form></details></li>';
+}
+
+/** Le contenu du set change : toute page d'édition déjà ouverte est périmée. */
+function set_touch(int $setId): void
+{
+    db()->prepare('UPDATE partitions_sets SET revision = revision + 1, updated_at = ? WHERE id = ?')
+        ->execute([now(), $setId]);
+}
+
+/**
+ * Enregistre l'ordre complet d'un set : parties (0 = sans partie) et leurs
+ * morceaux. Refusé si le set a changé depuis la révision annoncée, ou si la
+ * liste n'est pas exactement celle des morceaux visibles. Une partition
+ * privée que le lecteur ne voit pas garde sa partie et son rang.
+ *
+ * @return array{0:int, 1:array} code HTTP et réponse JSON
+ */
+function save_set_order(array $set, array $body, array $user): array
+{
+    $setId = (int)$set['id'];
+    $order = [];
+    $sent = [];
+    foreach (is_array($body['parts'] ?? null) ? $body['parts'] : [] as $part) {
+        $partId = is_array($part) ? ($part['id'] ?? null) : null;
+        $ids = is_array($part) ? ($part['items'] ?? null) : null;
+        if (!is_int($partId) || isset($order[$partId]) || !is_array($ids)
+            || array_filter($ids, fn($id) => !is_int($id)) !== []) {
+            return [422, ['error' => 'Ordre du set illisible.']];
+        }
+        $order[$partId] = array_values($ids);
+        array_push($sent, ...$order[$partId]);
+    }
+    db()->beginTransaction();
+    try {
+        // Première écriture de la transaction : elle verrouille le set, deux
+        // envois simultanés ne peuvent pas passer tous les deux.
+        $st = db()->prepare("UPDATE partitions_sets SET revision = revision + 1, updated_at = ?
+                              WHERE id = ? AND revision = ? AND status <> 'final' AND deleted_at IS NULL");
+        $st->execute([now(), $setId, is_int($body['revision'] ?? null) ? $body['revision'] : 0]);
+        if ($st->rowCount() !== 1) {
+            db()->rollBack();
+            return [409, ['error' => 'Ce set a été modifié ailleurs entre-temps.']];
+        }
+        $st = db()->prepare('SELECT id FROM partitions_set_parts WHERE set_id = ?');
+        $st->execute([$setId]);
+        $partIds = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+        $visible = array_map(fn($it) => (int)$it['id'], set_items($setId, $user));
+        $expected = $visible;
+        sort($expected);
+        sort($sent);
+        if ($sent !== $expected || array_diff(array_keys($order), $partIds, [0]) !== []) {
+            db()->rollBack();
+            return [422, ['error' => 'L’ordre envoyé ne correspond pas aux morceaux du set.']];
+        }
+        foreach (set_items_by_part(set_items($setId)) as $group) {
+            foreach ($group['items'] as $rank => $it) {
+                if (!in_array((int)$it['id'], $visible, true)) {
+                    $order[$group['part_id']] ??= [];
+                    array_splice($order[$group['part_id']], $rank, 0, [(int)$it['id']]);
+                }
+            }
+        }
+        $st = db()->prepare('UPDATE partitions_set_items SET part_id = ?, position = ? WHERE id = ? AND set_id = ?');
+        foreach ($order as $partId => $ids) {
+            foreach ($ids as $position => $id) {
+                $st->execute([$partId ?: null, $position, $id, $setId]);
+            }
+        }
+        journal((int)$user['id'], 'set.order', 'set', $setId);
+        db()->commit();
+    } catch (Throwable $e) {
+        if (db()->inTransaction()) {
+            db()->rollBack();
+        }
+        throw $e;
+    }
+    $durations = array_fill_keys(array_keys($order), '');
+    foreach (set_items_by_part(set_items($setId, $user)) as $group) {
+        $durations[$group['part_id']] = set_duration_text(...set_durations($group['items']));
+    }
+    return [200, ['revision' => $body['revision'] + 1, 'durations' => (object)$durations]];
 }
 
 /** Renommer, déplacer ou supprimer une partie. */
