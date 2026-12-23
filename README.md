@@ -177,6 +177,27 @@ possible. L'API est authentifiée par un jeton secret
   fiche, mode Jouer, fichiers, PDF, sets, annotations) ; un set privé
   n'est visible que de son propriétaire, administrateur compris.
 
+## Déploiement automatique (GitHub Actions)
+
+Le dépôt contient un workflow de déploiement vers un hébergement
+mutualisé en SSH (`.github/workflows/deploy.yml`) : tout push sur
+`main` lance la suite de tests complète, puis — si la variable de
+dépôt `OVH_DEPLOY_ENABLED` vaut `true` — sauvegarde le serveur (code
+et tables `partitions_`, dans `~/backups/`, 10 conservées),
+synchronise `public/`, `src/`, `migrations/` et `bin/` par rsync,
+applique les migrations et contrôle la page de connexion. Les
+fichiers propres au serveur ne sont jamais écrasés : `config.php`,
+`storage/`, `public/.htaccess`, `public/favicon.ico`,
+`public/.user.ini`. Un lancement manuel du workflow propose un mode
+simulation (`dry_run`) qui liste les changements sans rien écrire.
+
+Configuration dans *Settings → Secrets and variables → Actions* :
+secret `OVH_SSH_KEY` (clé privée SSH dédiée au déploiement, dont la
+clé publique est installée sur le compte d'hébergement), variables
+`OVH_HOST`, `OVH_USER`, `OVH_PATH`, `OVH_URL` et
+`OVH_DEPLOY_ENABLED`. L'empreinte SSH du serveur est épinglée dans
+le workflow : à adapter si votre hébergeur n'est pas le même.
+
 ## Licence
 
 Copyright © 2026 Guillaume (gnatali).
