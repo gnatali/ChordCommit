@@ -127,7 +127,7 @@ Le hors-ligne est testé deux fois : `tests/test_service_worker.js`
 joué seulement si [Playwright](https://playwright.dev) est installé.
 
 À chaque changement de `public/assets/` ou de `public/sw.js`, augmenter
-ensemble les `?v=` de `public/index.php` et `VERSION` dans
+ensemble tous les `?v=` de `src/` (`grep -rn '?v=' src`) et `VERSION` dans
 `public/sw.js` : une URL versionnée est servie depuis le cache.
 
 La suite complète se joue aussi sur MySQL ou MariaDB (extension `pdo_mysql`) en
@@ -153,11 +153,17 @@ php -S 127.0.0.1:8791 -t public public/index.php
 ```
 config.example.php   modèle de configuration (copier en config.php)
 public/              racine web (seul dossier exposé)
-  index.php          contrôleur unique : toutes les routes
+  index.php          point d'entrée : charge src/, puis essaie les routes
   assets/            style.css, play.js (métronome, défilement),
                      set-offline.js (préparation d'un set), favicon.svg
   sw.js              service worker hors-ligne
 src/bootstrap.php    config, PDO, session, CSRF, journal, e-mails, rendu
+src/routes/          une page ou action par bloc, un fichier par domaine
+                     (auth, songs, sets, deposits, admin, api…)
+src/page.php         gabarit HTML commun et réponses JSON
+src/songs.php, sets.php, deposits.php, members.php, avatars.php,
+    variants.php, sync.php, passkey_pages.php, editor_page.php
+                     fonctions de chaque domaine, utilisées par les routes
 src/editor.php       modèle d'édition sans perte des accords/paroles
 src/chord_editor.php éditeur visuel de diagrammes d'accords
 src/webauthn.php     clés d'accès : CBOR minimal, COSE vers PEM, ES256/RS256/EdDSA

@@ -84,6 +84,7 @@ check "migrations menées à terme" "Migrations terminées." "$(cat /tmp/migrate
 php bin/migrate.php > /tmp/migrate2.out 2>&1
 check "migrations idempotentes" "déjà appliquée" "$(cat /tmp/migrate2.out)"
 check "config e-mail : smtp_from dissocié de smtp_user" "Config e-mail : tout est vert" "$(php tests/test_mail_config.php)"
+check "structure : index.php, src/ et routes" "Structure : tout est vert" "$(php tests/test_structure.php 2>&1)"
 check "recherche morceau set : filtre accents/auteur" "Recherche morceau set : tout est vert" "$(node tests/test_set_song_picker.js 2>&1)"
 
 php bin/create-admin.php "Admin" admin@example.fr 'motdepasse-admin' > /tmp/admin.out 2>&1
@@ -1866,6 +1867,11 @@ check "journal : doigté partagé tracé" "chord.shared_fingering" "$JOURNAL"
 check "journal : séparation tracée" "chord.split" "$JOURNAL"
 check "journal : création sans fichier tracée" "song.create" "$JOURNAL"
 check "journal : action en tant que mentionnée" "en tant que, par admin" "$JOURNAL"
+
+# Aucune route reconnue : page 404 commune, après tous les fichiers de routes
+check "adresse inconnue : 404" "404" "$(curl -s -o /tmp/inconnue.out -w '%{http_code}' -b $JAR $BASE/adresse-inconnue)"
+check "adresse inconnue : page du site" "Page introuvable" "$(cat /tmp/inconnue.out)"
+check "API : route inconnue" "route API inconnue" "$(curl -s -H 'X-Sync-Token: jeton-de-test-local' $BASE/api/inconnue)"
 
 # Service worker hors-ligne servi
 SW=$(curl -s $BASE/sw.js)
