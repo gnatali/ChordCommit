@@ -10,11 +10,13 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
     $transpose = (int)($_GET['transpose'] ?? 0);
     $capo = $song['capo'];
     $annotations = '';
-    $prev = $next = null;
+    $setBar = $setList = '';
+    $close = '/songs/' . $song['uuid'];
     if (!empty($_GET['set']) && !empty($_GET['item'])) {
         $set = set_or_404((int)$_GET['set'], $user);
         $items = set_items((int)$set['id'], $user);
-        foreach ($items as $idx => $it) {
+        $close = '/sets/' . (int)$set['id'];
+        foreach ($items as $it) {
             if ((int)$it['id'] === (int)$_GET['item']) {
                 $transpose = (int)$it['transpose_semitones'];
                 $capo = $it['capo'] !== null ? (int)$it['capo'] : $capo;
@@ -31,14 +33,9 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
                     $badges[] = '<span class="badge">' . e($it['note']) . '</span>';
                 }
                 $annotations = '<p class="play-annotations">' . implode(' ', $badges) . '</p>';
-                if (isset($items[$idx - 1])) {
-                    $p = $items[$idx - 1];
-                    $prev = '/songs/' . $p['song_uuid'] . '/play?set=' . $set['id'] . '&item=' . $p['id'];
-                }
-                if (isset($items[$idx + 1])) {
-                    $n = $items[$idx + 1];
-                    $next = '/songs/' . $n['song_uuid'] . '/play?set=' . $set['id'] . '&item=' . $n['id'];
-                }
+                $sections = set_sections((int)$set['id'], $items);
+                $setBar = set_play_bar_html((int)$set['id'], $items, $sections, $it);
+                $setList = set_play_list_html($set, $sections, $it);
             }
         }
     }
@@ -47,7 +44,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . e($song['title']) . ' — Jouer</title>'
-       . '<link rel="stylesheet" href="/assets/style.css?v=60">'
+       . '<link rel="stylesheet" href="/assets/style.css?v=61">'
        . '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"></head><body class="play">'
        . '<header class="play-head"><div class="play-title"><strong>' . e($song['title']) . '</strong> '
        . '<span class="muted">' . e($song['author'] ?? '') . '</span></div>'
@@ -55,7 +52,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . ($song['song_key'] ? '<span class="badge">' . e(transpose_chord($song['song_key'], $transpose)) . '</span>' : '')
        . ($capo !== null ? '<span class="badge">Capo ' . (int)$capo . '</span>' : '')
        . '<span class="badge">' . $tempo . ' bpm</span></div>'
-       . '<a class="button play-icon-btn" href="/songs/' . e($song['uuid']) . '" aria-label="Fermer le mode Jouer" title="Fermer">✕</a></header>'
+       . '<a class="button play-icon-btn" href="' . e($close) . '" aria-label="Fermer le mode Jouer" title="Fermer">✕</a></header>'
        . (!empty($user['impersonating'])
             ? '<p class="impersonation-banner" role="status">Vous naviguez en tant que '
               . '<strong>' . e($user['display_name']) . '</strong> (admin '
@@ -70,15 +67,13 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<button id="reduce-btn" class="reduce-btn" type="button" aria-label="Quitter le plein écran" title="Quitter le plein écran">'
        . '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
        . '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>'
-       . '<footer class="play-controls" id="play-controls">'
+       . '<footer class="play-controls" id="play-controls">' . $setBar
        . '<div class="play-group">'
-       . ($prev ? '<a class="button play-icon-btn" href="' . e($prev) . '" aria-label="Morceau précédent du set" title="Précédent">⏮</a>' : '')
        . '<button id="scroll-btn" class="play-icon-btn primary" type="button" aria-label="Faire défiler tout seul" title="Faire défiler tout seul" aria-pressed="false">▶</button>'
        . '<button id="speed-down" class="play-icon-btn" type="button" aria-label="Vitesse de défilement plus lente" title="Plus lent">−</button>'
        . '<input id="scroll-speed" style="--speed-fill:22.222%" type="range" min="1" max="10" step="1" value="3" aria-label="Vitesse de défilement">'
        . '<button id="speed-up" class="play-icon-btn" type="button" aria-label="Vitesse de défilement plus rapide" title="Plus rapide">+</button>'
        . '<span id="speed-label" class="play-value" aria-live="polite">3/10</span>'
-       . ($next ? '<a class="button play-icon-btn" href="' . e($next) . '" aria-label="Morceau suivant du set" title="Suivant">⏭</a>' : '')
        . '</div>'
        . '<div class="play-group play-metro">'
        . '<button id="metro-btn" class="play-icon-btn" type="button" aria-label="Démarrer le métronome" title="Métronome" aria-pressed="false">♩</button>'
@@ -88,7 +83,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<span class="play-unit">bpm</span>'
        . '<button id="fs-btn" class="play-icon-btn" type="button" aria-label="Plein écran, masquer les contrôles" title="Plein écran">⛶</button>'
        . '</div>'
-       . '</footer>'
-       . '<script src="/assets/play.js?v=60"></script></body></html>';
+       . '</footer>' . $setList
+       . '<script src="/assets/play.js?v=61"></script></body></html>';
     exit;
 }

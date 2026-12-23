@@ -127,7 +127,7 @@ const relais = http.createServer(async (req, res) => {
       && document.querySelector('.affiche .fit').style.fontSize !== ''), r.t.slice(0, 80));
     await texte(jouer(1));
     for (const i of [2, 3]) {
-      await page.locator('[aria-label="Morceau suivant du set"]').click({ timeout: 3000 }).catch(() => {});
+      await page.locator('[aria-label^="Morceau suivant du set"]').click({ timeout: 3000 }).catch(() => {});
       await page.waitForURL('**' + jouer(i), { timeout: 3000 }).catch(() => {});
       const t = await page.locator('body').innerText();
       verifier(`hors-ligne : morceau suivant (${i})`, t.replace(/\s+/g, ' ').includes(`Morceau ${i}`) && page.url().endsWith(jouer(i)), t.slice(0, 80));
@@ -137,7 +137,11 @@ const relais = http.createServer(async (req, res) => {
       && getComputedStyle(document.body).backgroundColor !== 'rgba(0, 0, 0, 0)'));
     await page.locator('[aria-label="Fermer le mode Jouer"]').click({ timeout: 3000 }).catch(() => {});
     await page.waitForLoadState();
-    verifier('hors-ligne : fiche après la croix', (await page.locator('h1').first().innerText().catch(() => '')).includes('Morceau 3'));
+    const arrivee = new URL(page.url()).pathname + ' '
+      + await page.locator('h1').first().innerText().catch(() => '');
+    verifier('hors-ligne : retour au set après la croix', arrivee === '/sets/1 Concert', arrivee);
+    r = await texte('/songs/' + uuid(3));
+    verifier('hors-ligne : fiche d’un morceau', r.t.includes('Morceau 3'), r.t.slice(0, 80));
 
     // 3. Réseau faible
     Object.assign(reseau, { mode: 'lent', delai: 8000 });

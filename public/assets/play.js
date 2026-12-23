@@ -41,7 +41,8 @@
   function refreshFloat() {
     // Jouer/pause et réduire : toujours présents en plein écran.
     floatPause.classList.toggle('on', immersive);
-    floatPause.classList.toggle('raised', immersive && controlsShown);
+    // Au-dessus de la barre, dont la hauteur dépend de l'écran et du set.
+    floatPause.style.bottom = immersive && controlsShown ? (controls.offsetHeight + 12) + 'px' : '';
     reduceBtn.classList.toggle('on', immersive);
   }
   function refreshScrollBtns() {
@@ -267,6 +268,22 @@
   }
   fsBtn.addEventListener('click', enterImmersive);
   reduceBtn.addEventListener('click', exitImmersive);
+
+  // Liste du set, absente quand le morceau est ouvert depuis sa fiche.
+  // Le défilement et le métronome continuent dessous.
+  var setListBtn = document.getElementById('set-list-btn');
+  var setList = document.getElementById('set-list');
+  if (setListBtn && setList) {
+    setListBtn.addEventListener('click', function () {
+      setList.showModal();
+      var current = setList.querySelector('[aria-current]');
+      if (current) { current.scrollIntoView({ block: 'center' }); current.focus({ preventScroll: true }); }
+    });
+    document.getElementById('set-list-close').addEventListener('click', function () { setList.close(); });
+    // Toucher à côté de la liste la ferme.
+    setList.addEventListener('click', function (e) { if (e.target === setList) setList.close(); });
+  }
+
   // Sortie par Échap / geste système : synchroniser l'état interne.
   function onFsChange() {
     var active = !!(document.fullscreenElement || document.webkitFullscreenElement);

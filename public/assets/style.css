@@ -156,7 +156,6 @@ button.float-pause:active, button.reduce-btn:active,
 button.float-pause:focus-visible, button.reduce-btn:focus-visible {
   background: rgba(29,32,38,.96); }
 button.float-pause { right: 14px; bottom: 16px; font-size: 27px; line-height: 1; }
-button.float-pause.raised { bottom: 72px; }
 button.reduce-btn { right: 14px; top: 10px; }
 button.reduce-btn svg { width: 32px; height: 32px; display: block; }
 button.float-pause.on, button.reduce-btn.on { display: inline-flex; }
@@ -165,7 +164,6 @@ button.float-pause.on, button.reduce-btn.on { display: inline-flex; }
   .play-controls { justify-content: center; }
   .play-controls input[type="range"] { width: 76px; }
   .play-title { font-size: 16px; }
-  button.float-pause.raised { bottom: 128px; }
 }
 
 /* Administration des membres : lisible sur mobile, boutons compacts. */
@@ -684,3 +682,30 @@ ol.setlist li.set-drop-bar { height: 4px; padding: 0; border: 0; border-radius: 
 .set-song mark { background: #ffe14d; color: #14161a; border-radius: 4px; padding: 0 5px; }
 .form-grid > label.check { justify-content: flex-start; align-content: center; }
 .form-grid > label.check > input { flex: 0 0 auto; }
+
+/* Mode Jouer dans un set (v61) : repères au-dessus des commandes, liste
+   par-dessus la partition. */
+.play-set { flex: 1 1 100%; display: flex; gap: 6px; align-items: stretch; min-width: 0; }
+.play-list-btn { flex: 0 0 auto; padding: 0 12px; min-height: 44px; white-space: nowrap; }
+.play-next { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; padding: 3px 12px; min-height: 44px; line-height: 1.2; }
+.play-next > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.play-next small { display: block; overflow: hidden; text-overflow: ellipsis; color: #ffd479; font-size: 13px; }
+dialog.play-list { position: fixed; inset: 0 auto 0 0; width: min(420px, 100vw); height: 100dvh; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; border-right: 1px solid #4a5060; background: #1d2026; color: #f2f2f2; }
+dialog.play-list[open] { display: flex; flex-direction: column; }
+dialog.play-list::backdrop { background: rgba(0,0,0,.5); }
+.play-list-head { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 10px 8px 16px;
+  border-bottom: 1px solid #2a2e37; }
+.play-list-head h2 { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+.play-list-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 10px 16px; }
+.play-list h3 { margin: 16px 6px 4px; color: #ffd479; font-size: 18px; }
+.play-list ol { list-style: none; margin: 0; padding: 0; }
+.play-list li > * { display: flex; gap: 10px; align-items: center; min-height: 48px; padding: 8px 6px; border-radius: 8px;
+  text-decoration: none; }
+.play-list li > a { color: #f2f2f2; }
+.play-list li > a[aria-current] { background: #8a5a00; font-weight: 700; }
+.play-list li > a[aria-current] :is(.pos, .set-key) { color: #fff; }
+.play-list .pos { flex: 0 0 26px; text-align: right; color: #aab0bd; }
+.play-list .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 480px) { dialog.play-list { width: calc(100vw - 48px); } }

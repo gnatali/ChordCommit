@@ -99,8 +99,8 @@ if (preg_match('#^/sets/(\d+)$#', $path, $m) && $method === 'GET') {
     $items = set_items((int)$set['id'], $user);
     $url = '/sets/' . (int)$set['id'];
     $body = set_header_html($set, $items) . '<div class="set-actions">';
-    if ($items !== []) {
-        $body .= '<a class="button primary" href="' . e(set_play_url((int)$set['id'], $items[0])) . '">Jouer le set</a> ';
+    if (set_playable($items) !== []) {
+        $body .= '<a class="button primary" href="' . e(set_play_url((int)$set['id'], set_playable($items)[0])) . '">Jouer le set</a> ';
     }
     if (can_edit_set($set, $user)) {
         $body .= '<a class="button" href="' . $url . '/edit">Modifier</a> ';
@@ -219,7 +219,7 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
             . '<select name="song_uuid" required>' . $songOptions . '</select></label>'
             . '<label>Partie <select name="part_id">' . $partOptions . '</select></label></div>'
             . '<button type="submit">Ajouter</button></form>'
-            . '<script src="/assets/set-song-picker.js?v=60" defer></script>'
+            . '<script src="/assets/set-song-picker.js?v=61" defer></script>'
             . '<h2>Ajouter une partie</h2>'
             . '<form method="post" action="' . $url . '/parts">' . csrf_field()
             . '<label class="field-medium">Libellé <input name="label" placeholder="Set 2, Rappel…"></label>'
@@ -232,7 +232,7 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
             // Sans JavaScript, les flèches ↑ ↓ de chaque morceau restent le repli.
             . '<div id="set-order" data-url="' . $url . '/order" data-revision="' . (int)$set['revision']
             . '" data-csrf="' . e(csrf_token()) . '" hidden></div>'
-            . '<script src="/assets/set-order.js?v=60" defer></script>';
+            . '<script src="/assets/set-order.js?v=61" defer></script>';
     }
     $body .= '<h2>Gestion</h2><div class="set-actions">'
         . '<form method="post" action="' . $url . '/duplicate" class="inline">' . csrf_field()
