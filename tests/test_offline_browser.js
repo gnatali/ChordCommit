@@ -156,7 +156,7 @@ const relais = http.createServer(async (req, res) => {
     // Envoi par formulaire sur réseau lent : le résultat, pas l'ancienne copie
     reseau.mode = 'normal';
     await page.goto(BASE + '/sets/1/edit');
-    await page.fill('.set-add-song-form ~ form [name=label]', 'Rappel');
+    await page.fill('form[action$="/parts"]:not(:has([name=kind])) [name=label]', 'Rappel');
     Object.assign(reseau, { mode: 'lent', delai: 4000 });
     await page.click('text="Ajouter la partie"', { noWaitAfter: true });
     await page.waitForFunction(() => [...document.querySelectorAll('select[name=part_id] option')].some((o) => o.textContent === 'Rappel'), null, { timeout: 15000 }).then(
