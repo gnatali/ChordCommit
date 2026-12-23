@@ -10,30 +10,64 @@ declare(strict_types=1);
 // défaut, bibliothèque partagée du groupe réservée à l'admin.
 // Priorité d'affichage : morceau > partagée > standard intégré.
 
+/**
+ * Doigtés déjà lus pendant la requête : une fiche en affiche des dizaines,
+ * on lit une fois ceux du morceau et une fois la bibliothèque partagée.
+ * Toute écriture doit passer par les fonctions de ce fichier, qui vident
+ * ce cache.
+ * @return array{shared: ?array, song: array<string, array>}
+ */
+function &chord_fingering_cache(): array
+{
+    static $cache = ['shared' => null, 'song' => []];
+    return $cache;
+}
+
+/** Charge en une requête les doigtés propres de plusieurs morceaux. */
+function preload_song_chord_fingerings(array $songUuids): void
+{
+    $cache = &chord_fingering_cache();
+    $missing = array_values(array_diff(array_unique($songUuids), array_keys($cache['song'])));
+    foreach (array_chunk($missing, 200) as $chunk) {
+        $cache['song'] += array_fill_keys($chunk, []);
+        $st = db()->prepare(
+            'SELECT song_uuid, chord_name, fingering, base_fret FROM partitions_song_chord_fingerings
+              WHERE song_uuid IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')
+              ORDER BY chord_name');
+        $st->execute($chunk);
+        foreach ($st->fetchAll() as $r) {
+            $cache['song'][$r['song_uuid']][$r['chord_name']] = $r;
+        }
+    }
+}
+
 /** Doigtés propres à un morceau : nom d'accord => ligne. */
 function song_chord_fingerings(string $songUuid): array
 {
-    $st = db()->prepare(
-        'SELECT chord_name, fingering, base_fret FROM partitions_song_chord_fingerings
-          WHERE song_uuid = ? ORDER BY chord_name');
-    $st->execute([$songUuid]);
-    $out = [];
-    foreach ($st->fetchAll() as $r) {
-        $out[$r['chord_name']] = $r;
-    }
-    return $out;
+    preload_song_chord_fingerings([$songUuid]);
+    return chord_fingering_cache()['song'][$songUuid];
+}
+
+/** Supprime un doigté propre au morceau, ou tous si $chord est null. */
+function delete_song_chord_fingerings(string $songUuid, ?string $chord = null): void
+{
+    db()->prepare('DELETE FROM partitions_song_chord_fingerings WHERE song_uuid = ?'
+            . ($chord !== null ? ' AND chord_name = ?' : ''))
+        ->execute($chord !== null ? [$songUuid, $chord] : [$songUuid]);
+    $cache = &chord_fingering_cache();
+    unset($cache['song'][$songUuid]);
 }
 
 /** Bibliothèque partagée du groupe : nom d'accord => ligne. */
 function shared_chord_fingerings(): array
 {
-    $out = [];
-    foreach (db()->query(
-        'SELECT chord_name, fingering, base_fret FROM partitions_shared_chord_fingerings')
-        ->fetchAll() as $r) {
-        $out[$r['chord_name']] = $r;
+    $cache = &chord_fingering_cache();
+    if ($cache['shared'] === null) {
+        $cache['shared'] = array_column(db()->query(
+            'SELECT chord_name, fingering, base_fret FROM partitions_shared_chord_fingerings')
+            ->fetchAll(), null, 'chord_name');
     }
-    return $out;
+    return $cache['shared'];
 }
 
 /**
@@ -89,20 +123,12 @@ function effective_chord_fingering(string $chord, ?string $songUuid = null,
                                   int $transpose = 0): array
 {
     if ($songUuid !== null && $transpose === 0) {
-        $st = db()->prepare(
-            'SELECT fingering, base_fret FROM partitions_song_chord_fingerings
-              WHERE song_uuid = ? AND chord_name = ?');
-        $st->execute([$songUuid, $chord]);
-        if ($r = $st->fetch()) {
+        if ($r = song_chord_fingerings($songUuid)[$chord] ?? null) {
             return ['fingering' => $r['fingering'],
                     'base' => (int)$r['base_fret'], 'scope' => 'song'];
         }
     }
-    $st = db()->prepare(
-        'SELECT fingering, base_fret FROM partitions_shared_chord_fingerings
-          WHERE chord_name = ?');
-    $st->execute([$chord]);
-    if ($r = $st->fetch()) {
+    if ($r = shared_chord_fingerings()[$chord] ?? null) {
         return ['fingering' => $r['fingering'],
                 'base' => (int)$r['base_fret'], 'scope' => 'shared'];
     }
@@ -156,6 +182,8 @@ function save_song_chord_fingering(string $songUuid, string $chord,
                updated_at=VALUES(updated_at)';
     db()->prepare($sql)->execute(
         [$songUuid, $chord, $fingering, $base, $memberId, now(), now()]);
+    $cache = &chord_fingering_cache();
+    unset($cache['song'][$songUuid]);
 }
 
 /** Enregistre (upsert) un doigté de la bibliothèque partagée. */
@@ -178,6 +206,8 @@ function save_shared_chord_fingering(string $chord, string $fingering,
                updated_by_member_id=VALUES(updated_by_member_id),
                updated_at=VALUES(updated_at)';
     db()->prepare($sql)->execute([$chord, $fingering, $base, $memberId, now(), now()]);
+    $cache = &chord_fingering_cache();
+    $cache['shared'] = null;
 }
 
 /**
