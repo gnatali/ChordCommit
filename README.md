@@ -112,7 +112,8 @@ Prérequis : PHP 8.2+ avec `pdo_sqlite`, `mbstring`, `fileinfo`,
 bash tests/run_tests.sh
 ```
 
-Le script crée un `config.php` de test (SQLite, e-mails en journal
+Le script travaille dans une copie temporaire (votre `config.php` et
+`storage/` ne sont pas touchés), y crée un `config.php` de test (SQLite, e-mails en journal
 local), lance le serveur PHP intégré et joue la suite d'intégration :
 migrations, comptes et invitations, passkeys (authenticator virtuel
 ES256), bibliothèque, éditeurs, sets, dépôts, API, journal.

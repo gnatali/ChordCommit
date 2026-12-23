@@ -755,6 +755,7 @@ overlay.addEventListener("click",function(e){if(e.target===overlay)closeEditor()
 document.addEventListener("keydown",function(e){
   if(e.key==="Escape"&&!overlay.hidden)closeEditor();});
 function applySaved(data){
+  updateBaseHash(data);
   fingeringMap[data.name]={fingering:data.fingering,base:data.base,scope:data.scope};
   if(data.renamed){
     if(data.original_effective)fingeringMap[data.original_name]=data.original_effective;
@@ -797,7 +798,44 @@ function applySaved(data){
   if(status)status.textContent=data.message
     +" Vos modifications de la partition en cours sont conservées.";
 }
+// Champ base_hash du formulaire de la partition : empreinte des paroles
+// enregistrées sur lesquelles les ancres de cette page sont numérotées.
+function baseHashField(){
+  return document.querySelector("#editor-form input[name='base_hash']");}
+function updateBaseHash(data){
+  var field=baseHashField();
+  if(field&&data.base_hash)field.value=data.base_hash;
+}
+// Sur une ligne d'accords seule, [C G] était une ancre, [C][G] en fait
+// deux : dédoubler ces ancres et décaler toutes les suivantes, sinon
+// l'enregistrement poserait les accords sur les mauvais mots.
+function expandAnchors(ids,original,parts){
+  if(!ids||!ids.length)return;
+  var delta=0;
+  function number(btn,h,id){
+    btn.dataset.anchor=id;h.name="chords["+id+"]";}
+  Array.prototype.slice.call(
+    document.querySelectorAll("#edit-sheet [data-anchor]")).forEach(function(btn){
+    var id=Number(btn.dataset.anchor),h=btn.nextElementSibling;
+    number(btn,h,id+delta);
+    if(ids.indexOf(id)<0)return;
+    // Ancre modifiée entre-temps : sa valeur en cours reste entière sur
+    // la première, les suivantes sont vides (accords retirés).
+    var values=h.value===original?parts:[h.value],after=h;
+    h.value=values[0];
+    for(var i=1;i<parts.length;i++){
+      delta++;
+      var b=btn.cloneNode(true),c=h.cloneNode(true);
+      b.classList.remove("sel");
+      number(b,c,id+delta);
+      c.value=values[i]||"";
+      after.after(b,c);after=c;
+    }
+  });
+}
 function applySplit(data){
+  updateBaseHash(data);
+  expandAnchors(data.expanded_anchors,data.original_name,data.parts);
   if(splitChords.indexOf(data.original_name)<0)
     splitChords.push(data.original_name);
   // Les ancres séparées passent à la valeur codée « C|G » : la suite
@@ -840,6 +878,7 @@ function requestSplit(btn){
   var body=new FormData();
   if(csrf)body.append("csrf",csrf.value);
   body.append("name",name);
+  if(baseHashField())body.append("base_hash",baseHashField().value);
   btn.disabled=true;
   var label=btn.querySelector("span");
   if(label)label.textContent="Séparation…";
@@ -887,7 +926,9 @@ form.addEventListener("submit",function(e){
   // enregistrées, restent exactement en l'état.
   var saveBtn=$("chord-save");
   saveBtn.disabled=true;saveBtn.textContent="Enregistrement…";showError("");
-  fetch(form.action,{method:"POST",body:new FormData(form),
+  var body=new FormData(form);
+  if(baseHashField())body.append("base_hash",baseHashField().value);
+  fetch(form.action,{method:"POST",body:body,
     headers:{"Accept":"application/json","X-Requested-With":"fetch"},
     credentials:"same-origin"})
   .then(function(r){

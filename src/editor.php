@@ -394,6 +394,32 @@ function editor_split_chord(string $lyrics, string $composite): ?array
 }
 
 
+/** Empreinte des paroles sur lesquelles les ancres d'une page sont numérotées. */
+function editor_base_hash(?string $lyrics): string
+{
+    return hash('sha256', (string)$lyrics);
+}
+
+/**
+ * Ancres dont la séparation change la numérotation : sur une ligne
+ * d'accords seule, [C G] est une ancre et [C][G] en fait deux (devant un
+ * mot, la suite reste une seule ancre). La page ouverte s'en sert pour
+ * renuméroter ses ancres après une séparation en arrière-plan.
+ */
+function editor_split_expanded_anchors(string $lyrics, string $composite): array
+{
+    $parts = editor_chord_split_parts($composite);
+    $ids = [];
+    foreach (editor_parse_lyrics($lyrics)['anchors'] as $anchor) {
+        if ($anchor['kind'] === 'chordonly' && $anchor['chord'] === $composite
+            && $parts !== null
+            && editor_anchor_splittable($anchor, $lyrics) === $parts) {
+            $ids[] = $anchor['id'];
+        }
+    }
+    return $ids;
+}
+
 /**
  * Normalise les suites d'accords collées d'un contenu entrant
  * (décodage d'un dépôt, avant republication) : [C G]mot et

@@ -234,6 +234,9 @@ function take_flash(): ?string
 // constant, révocation à la déconnexion et au changement de mot de passe.
 const REMEMBER_COOKIE = 'partitions_remember';
 const REMEMBER_LIFETIME = 90 * 24 * 3600;
+// Délai pendant lequel le validateur d'avant rotation reste accepté :
+// réponse perdue (réseau faible) ou onglets rouverts en même temps.
+const REMEMBER_GRACE = 60;
 
 function remember_cookie_params(int $expires): array
 {
@@ -359,7 +362,12 @@ function try_remember_login(): ?array
         return null;
     }
     $userId = (int)$token['user_id'];
-    if (!hash_equals($token['validator_hash'], hash('sha256', $validator))) {
+    $presentedHash = hash('sha256', $validator);
+    $isCurrent = hash_equals($token['validator_hash'], $presentedHash);
+    $inGrace = !$isCurrent
+        && hash_equals((string)($token['previous_validator_hash'] ?? ''), $presentedHash)
+        && (string)($token['rotated_at'] ?? '') >= date('Y-m-d H:i:s', time() - REMEMBER_GRACE);
+    if (!$isCurrent && !$inGrace) {
         // Sélecteur connu, validateur faux : vol possible, tout révoquer.
         revoke_all_remember_tokens($userId, 'validator_mismatch');
         clear_remember_cookie();
@@ -377,20 +385,36 @@ function try_remember_login(): ?array
         return null;
     }
     // Rotation : nouveau validateur, expiration repoussée de 90 jours.
-    $newValidator = bin2hex(random_bytes(32));
-    $expires = time() + REMEMBER_LIFETIME;
-    db()->prepare(
-        'UPDATE partitions_remember_tokens
-            SET validator_hash = ?, expires_at = ?, last_used_at = ?, user_agent = ?
-          WHERE id = ?'
-    )->execute([hash('sha256', $newValidator), date('Y-m-d H:i:s', $expires), now(),
-                mb_substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 255), $token['id']]);
-    set_remember_cookie($selector . ':' . $newValidator, $expires);
+    // Conditionnée au validateur lu : de deux requêtes simultanées, une
+    // seule fait tourner le jeton, l'autre passe par le délai de grâce.
+    $rotated = false;
+    if ($isCurrent) {
+        $newValidator = bin2hex(random_bytes(32));
+        $expires = time() + REMEMBER_LIFETIME;
+        $st = db()->prepare(
+            'UPDATE partitions_remember_tokens
+                SET validator_hash = ?, previous_validator_hash = ?, rotated_at = ?,
+                    expires_at = ?, last_used_at = ?, user_agent = ?
+              WHERE id = ? AND validator_hash = ?'
+        );
+        $st->execute([hash('sha256', $newValidator), $presentedHash, now(),
+                      date('Y-m-d H:i:s', $expires), now(),
+                      mb_substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 255),
+                      $token['id'], $presentedHash]);
+        $rotated = $st->rowCount() === 1;
+    }
     start_session();
     session_regenerate_id(true);
     $_SESSION['user_id'] = $userId;
     $_SESSION['csrf'] = bin2hex(random_bytes(32));
-    extend_session_cookie();
+    if ($rotated) {
+        set_remember_cookie($selector . ':' . $newValidator, $expires);
+        extend_session_cookie();
+    } else {
+        // Délai de grâce : jeton indépendant, pour que le cookie de l'autre
+        // réponse reste valable quel que soit leur ordre d'arrivée.
+        issue_remember_token($userId);
+    }
     db()->prepare('UPDATE partitions_users SET last_login_at = ? WHERE id = ?')
         ->execute([now(), $userId]);
     journal($userId, 'login.auto', 'user', $userId, []);
@@ -735,7 +759,8 @@ function transpose_chord(string $chord, int $semitones): string
         return $chord;
     }
     $notes = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-    $flat  = ['Db'=>'C#','Eb'=>'D#','Gb'=>'F#','Ab'=>'G#','Bb'=>'A#'];
+    $flat  = ['Db'=>'C#','Eb'=>'D#','Gb'=>'F#','Ab'=>'G#','Bb'=>'A#',
+              'Cb'=>'B','Fb'=>'E','E#'=>'F','B#'=>'C'];
     return preg_replace_callback('/([A-G])(#|b)?/', function ($m) use ($notes, $flat, $semitones) {
         $root = $m[1] . ($m[2] ?? '');
         $root = $flat[$root] ?? $root;
