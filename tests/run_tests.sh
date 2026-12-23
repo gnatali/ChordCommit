@@ -1767,13 +1767,23 @@ check "texte long : accord au 1151e mot enregistré" "1" "$(sql "SELECT lyrics L
 check "éditeur : accords JSON illisibles refusés" "422" "$(code -b $JAR -d "csrf=$TOKEN&title=Long&chords_json=x" $BASE/songs/$LONG_UUID/edit)"
 
 # Transactions : la dernière écriture (journal) échoue, rien ne doit rester
-sql_exec() { php -r '$p=new PDO("sqlite:storage/test.sqlite"); $p->exec("PRAGMA foreign_keys=ON"); $p->exec($argv[1]);' "$1"; }
-etat_fiche() { sql "SELECT title||'~'||lyrics||'~'||(SELECT COUNT(*) FROM partitions_song_versions WHERE song_uuid='$AUDIT_UUID')||'~'||(SELECT COUNT(*) FROM partitions_song_chord_fingerings WHERE song_uuid='$AUDIT_UUID') FROM partitions_songs WHERE uuid='$AUDIT_UUID'"; }
-etat_sets() { sql "SELECT (SELECT COUNT(*) FROM partitions_sets)||'~'||(SELECT COUNT(*) FROM partitions_set_parts)||'~'||(SELECT COUNT(*) FROM partitions_set_items)"; }
+sql_exec() { php -r '$p=require "tests/base_test.php"; if($p->getAttribute(PDO::ATTR_DRIVER_NAME)==="sqlite") $p->exec("PRAGMA foreign_keys=ON"); $p->exec($argv[1]);' "$1"; }
+# Une requête par valeur : la concaténation || de SQLite est un OU logique sur MySQL
+etat_fiche() {
+  echo "$(sql "SELECT title FROM partitions_songs WHERE uuid='$AUDIT_UUID'")~$(sql "SELECT lyrics FROM partitions_songs WHERE uuid='$AUDIT_UUID'")~$(sql "SELECT COUNT(*) FROM partitions_song_versions WHERE song_uuid='$AUDIT_UUID'")~$(sql "SELECT COUNT(*) FROM partitions_song_chord_fingerings WHERE song_uuid='$AUDIT_UUID'")"
+}
+etat_sets() {
+  echo "$(sql "SELECT COUNT(*) FROM partitions_sets")~$(sql "SELECT COUNT(*) FROM partitions_set_parts")~$(sql "SELECT COUNT(*) FROM partitions_set_items")"
+}
 seed_fixture_song '{"uuid":"'$AUDIT_UUID'","title":"Audit","author":"Test","lyrics":"[C G] | [Am]\n[D]mot suivant"}' > /dev/null
 AVERSION=$(sql "SELECT MAX(id) FROM partitions_song_versions WHERE song_uuid='$AUDIT_UUID'")
 FICHE_AVANT=$(etat_fiche); SETS_AVANT=$(etat_sets)
-sql_exec "CREATE TRIGGER panne_journal BEFORE INSERT ON partitions_journal WHEN NEW.action IN ('song.edit','song.restore','set.duplicate','chord.song_fingering','chord.split') BEGIN SELECT RAISE(ABORT, 'panne simulée'); END"
+PANNE_ACTIONS="'song.edit','song.restore','set.duplicate','chord.song_fingering','chord.split'"
+if [ -n "$CHORDCOMMIT_TEST_DSN" ]; then
+  sql_exec "CREATE TRIGGER panne_journal BEFORE INSERT ON partitions_journal FOR EACH ROW BEGIN IF NEW.action IN ($PANNE_ACTIONS) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'panne simulée'; END IF; END"
+else
+  sql_exec "CREATE TRIGGER panne_journal BEFORE INSERT ON partitions_journal WHEN NEW.action IN ($PANNE_ACTIONS) BEGIN SELECT RAISE(ABORT, 'panne simulée'); END"
+fi
 panne() { # panne "nom" état_avant fonction_état arguments curl...
   local nom="$1" avant="$2" etat="$3" lignes; shift 3
   lignes=$(wc -l < /tmp/server.log)
