@@ -253,7 +253,7 @@ check "blocs : script dépliage" 'closest(".block-toggle")' "$FICHE"
 # Formulaires v51/v52 : grilles esprit POC, champs courts en ligne, alignés en bas
 check "formulaires : grille annotations" 'class="form-grid"' "$FICHE"
 check_before "formulaires : années avant commentaires (POC)" "Année d’ajout" "Commentaires du groupe" "$FICHE"
-check "formulaires : assets v57" 'style.css?v=57' "$FICHE"
+check "formulaires : assets v58" 'style.css?v=58' "$FICHE"
 CSS=$(curl -s $BASE/assets/style.css)
 check "formulaires v52 : champs alignés en bas" 'align-content: space-between' "$CSS"
 check "formulaires v52 : grille étirée" 'align-items: stretch' "$CSS"
@@ -374,14 +374,14 @@ SHAKE_ID=$(php -r '$p=require "tests/base_test.php"; echo $p->query("SELECT id F
 TOKEN=$(csrf $JAR /sets/1)
 curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&member_id=2&config_option_id=$SHAKE_ID" $BASE/sets/1/items/1/override-config
 check "surcharge non cochée refusée" "Variante non cochée pour Gérard" "$(curl -s -b $JAR $BASE/sets/1)"
-SETPAGE=$(curl -s -b $JAR $BASE/sets/1)
+SETPAGE=$(curl -s -b $JAR $BASE/sets/1/edit)
 check "durée surchargée du set" "4:00 (adaptée)" "$SETPAGE"
-check "durée totale calculée" "Durée totale : 4:00" "$SETPAGE"
-check "liste des sets : nombre et durée adaptée" "1 morceaux · 4:00" "$(curl -s -b $JAR $BASE/sets)"
+check "durée totale calculée" "1 morceau · 4:00" "$SETPAGE"
+check "liste des sets : nombre et durée adaptée" "1 morceau · 4:00" "$(curl -s -b $JAR $BASE/sets)"
 SONG_VIS() { php -r '$p=require "tests/base_test.php"; $p->prepare("UPDATE partitions_songs SET visibility=? WHERE uuid=?")->execute([$argv[1],$argv[2]]);' "$1" "$UUID"; }
 SONG_VIS private
-check "liste des sets : privée d'un autre non comptée" "0 morceaux<" "$(curl -s -b $JAR2 $BASE/sets)"
-check "liste des sets : privée comptée pour l'admin" "1 morceaux · 4:00" "$(curl -s -b $JAR $BASE/sets)"
+check "liste des sets : privée d'un autre non comptée" "0 morceau<" "$(curl -s -b $JAR2 $BASE/sets)"
+check "liste des sets : privée comptée pour l'admin" "1 morceau · 4:00" "$(curl -s -b $JAR $BASE/sets)"
 SONG_VIS public
 check "set : listes de variantes envoyées une fois" 'data-member-id="2"' "${SETPAGE##*<template id=\"variant-options\">}"
 check_absent "set : pas de liste de variantes par morceau" 'data-member-id' "${SETPAGE%%<template id=\"variant-options\">*}"
@@ -390,14 +390,14 @@ check_absent "set : plus de surcharge percussion" "Surcharge percussion" "$SETPA
 check "tonalité transposée dans le set" ">A<" "$SETPAGE"
 check "note libre du set" "Intro slide" "$SETPAGE"
 check "ajout set : formulaire recherche par complétion" 'class="set-add-song-form"' "$SETPAGE"
-check "ajout set : script de complétion v57" '/assets/set-song-picker.js?v=57' "$SETPAGE"
+check "ajout set : script de complétion v58" '/assets/set-song-picker.js?v=58' "$SETPAGE"
 check "ajout set : aide saisie titre/auteur" 'la liste se filtre en direct' "$SETPAGE"
 check "ajout set : repli select sans JS" '<select name="song_uuid" required>' "$SETPAGE"
 check "ajout set : partie inchangée" '<select name="part_id">' "$SETPAGE"
 # Édition collaborative par Laurent (membre non propriétaire)
 TOKEN=$(csrf $JAR2 /sets/1)
 curl -s -b $JAR2 -o /dev/null --data-urlencode "csrf=$TOKEN" -d "label=Set 2" $BASE/sets/1/parts
-check "set partagé éditable par un autre membre" "Set 2" "$(curl -s -b $JAR $BASE/sets/1)"
+check "set partagé éditable par un autre membre" "Set 2" "$(curl -s -b $JAR $BASE/sets/1/edit)"
 
 # Set privé de Laurent : propriétaire seul, admin compris (21/12/2026)
 TOKEN=$(csrf $JAR2 /sets/new)
@@ -1745,6 +1745,94 @@ check "ajout : partie d'un autre set refusée" "0" "$(sql "SELECT COUNT(*) FROM 
 curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN" $BASE/sets/$ASET/toggle-status
 check "set figé : ajout de morceau refusé" "403" "$(code -b $JAR -d "csrf=$TOKEN&song_uuid=$AUDIT_UUID&part_id=$APART" $BASE/sets/$ASET/items)"
 check "set figé : ajout de partie refusé" "403" "$(code -b $JAR -d "csrf=$TOKEN&label=Non" $BASE/sets/$ASET/parts)"
+check "set figé : informations non modifiables" "403" "$(code -b $JAR -d "csrf=$TOKEN&name=Non" $BASE/sets/$ASET/update)"
+check "set figé : partie non modifiable" "403" "$(code -b $JAR -d "csrf=$TOKEN&label=Non" $BASE/sets/$ASET/parts/$APART)"
+FIGE=$(curl -s -b $JAR $BASE/sets/$ASET/edit)
+check "set figé : retour en brouillon proposé" "Repasser en brouillon" "$FIGE"
+check_absent "set figé : aucun formulaire d'ajout" "Ajouter un morceau" "$FIGE"
+
+# Sets, lot 1 : groupes de la liste, lecture sans formulaire, informations
+LECTURE=$(curl -s -b $JAR $BASE/sets/1)
+check "set lecture : lien vers l'édition" 'href="/sets/1/edit"' "$LECTURE"
+check "set lecture : lien Jouer" 'Jouer le set</a>' "$LECTURE"
+check "set lecture : date en français" "1er août 2026" "$LECTURE"
+check_absent "set lecture : aucun formulaire de set" 'action="/sets/1' "$LECTURE"
+check "set édition : sans connexion refusée" "302" "$(code $BASE/sets/1/edit)"
+check "set privé : page d'édition refusée à l'admin" "Set introuvable" "$(curl -s -b $JAR $BASE/sets/$PRIVATE_SET/edit)"
+nouveau_set() { curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&visibility=shared&$1" $BASE/sets/new; sql "SELECT MAX(id) FROM partitions_sets"; }
+S_LOIN=$(nouveau_set "name=Futur loin&event_date=2099-12-31")
+S_PRES=$(nouveau_set "name=Futur proche&event_date=2099-01-01")
+S_VIEUX=$(nouveau_set "name=Vieux concert&event_date=2001-02-03")
+S_SANS=$(nouveau_set "name=Sans aucune date")
+GROUPES=$(curl -s -b $JAR $BASE/sets)
+check_before "liste des sets : à venir, le plus proche d'abord" "Futur proche" "Futur loin" "$GROUPES"
+check_before "liste des sets : à venir avant sans date" "Futur loin" '>Sans date</h2>' "$GROUPES"
+check_before "liste des sets : sans date avant passés" "Sans aucune date" '>Passés</h2>' "$GROUPES"
+check_before "liste des sets : passés en dernier" '>Passés</h2>' "Vieux concert" "$GROUPES"
+check "liste des sets : Jouer en accès direct" 'aria-label="Jouer Concert test"' "$GROUPES"
+check_absent "liste des sets : pas de Jouer sur un set vide" 'aria-label="Jouer Futur proche"' "$GROUPES"
+check "set lecture : set vide expliqué" "aucun morceau" "$(curl -s -b $JAR $BASE/sets/$S_SANS)"
+
+NB_SETS=$(sql "SELECT COUNT(*) FROM partitions_sets")
+curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&name=Faux&event_date=2026-02-31" $BASE/sets/new
+curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&name=%20" $BASE/sets/new
+check "nouveau set : date impossible ou nom vide refusés" "=$NB_SETS=" "=$(sql "SELECT COUNT(*) FROM partitions_sets")="
+curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN" --data-urlencode "name=Fête d'été <b>" -d "event_date=2099-07-14&place=Cahors" $BASE/sets/$S_SANS/update
+MODIF=$(curl -s -b $JAR $BASE/sets/$S_SANS)
+check "informations du set : modifiées et échappées" "Fête d&#039;été &lt;b&gt;</h1>" "$MODIF"
+check "informations du set : date et lieu" "14 juillet 2099 · Cahors" "$MODIF"
+curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&name=&event_date=2099-07-14" $BASE/sets/$S_SANS/update
+check "informations du set : nom vide refusé" "Donnez un nom au set" "$(curl -s -b $JAR $BASE/sets/$S_SANS/edit)"
+curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&name=X&event_date=n-importe" $BASE/sets/$S_SANS/update
+check "informations du set : date invalide refusée" "2099-07-14" "$(sql "SELECT event_date FROM partitions_sets WHERE id=$S_SANS")"
+check "informations du set : jeton exigé" "419" "$(code -b $JAR -d "name=Pirate" $BASE/sets/$S_SANS/update)"
+TOKEN2=$(csrf $JAR2 /sets)
+curl -s -b $JAR2 -o /dev/null -d "csrf=$TOKEN2&name=Vol&visibility=private" $BASE/sets/$S_SANS/update
+check "visibilité : réservée au propriétaire" "shared" "$(sql "SELECT visibility FROM partitions_sets WHERE id=$S_SANS")"
+curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&name=A moi&visibility=private" $BASE/sets/$S_SANS/update
+check "visibilité : propriétaire peut rendre privé" "private" "$(sql "SELECT visibility FROM partitions_sets WHERE id=$S_SANS")"
+sql_exec() { php -r '$p=require "tests/base_test.php"; if($p->getAttribute(PDO::ATTR_DRIVER_NAME)==="sqlite") $p->exec("PRAGMA foreign_keys=ON"); $p->exec($argv[1]);' "$1"; }
+S_SANS_PART=$(sql "SELECT id FROM partitions_set_parts WHERE set_id=$S_SANS")
+curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&song_uuid=$AUDIT_UUID&part_id=$S_SANS_PART" $BASE/sets/$S_SANS/items
+sql_exec "UPDATE partitions_songs SET visibility='private' WHERE uuid='$AUDIT_UUID'"
+curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&name=A moi&visibility=shared" $BASE/sets/$S_SANS/update
+check "visibilité : partage refusé avec une partition privée" "private" "$(sql "SELECT visibility FROM partitions_sets WHERE id=$S_SANS")"
+sql_exec "UPDATE partitions_songs SET visibility='public' WHERE uuid='$AUDIT_UUID'"
+
+# Sets, lot 1 : parties renommées, déplacées, supprimées avec leurs morceaux
+P1=$(sql "SELECT id FROM partitions_set_parts WHERE set_id=$S_PRES")
+partie() { curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&$2" $BASE/sets/$S_PRES/parts$1; }
+partie "" "label=Rappel"; P2=$(sql "SELECT MAX(id) FROM partitions_set_parts")
+partie "" "label=Bis"; P3=$(sql "SELECT MAX(id) FROM partitions_set_parts")
+ordre_parties() { sql "SELECT id FROM partitions_set_parts WHERE set_id=$S_PRES AND sort_order=0"; echo "-$(sql "SELECT id FROM partitions_set_parts WHERE set_id=$S_PRES AND sort_order=1")-$(sql "SELECT id FROM partitions_set_parts WHERE set_id=$S_PRES AND sort_order=2")"; }
+partie "/$P1" "label=Ouverture"
+check "partie : renommée" "Ouverture</h2>" "$(curl -s -b $JAR $BASE/sets/$S_PRES/edit)"
+partie "/$P3/move" "dir=up"
+check "partie : déplacée" "$P1-$P3-$P2" "$(ordre_parties | tr -d '\n')"
+partie "/$P1/move" "dir=up"
+check "partie : déjà première, ordre inchangé" "$P1-$P3-$P2" "$(ordre_parties | tr -d '\n')"
+check "partie d'un autre set refusée" "404" "$(code -b $JAR -d "csrf=$TOKEN&label=X" $BASE/sets/$S_PRES/parts/$S_SANS_PART)"
+curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&song_uuid=$AUDIT_UUID&part_id=$P3" $BASE/sets/$S_PRES/items
+curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&song_uuid=$UUID&part_id=$P2" $BASE/sets/$S_PRES/items
+BITEM=$(sql "SELECT id FROM partitions_set_items WHERE part_id=$P3")
+sql_exec "INSERT INTO partitions_set_item_configs SELECT $BITEM,1,MIN(id) FROM partitions_config_options"
+check "set : morceau sans durée signalé" "1 sans durée" "$(curl -s -b $JAR $BASE/sets/$S_PRES)"
+curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&name=Copie choisie&visibility=shared&copy_from=$S_PRES" $BASE/sets/new
+S_COPIE=$(sql "SELECT MAX(id) FROM partitions_sets")
+check "nouveau set : copie d'un set, nom choisi" "Copie choisie~3~2" "$(sql "SELECT name FROM partitions_sets WHERE id=$S_COPIE")~$(sql "SELECT COUNT(*) FROM partitions_set_parts WHERE set_id=$S_COPIE")~$(sql "SELECT COUNT(*) FROM partitions_set_items WHERE set_id=$S_COPIE")"
+NB_SETS=$(sql "SELECT COUNT(*) FROM partitions_sets")
+check "nouveau set : copie d'un set privé d'autrui refusée" "Set introuvable" "$(curl -s -b $JAR -d "csrf=$TOKEN&name=Vol&copy_from=$PRIVATE_SET" $BASE/sets/new)"
+check "nouveau set : rien de créé après ce refus" "=$NB_SETS=" "=$(sql "SELECT COUNT(*) FROM partitions_sets")="
+sql_exec "UPDATE partitions_songs SET visibility='private', owner_member_id=1 WHERE uuid='$AUDIT_UUID'"
+curl -s -b $JAR2 -o /dev/null -d "csrf=$TOKEN2" $BASE/sets/$S_PRES/parts/$P3/delete
+check "partie : morceau privé caché, suppression refusée" "1" "$(sql "SELECT COUNT(*) FROM partitions_set_parts WHERE id=$P3")"
+check "partie : refus expliqué" "partition privée d’un autre musicien" "$(curl -s -b $JAR2 $BASE/sets/$S_PRES/edit)"
+sql_exec "UPDATE partitions_songs SET visibility='public' WHERE uuid='$AUDIT_UUID'"
+partie "/$P3/delete" ""
+check "partie : supprimée avec morceaux et surcharges" "0~0~0" "$(sql "SELECT COUNT(*) FROM partitions_set_parts WHERE id=$P3")~$(sql "SELECT COUNT(*) FROM partitions_set_items WHERE part_id=$P3")~$(sql "SELECT COUNT(*) FROM partitions_set_item_configs WHERE set_item_id=$BITEM")"
+check "partie : les autres morceaux restent" "1" "$(sql "SELECT COUNT(*) FROM partitions_set_items WHERE set_id=$S_PRES")"
+partie "/$P2/delete" ""; partie "/$P1/delete" ""
+check "partie : la dernière est gardée" "$P1" "$(sql "SELECT id FROM partitions_set_parts WHERE set_id=$S_PRES")"
 
 # Éditeur : séparation sur une ligne d'accords, puis page devenue périmée
 base_hash() { curl -s -b $JAR $BASE/songs/$1/edit | grep -o 'name="base_hash" value="[a-f0-9]*"' | cut -d'"' -f4; }
@@ -1768,7 +1856,6 @@ check "texte long : accord au 1151e mot enregistré" "1" "$(sql "SELECT lyrics L
 check "éditeur : accords JSON illisibles refusés" "422" "$(code -b $JAR -d "csrf=$TOKEN&title=Long&chords_json=x" $BASE/songs/$LONG_UUID/edit)"
 
 # Transactions : la dernière écriture (journal) échoue, rien ne doit rester
-sql_exec() { php -r '$p=require "tests/base_test.php"; if($p->getAttribute(PDO::ATTR_DRIVER_NAME)==="sqlite") $p->exec("PRAGMA foreign_keys=ON"); $p->exec($argv[1]);' "$1"; }
 # Une requête par valeur : la concaténation || de SQLite est un OU logique sur MySQL
 etat_fiche() {
   echo "$(sql "SELECT title FROM partitions_songs WHERE uuid='$AUDIT_UUID'")~$(sql "SELECT lyrics FROM partitions_songs WHERE uuid='$AUDIT_UUID'")~$(sql "SELECT COUNT(*) FROM partitions_song_versions WHERE song_uuid='$AUDIT_UUID'")~$(sql "SELECT COUNT(*) FROM partitions_song_chord_fingerings WHERE song_uuid='$AUDIT_UUID'")"
@@ -1875,7 +1962,7 @@ check "API : route inconnue" "route API inconnue" "$(curl -s -H 'X-Sync-Token: j
 
 # Service worker hors-ligne servi
 SW=$(curl -s $BASE/sw.js)
-check "service worker présent" "var VERSION = '57'" "$SW"
+check "service worker présent" "var VERSION = '58'" "$SW"
 check "service worker : même version que les pages" "sw.js?v=$(echo "$SW" | grep -o "var VERSION = '[0-9]*'" | grep -o '[0-9]*')" "$(curl -s $BASE/login)"
 check "hors-ligne : scénarios du service worker" "Service worker : tout est vert" "$(node tests/test_service_worker.js 2>&1)"
 # En-tête de compte : posé pour un membre connecté, jamais sans session
