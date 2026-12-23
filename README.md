@@ -180,8 +180,9 @@ possible. L'API est authentifiée par un jeton secret
 ## Déploiement automatique (GitHub Actions)
 
 Le dépôt contient un workflow de déploiement vers un hébergement
-mutualisé en SSH (`.github/workflows/deploy.yml`) : tout push sur
-`main` lance la suite de tests complète, puis — si la variable de
+mutualisé en SSH (`.github/workflows/deploy.yml`) : toute pull
+request vers `main` lance la suite de tests complète en CI, sans
+déploiement ; tout push sur `main` la relance, puis — si la variable de
 dépôt `OVH_DEPLOY_ENABLED` vaut `true` — sauvegarde le serveur (code
 et tables `partitions_`, dans `~/backups/`, 10 conservées),
 synchronise `public/`, `src/`, `migrations/` et `bin/` par rsync,

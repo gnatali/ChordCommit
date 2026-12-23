@@ -1,7 +1,8 @@
 # ChordCommit — tests puis déploiement automatique sur l'hébergement OVH.
 #
-# Déclenchement : tout push sur main lance les tests ; le déploiement suit
-# automatiquement si la variable de dépôt OVH_DEPLOY_ENABLED vaut "true".
+# Déclenchement : toute pull request vers main lance les tests (CI, sans
+# déploiement) ; tout push sur main relance les tests, puis le déploiement
+# suit automatiquement si la variable OVH_DEPLOY_ENABLED vaut "true".
 # Lancement manuel possible (workflow_dispatch), avec mode simulation
 # (dry_run) qui ne fait que tester la connexion et lister les changements.
 #
@@ -18,6 +19,8 @@
 name: Tests et déploiement OVH
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -31,7 +34,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-ovh
+  # Les CI de pull request ne bloquent pas un déploiement, et inversement.
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || 'deploy-ovh' }}
   cancel-in-progress: false
 
 jobs:
@@ -55,9 +59,10 @@ jobs:
   deploy:
     name: Déploiement OVH
     needs: tests
+    # Jamais sur une pull request (CI seulement).
     # Au push : seulement si le déploiement est activé dans les variables.
     # En lancement manuel : toujours (simulation par défaut).
-    if: ${{ github.event_name == 'workflow_dispatch' || vars.OVH_DEPLOY_ENABLED == 'true' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.OVH_DEPLOY_ENABLED == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
