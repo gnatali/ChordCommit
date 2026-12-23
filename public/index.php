@@ -3,7 +3,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/src/bootstrap.php';
 require dirname(__DIR__) . '/src/pdf.php';
 require dirname(__DIR__) . '/src/webauthn.php';
-require dirname(__DIR__) . '/src/editor.php';
+require_once dirname(__DIR__) . '/src/editor.php';
 require dirname(__DIR__) . '/src/chord_editor.php';
 
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
@@ -2276,15 +2276,16 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/(annotations|config)$#', $path, $m) && 
             : 'INSERT INTO partitions_song_group (song_uuid, duration_seconds, comments, added_year, updated_at)
                VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE duration_seconds=VALUES(duration_seconds),
                comments=VALUES(comments), added_year=VALUES(added_year), updated_at=VALUES(updated_at)';
+        preg_match_all('/(?<!\d)\d{4}(?!\d)/', (string)($_POST['years'] ?? ''), $years);
+        db()->beginTransaction();
         db()->prepare($upsert)->execute([$song['uuid'], $duration, trim($_POST['comments'] ?? ''),
             ($_POST['added_year'] ?? '') !== '' ? (int)$_POST['added_year'] : null, now()]);
         db()->prepare('DELETE FROM partitions_song_years WHERE song_uuid = ?')->execute([$song['uuid']]);
-        foreach (preg_split('/[,\s]+/', trim($_POST['years'] ?? '')) as $y) {
-            if (preg_match('/^\d{4}$/', $y)) {
-                db()->prepare('INSERT INTO partitions_song_years (song_uuid, year) VALUES (?,?)')
-                    ->execute([$song['uuid'], (int)$y]);
-            }
+        foreach (array_unique($years[0]) as $y) {
+            db()->prepare('INSERT INTO partitions_song_years (song_uuid, year) VALUES (?,?)')
+                ->execute([$song['uuid'], (int)$y]);
         }
+        db()->commit();
         journal((int)$user['id'], 'annotation.update', 'song', $song['uuid'],
             ['duration' => $duration, 'title' => $song['title']]);
     } else {
@@ -2485,6 +2486,8 @@ function editor_render_page(array $song, array $user, array $values,
         . ($error ? '<p class="flash flash-error">' . e($error) . '</p>' : '')
         . '<form method="post" action="/songs/' . e($song['uuid']) . '/edit" id="editor-form">'
         . csrf_field()
+        . '<input type="hidden" name="base_hash" value="'
+        . editor_base_hash($song['lyrics']) . '">'
         . '<section class="annot-section"><h3>Informations du morceau '
         . hint_html('Informations du morceau',
             'Chaque enregistrement conserve la version d’avant dans '
@@ -2629,8 +2632,16 @@ function editor_render_page(array $song, array $user, array $values,
         . '  sel=btn;btn.classList.add("sel");'
         . '  renderSelection();'
         . '}'
-        . 'document.querySelectorAll("#edit-sheet .edit-word,#edit-sheet .edit-chordonly")'
-        . '.forEach(function(btn){btn.addEventListener("click",function(){select(btn);});});'
+        // Délégation : vaut aussi pour les ancres dédoublées par « Séparer ».
+        . 'document.getElementById("edit-sheet").addEventListener("click",function(ev){'
+        . '  var btn=ev.target.closest(".edit-word,.edit-chordonly");if(btn)select(btn);});'
+        // Un champ par mot dépasserait max_input_vars (1000 par défaut) sur
+        // un long texte, et PHP tronquerait en silence : un seul champ JSON.
+        . 'form.addEventListener("formdata",function(ev){'
+        . '  var chords={};'
+        . '  form.querySelectorAll("input[name^=\'chords[\']").forEach(function(h){'
+        . '    chords[h.name.slice(7,-1)]=h.value;ev.formData.delete(h.name);});'
+        . '  ev.formData.set("chords_json",JSON.stringify(chords));});'
         . 'function collectNames(){'
         . '  var names=[];'
         . '  form.querySelectorAll("input[name^=\'chords[\']").forEach(function(h){'
@@ -2686,6 +2697,20 @@ function editor_render_page(array $song, array $user, array $values,
     layout('Éditer ' . $song['title'], $body, $user);
 }
 
+/**
+ * Les paroles sont-elles celles sur lesquelles la page a été construite ?
+ * Sans empreinte transmise (page ouverte avant cette protection), accepté.
+ */
+function editor_base_unchanged(array $song): bool
+{
+    $base = (string)($_POST['base_hash'] ?? '');
+    return $base === '' || hash_equals(editor_base_hash($song['lyrics']), $base);
+}
+
+const EDITOR_BASE_CHANGED = 'Les paroles de cette partition ont changé depuis '
+    . 'l’ouverture de la page (autre onglet ou autre personne). '
+    . 'Rien n’a été enregistré : rechargez la page, puis recommencez.';
+
 function editor_values_from_song(array $song): array
 {
     $duration = song_group_duration($song['uuid']);
@@ -2731,9 +2756,33 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
     ];
     $submitted = is_array($_POST['chords'] ?? null) ? $_POST['chords'] : [];
     $error = null;
+    if (isset($_POST['chords_json'])) {
+        $submitted = json_decode((string)$_POST['chords_json'], true);
+        if (!is_array($submitted)) {
+            $submitted = [];
+            $error = 'Accords reçus illisibles. Rien n’a été enregistré.';
+        }
+    } elseif (count($_POST, COUNT_RECURSIVE) - (isset($_POST['chords']) ? 1 : 0)
+              >= (int)ini_get('max_input_vars')) {
+        // Navigateur sans l'événement formdata : envoi tronqué par PHP.
+        $error = 'Partition trop longue pour ce navigateur : l’envoi a été tronqué. '
+            . 'Rien n’a été enregistré, utilisez un navigateur plus récent.';
+    }
+    // Les ancres sont numérotées sur les paroles affichées : si elles ont
+    // changé depuis, les accords tomberaient sur les mauvais mots.
+    if (!editor_base_unchanged($song)) {
+        http_response_code(409);
+        editor_render_page($song, $user, $values, [],
+            'Les paroles de cette partition ont changé depuis l’ouverture de la page '
+            . '(autre onglet ou autre personne). Rien n’a été enregistré : la version '
+            . 'actuelle est affichée ci-dessous, reprenez vos accords puis enregistrez.');
+        exit;
+    }
     $capo = $tempo = null;
     $durationSeconds = null;
-    if ($values['title'] === '') {
+    if ($error !== null) {
+        // Envoi illisible ou tronqué : rien d'autre à valider.
+    } elseif ($values['title'] === '') {
         $error = 'Le titre est obligatoire.';
     } elseif ($values['song_key'] !== '' && !editor_valid_chord($values['song_key'])) {
         $error = 'Tonalité non reconnue : « ' . $values['song_key'] . ' » (ex. G, Em, F#).';
@@ -2990,6 +3039,8 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-fingering$#', $path, $m)
         $error = 'La bibliothèque partagée est réservée à l’administrateur.';
     } elseif (!$creating && $name !== $originalName && !$rename) {
         $error = 'Le nom a changé sans renommer les paroles : rien n’a été enregistré.';
+    } elseif ($rename && $name !== $originalName && !editor_base_unchanged($song)) {
+        $error = EDITOR_BASE_CHANGED;
     }
     if ($error !== null) {
         if ($ajax) {
@@ -3019,6 +3070,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-fingering$#', $path, $m)
     } else {
         save_shared_chord_fingering($name, $fingering, $base, $memberId);
     }
+    $newLyrics = null;
     if ($rename && $name !== $originalName) {
         $newLyrics = str_replace('[' . $originalName . ']', '[' . $name . ']',
                                  (string)($song['lyrics'] ?? ''));
@@ -3049,6 +3101,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-fingering$#', $path, $m)
             'fingering' => $fingering, 'base' => $base, 'scope' => $scope,
             'created' => $creating,
             'renamed' => $rename && $name !== $originalName,
+            'base_hash' => $newLyrics !== null ? editor_base_hash($newLyrics) : null,
             'original_effective' => effective_chord_fingering(
                 $originalName, $song['uuid'], 0),
         ], JSON_UNESCAPED_UNICODE);
@@ -3087,6 +3140,8 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-split$#', $path, $m)
     } elseif ($result[1] === 0) {
         $error = 'Aucune occurrence de « ' . $name . ' » à séparer dans les '
             . 'paroles enregistrées de cette partition. Rien n’a été enregistré.';
+    } elseif (!editor_base_unchanged($song)) {
+        $error = EDITOR_BASE_CHANGED;
     }
     if ($error !== null) {
         if ($ajax) {
@@ -3133,6 +3188,9 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-split$#', $path, $m)
             'original_name' => $name, 'parts' => $parts,
             'occurrences' => $occurrences, 'before' => $before,
             'fingerings' => $fingerings,
+            'base_hash' => editor_base_hash($newLyrics),
+            'expanded_anchors' => editor_split_expanded_anchors(
+                (string)($song['lyrics'] ?? ''), $name),
         ], JSON_UNESCAPED_UNICODE);
         exit;
     }
@@ -3573,8 +3631,19 @@ if (preg_match('#^/sets/(\d+)/(items|parts|duplicate|toggle-status|delete)$#', $
         http_response_code(403);
         exit('Set non modifiable par vous.');
     }
+    if (in_array($m[2], ['items', 'parts'], true) && $set['status'] === 'final') {
+        http_response_code(403);
+        exit('Set figé ou non modifiable.');
+    }
     if ($m[2] === 'items') {
         $song = song_or_404($_POST['song_uuid'] ?? '', $user);
+        $partId = (int)($_POST['part_id'] ?? 0);
+        $st = db()->prepare('SELECT 1 FROM partitions_set_parts WHERE id = ? AND set_id = ?');
+        $st->execute([$partId, $set['id']]);
+        if (!$st->fetch()) {
+            flash('Partie introuvable dans ce set.');
+            redirect('/sets/' . $set['id']);
+        }
         if (($song['visibility'] ?? 'public') === 'private') {
             $setOwner = !empty($set['created_by_member_id']) ? (int)$set['created_by_member_id'] : null;
             if ($set['visibility'] === 'shared') {
@@ -3588,9 +3657,9 @@ if (preg_match('#^/sets/(\d+)/(items|parts|duplicate|toggle-status|delete)$#', $
             }
         }
         $st = db()->prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM partitions_set_items WHERE set_id = ? AND part_id = ?');
-        $st->execute([$set['id'], (int)$_POST['part_id']]);
+        $st->execute([$set['id'], $partId]);
         db()->prepare('INSERT INTO partitions_set_items (set_id, part_id, position, song_uuid) VALUES (?,?,?,?)')
-            ->execute([$set['id'], (int)$_POST['part_id'], (int)$st->fetch()['p'], $song['uuid']]);
+            ->execute([$set['id'], $partId, (int)$st->fetch()['p'], $song['uuid']]);
         journal((int)$user['id'], 'set.item.add', 'set', $set['id'], ['song' => $song['title']]);
     } elseif ($m[2] === 'parts') {
         $st = db()->prepare('SELECT COALESCE(MAX(sort_order), -1) + 1 AS p FROM partitions_set_parts WHERE set_id = ?');
@@ -3687,7 +3756,13 @@ if (preg_match('#^/sets/(\d+)/items/(\d+)(/(move|remove|override-config))?$#', $
                        parse_duration($_POST['duration_override'] ?? ''), $itemId, $set['id']]);
         journal((int)$user['id'], 'set.item.update', 'set', $set['id'], ['item' => $itemId]);
     } elseif ($action === 'remove') {
+        // Les surcharges de variante partent avec l'élément (clé étrangère).
+        db()->beginTransaction();
+        db()->prepare('DELETE FROM partitions_set_item_configs WHERE set_item_id IN
+                       (SELECT id FROM partitions_set_items WHERE id = ? AND set_id = ?)')
+            ->execute([$itemId, $set['id']]);
         db()->prepare('DELETE FROM partitions_set_items WHERE id = ? AND set_id = ?')->execute([$itemId, $set['id']]);
+        db()->commit();
         journal((int)$user['id'], 'set.item.remove', 'set', $set['id'], ['item' => $itemId]);
     } elseif ($action === 'move') {
         $st = db()->prepare('SELECT * FROM partitions_set_items WHERE id = ? AND set_id = ?');
@@ -4538,9 +4613,12 @@ if (preg_match('#^/admin/members/(\d+)/edit$#', $path, $m) && $method === 'GET')
                . ' indisponible : membre inactif ou compte désactivé.</p>';
     } else {
         $body .= '<form method="post" action="/admin/members/' . (int)$member['id'] . '/impersonate"'
-               . ' onsubmit="return confirm(\'Naviguer sur tout le site en tant que '
-               . e($member['display_name']) . ', avec ses seuls droits de musicien ?'
-               . ' Le bouton Sortir vous ramènera à votre compte admin.\')">'
+               // Nom libre du membre : jamais dans du JavaScript, l'échappement
+               // HTML n'y protège pas. Il passe par data-confirm.
+               . ' data-confirm="' . e('Naviguer sur tout le site en tant que '
+                   . $member['display_name'] . ', avec ses seuls droits de musicien ?'
+                   . ' Le bouton Sortir vous ramènera à votre compte admin.') . '"'
+               . ' onsubmit="return confirm(this.dataset.confirm)">'
                . csrf_field()
                . '<p><button class="primary">Se connecter en tant que '
                . e($member['display_name']) . '</button>'

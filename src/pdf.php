@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/editor.php'; // editor_valid_chord()
 
 /**
  * Générateur PDF minimal sans dépendance (texte, A4).
@@ -19,10 +20,14 @@ function pdf_escape(string $s): string
     return str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $s);
 }
 
-/** Un crochet est-il un accord (notation anglaise), et non un libellé ? */
+/**
+ * Un crochet est-il un accord (notation anglaise), et non un libellé ?
+ * Tout accord accepté par l'éditeur en est un ; le motif propre au PDF
+ * ajoute les formes importées (astérisque final, « 7sus4 »…).
+ */
 function pdf_is_chord(string $s): bool
 {
-    return (bool)preg_match(
+    return editor_valid_chord($s) || (bool)preg_match(
         '/^[A-G](?:#|b)?(?:maj7|maj9|maj13|m7b5|m7|m9|m11|m6|m|dim7|dim|aug7|aug'
         . '|sus2|sus4|sus|add9|add11|7sus4|7|9|11|13|6|5|°|ø)?'
         . '(?:\/[A-G](?:#|b)?)?\*?$/u',

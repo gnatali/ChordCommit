@@ -4,6 +4,16 @@
 set -u
 set +o pipefail # grep -q ferme le tuyau dès le motif trouvé : echo en SIGPIPE ferait échouer le pipeline sous pipefail (CI)
 cd "$(dirname "$0")/.."
+# Toute la suite tourne dans une copie temporaire : le config.php, la base
+# et les fichiers de storage/ du dossier de travail ne sont jamais touchés.
+if [ -z "${CHORDCOMMIT_TEST_COPY:-}" ]; then
+  COPY=$(mktemp -d) || exit 1
+  trap 'rm -rf "$COPY"' EXIT
+  tar -cf - --exclude=./config.php --exclude=./storage --exclude=./.git . | tar -xf - -C "$COPY" || exit 1
+  mkdir "$COPY/storage" && cp storage/.htaccess "$COPY/storage/" || exit 1
+  CHORDCOMMIT_TEST_COPY=1 bash "$COPY/tests/run_tests.sh"
+  exit $?
+fi
 PORT=8791
 BASE="http://127.0.0.1:$PORT"
 PASS=0; FAIL=0
@@ -821,8 +831,18 @@ check "rester connecté : retour sans session connecté" "Sortir" "$(curl -s -b 
 REM2=$(remember_value $JAR5)
 if [ -n "$REM2" ] && [ "$REM2" != "$REM1" ]; then PASS=$((PASS+1)); echo "OK   rester connecté : rotation du validateur";
 else FAIL=$((FAIL+1)); echo "ÉCHEC rester connecté : pas de rotation"; fi
-# Ancien validateur rejoué = falsifié : refusé et tout est révoqué
+# Ancien validateur rejoué aussitôt (réponse perdue, deux onglets) : accepté
+# avec un jeton indépendant, celui de l'autre réponse reste valable
 JAR6=/tmp/cookies-faux.txt; only_remember_jar $JAR4 $JAR6
+check "délai de grâce : ancien validateur récent accepté" "Sortir" "$(curl -s -b $JAR6 -c $JAR6 $BASE/songs)"
+JAR9=/tmp/cookies-grace.txt; only_remember_jar $JAR6 $JAR9
+check "délai de grâce : jeton indépendant utilisable" "Sortir" "$(curl -s -b $JAR9 -c $JAR9 $BASE/songs)"
+only_remember_jar $JAR5 $JAR9
+check "délai de grâce : jeton de l'autre réponse utilisable" "Sortir" "$(curl -s -b $JAR9 -c $JAR9 $BASE/songs)"
+# Validateur précédent rejoué après le délai = falsifié : refusé et tout est révoqué
+php -r '$p = new PDO("sqlite:storage/test.sqlite");
+  $p->exec("UPDATE partitions_remember_tokens SET rotated_at = \"2020-01-01 00:00:00\"");'
+only_remember_jar $JAR5 $JAR6
 FAUX=$(curl -sL -b $JAR6 -c $JAR6 $BASE/songs)
 check "jeton falsifié : retour connexion" "Rester connecté" "$FAUX"
 check_absent "jeton falsifié : pas connecté" "Sortir" "$FAUX"
@@ -1638,6 +1658,67 @@ check "ancien miroir : 410 documenté" "miroir global désactivé" \
   "$(curl -s -H 'X-Sync-Token: jeton-de-test-local' $BASE/api/sync/mirror)"
 check_absent "ancien miroir : aucune donnée exposée" "Concert test" \
   "$(curl -s -H 'X-Sync-Token: jeton-de-test-local' $BASE/api/sync/mirror)"
+# ---------- Audit du 23/12/2026 : non-régressions ----------
+sql() { php -r '$p=new PDO("sqlite:storage/test.sqlite"); $q=$p->query($argv[1]); echo $q->fetchColumn();' "$1"; }
+code() { curl -s -g -o /dev/null -w '%{http_code}' "$@"; }
+
+# Nom de membre hostile : jamais dans le JavaScript de confirmation
+TOKEN=$(csrf $JAR /admin)
+curl -s -b $JAR -o /dev/null --data-urlencode "csrf=$TOKEN" --data-urlencode "display_name=x'+alert(1)+'" $BASE/admin/members
+XSS_ID=$(sql "SELECT MAX(id) FROM partitions_members")
+XSS_PAGE=$(curl -s -b $JAR $BASE/admin/members/$XSS_ID/edit)
+check "XSS nom : confirmation par data-confirm" 'onsubmit="return confirm(this.dataset.confirm)"' "$XSS_PAGE"
+check_absent "XSS nom : absent du JavaScript" "confirm('Naviguer" "$XSS_PAGE"
+
+# Années en double : enregistrées une fois, sans erreur
+AUDIT_UUID=aaaaaaaa-0000-4000-8000-000000000001
+# (semis direct : la republication séparerait déjà [C G] à l'import)
+seed_fixture_song '{"uuid":"'$AUDIT_UUID'","title":"Audit","author":"Test","lyrics":"[C G] | [Am]\n[D]mot suivant"}' > /dev/null
+TOKEN=$(csrf $JAR /songs/$AUDIT_UUID)
+check "années en double : pas d'erreur" "302" "$(code -b $JAR -d "csrf=$TOKEN&years=2024, 2024 2025" $BASE/songs/$AUDIT_UUID/annotations)"
+check "années en double : dédoublonnées" "2024,2025" "$(sql "SELECT GROUP_CONCAT(year) FROM partitions_song_years WHERE song_uuid='$AUDIT_UUID'")"
+
+# Set : retrait avec surcharge, partie étrangère, set figé
+curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&name=Audit&visibility=shared" $BASE/sets/new
+ASET=$(sql "SELECT MAX(id) FROM partitions_sets")
+APART=$(sql "SELECT id FROM partitions_set_parts WHERE set_id=$ASET")
+curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&song_uuid=$AUDIT_UUID&part_id=$APART" $BASE/sets/$ASET/items
+AITEM=$(sql "SELECT id FROM partitions_set_items WHERE set_id=$ASET")
+php -r '$p=new PDO("sqlite:storage/test.sqlite"); $p->exec("INSERT INTO partitions_set_item_configs SELECT ".(int)$argv[1].",1,MIN(id) FROM partitions_config_options");' "$AITEM"
+check "retrait d'un morceau surchargé : surcharge présente" "1" "$(sql "SELECT COUNT(*) FROM partitions_set_item_configs WHERE set_item_id=$AITEM")"
+check "retrait d'un morceau surchargé : pas d'erreur" "302" "$(code -b $JAR -d "csrf=$TOKEN" $BASE/sets/$ASET/items/$AITEM/remove)"
+check "retrait d'un morceau surchargé : tout est parti" "0" "$(sql "SELECT (SELECT COUNT(*) FROM partitions_set_items WHERE id=$AITEM)+(SELECT COUNT(*) FROM partitions_set_item_configs WHERE set_item_id=$AITEM)")"
+OTHER_PART=$(sql "SELECT id FROM partitions_set_parts WHERE set_id<>$ASET LIMIT 1")
+curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&song_uuid=$AUDIT_UUID&part_id=$OTHER_PART" $BASE/sets/$ASET/items
+check "ajout : partie d'un autre set refusée" "0" "$(sql "SELECT COUNT(*) FROM partitions_set_items WHERE set_id=$ASET")"
+curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN" $BASE/sets/$ASET/toggle-status
+check "set figé : ajout de morceau refusé" "403" "$(code -b $JAR -d "csrf=$TOKEN&song_uuid=$AUDIT_UUID&part_id=$APART" $BASE/sets/$ASET/items)"
+check "set figé : ajout de partie refusé" "403" "$(code -b $JAR -d "csrf=$TOKEN&label=Non" $BASE/sets/$ASET/parts)"
+
+# Éditeur : séparation sur une ligne d'accords, puis page devenue périmée
+base_hash() { curl -s -b $JAR $BASE/songs/$1/edit | grep -o 'name="base_hash" value="[a-f0-9]*"' | cut -d'"' -f4; }
+HASH1=$(base_hash $AUDIT_UUID)
+ASPLIT=$(curl -s -b $JAR -H 'X-Requested-With: fetch' -d "csrf=$TOKEN&name=C%20G&base_hash=$HASH1" $BASE/songs/$AUDIT_UUID/chord-split)
+check "séparation : ancres dédoublées annoncées" '"expanded_anchors":[0]' "$ASPLIT"
+HASH2=$(base_hash $AUDIT_UUID)
+check "séparation : nouvelle empreinte renvoyée" "\"base_hash\":\"$HASH2\"" "$ASPLIT"
+check "éditeur : page périmée refusée" "409" "$(code -b $JAR -d "csrf=$TOKEN&title=Audit&base_hash=$HASH1&chords[0]=E" $BASE/songs/$AUDIT_UUID/edit)"
+check "éditeur : page périmée, séparation refusée" "ont changé" "$(curl -s -b $JAR -H 'X-Requested-With: fetch' -d "csrf=$TOKEN&name=C%20G&base_hash=$HASH1" $BASE/songs/$AUDIT_UUID/chord-split)$(curl -s -b $JAR -H 'X-Requested-With: fetch' -d "csrf=$TOKEN&original_name=D&name=E&rename_lyrics=1&fingering=022100&base_fret=1&base_hash=$HASH1" $BASE/songs/$AUDIT_UUID/chord-fingering)"
+check "éditeur : page périmée, paroles intactes" "[C][G] | [Am]" "$(sql "SELECT lyrics FROM partitions_songs WHERE uuid='$AUDIT_UUID'")"
+
+# Éditeur : plus de 1000 mots, aucun accord perdu en silence
+LONG_UUID=aaaaaaaa-0000-4000-8000-000000000002
+api_create_song "$(php -r 'echo json_encode(["uuid"=>$argv[1],"title"=>"Long","author"=>"Test","lyrics"=>rtrim(str_repeat("un deux trois quatre cinq six sept huit neuf dix\n",120))]);' $LONG_UUID)" > /dev/null
+php -r 'echo "csrf=$argv[1]&title=Long&author=Test&"; for($i=0;$i<1200;$i++) echo "chords[$i]=".($i===1150?"G":"")."&";' "$TOKEN" > /tmp/long-champs.txt
+check "texte long : envoi tronqué refusé" "422" "$(code -b $JAR --data @/tmp/long-champs.txt $BASE/songs/$LONG_UUID/edit)"
+php -r '$c=array_fill(0,1200,""); $c[1150]="G"; echo "csrf=$argv[1]&title=Long&author=Test&chords_json=".urlencode(json_encode((object)$c));' "$TOKEN" > /tmp/long-json.txt
+check "texte long : envoi JSON accepté" "302" "$(code -b $JAR --data @/tmp/long-json.txt $BASE/songs/$LONG_UUID/edit)"
+check "texte long : accord au 1151e mot enregistré" "1" "$(sql "SELECT lyrics LIKE '%[G]un%' FROM partitions_songs WHERE uuid='$LONG_UUID'")"
+check "éditeur : accords JSON illisibles refusés" "422" "$(code -b $JAR -d "csrf=$TOKEN&title=Long&chords_json=x" $BASE/songs/$LONG_UUID/edit)"
+
+# Notes enharmoniques transposées, accords de l'éditeur reconnus au PDF
+check "transposition Cb Fb E# B# et accords PDF" "tout est vert" "$(php tests/test_chords_audit.php 2>&1)"
+
 JOURNAL=$(curl -s -b $JAR $BASE/journal)
 check "journal : dépôt tracé" "deposit.create" "$JOURNAL"
 check "journal : annulation dépôt tracée" "deposit.cancel" "$JOURNAL"
