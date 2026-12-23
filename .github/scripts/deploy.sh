@@ -44,8 +44,10 @@ sync_dir() { # sync_dir <dossier> [exclusions rsync...]
 }
 
 echo "== Synchronisation =="
-sync_dir public --exclude '.htaccess' --exclude 'favicon.ico' --exclude '.user.ini'
+# src/ avant public/ : index.php charge les fichiers de src/, qui doivent donc
+# déjà être en place quand sa nouvelle version arrive.
 sync_dir src
+sync_dir public --exclude '.htaccess' --exclude 'favicon.ico' --exclude '.user.ini'
 sync_dir migrations
 sync_dir bin
 echo "-- config.example.php et storage/.htaccess"
