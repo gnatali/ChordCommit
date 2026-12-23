@@ -46,7 +46,7 @@ function set_offline_html(array $set, array $items, array $user): string
         . e(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '" hidden>'
         . '<button type="button" id="set-offline-btn">Préparer le set hors-ligne</button> '
         . '<span class="muted" id="set-offline-msg" role="status"></span></div>'
-        . '<script src="/assets/set-offline.js?v=57" defer></script>';
+        . '<script src="/assets/set-offline.js?v=58" defer></script>';
 }
 
 function can_edit_set(array $set, array $user): bool
@@ -115,4 +115,307 @@ function set_items(int $setId, ?array $user = null): array
     }
     unset($it);
     return $items;
+}
+
+/**
+ * Morceaux regroupés par partie, dans l'ordre de set_items(). Clé part_id
+ * à 0 pour les morceaux sans partie.
+ *
+ * @return array<int, array{part_id:int, label:string, items:array}>
+ */
+function set_items_by_part(array $items): array
+{
+    $groups = [];
+    foreach ($items as $it) {
+        $id = (int)($it['part_label'] !== null ? $it['part_id'] : 0);
+        $groups[$id] ??= ['part_id' => $id, 'label' => $it['part_label'] ?? 'Sans partie', 'items' => []];
+        $groups[$id]['items'][] = $it;
+    }
+    return array_values($groups);
+}
+
+/** « 12 morceaux · 40:04 + 2 sans durée » : une durée manquante se voit. */
+function set_count_text(int $count, int $seconds, int $missing): string
+{
+    $text = $count . ($count > 1 ? ' morceaux' : ' morceau');
+    $duration = set_duration_text($seconds, $count > 0 ? $missing : 0);
+    return $text . ($duration !== '' ? ' · ' . $duration : '');
+}
+
+function set_duration_text(int $seconds, int $missing): string
+{
+    $parts = [];
+    if ($seconds > 0) {
+        $parts[] = $seconds >= 3600
+            ? sprintf('%d h %02d', intdiv($seconds, 3600), intdiv($seconds % 3600, 60))
+            : fmt_duration($seconds);
+    }
+    if ($missing > 0) {
+        $parts[] = $missing . ' sans durée';
+    }
+    return implode(' + ', $parts);
+}
+
+/** @return array{0:int, 1:int} durée connue en secondes, morceaux sans durée */
+function set_durations(array $items): array
+{
+    $known = array_filter(array_column($items, 'effective_duration'), fn($d) => $d !== null);
+    return [(int)array_sum($known), count($items) - count($known)];
+}
+
+/** « 2026-08-15 » -> « 15 août 2026 ». Sans l'extension intl. */
+function set_date_text(?string $date): string
+{
+    $t = $date ? date_create_immutable($date) : false;
+    if (!$t) {
+        return '';
+    }
+    $months = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet',
+               'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    $day = (int)$t->format('j');
+    return ($day === 1 ? '1er' : $day) . ' ' . $months[(int)$t->format('n') - 1] . ' ' . $t->format('Y');
+}
+
+/** Pavé date de la liste des sets. */
+function set_day_html(?string $date): string
+{
+    $text = set_date_text($date);
+    if ($text === '') {
+        return '<span class="set-day muted" aria-hidden="true">—</span>';
+    }
+    [$day, $month, $year] = explode(' ', $text);
+    return '<span class="set-day"><strong>' . e($day) . '</strong> ' . e($month) . ' ' . e($year) . '</span>';
+}
+
+/**
+ * Sets à venir (le plus proche d'abord), sans date, puis passés (le plus
+ * récent d'abord). Les groupes vides sont absents.
+ *
+ * @return array<string, array>
+ */
+function set_groups(array $sets, string $today): array
+{
+    $groups = ['À venir' => [], 'Sans date' => [], 'Passés' => []];
+    foreach ($sets as $s) {
+        $date = (string)($s['event_date'] ?? '');
+        $groups[$date === '' ? 'Sans date' : ($date >= $today ? 'À venir' : 'Passés')][] = $s;
+    }
+    usort($groups['À venir'], fn($a, $b) => $a['event_date'] <=> $b['event_date']);
+    usort($groups['Passés'], fn($a, $b) => $b['event_date'] <=> $a['event_date']);
+    return array_filter($groups, fn($g) => $g !== []);
+}
+
+function set_play_url(int $setId, array $item): string
+{
+    return '/songs/' . $item['song_uuid'] . '/play?set=' . $setId . '&item=' . (int)$item['id'];
+}
+
+/** @return array<int, string> adresse du mode Jouer sur le premier morceau visible de chaque set */
+function set_first_items(array $user): array
+{
+    $rows = db()->query(
+        'SELECT i.id, i.set_id, i.song_uuid, s.visibility, s.owner_member_id
+           FROM partitions_set_items i
+           JOIN partitions_songs s ON s.uuid = i.song_uuid AND s.deleted_at IS NULL
+           LEFT JOIN partitions_set_parts p ON p.id = i.part_id
+          ORDER BY i.set_id, COALESCE(p.sort_order, 0), i.position, i.id')->fetchAll();
+    $first = [];
+    foreach ($rows as $r) {
+        if (!isset($first[(int)$r['set_id']]) && can_view_song($r, $user)) {
+            $first[(int)$r['set_id']] = set_play_url((int)$r['set_id'], $r);
+        }
+    }
+    return $first;
+}
+
+/** Titre et résumé, communs à la lecture et à l'édition. */
+function set_header_html(array $set, array $items): string
+{
+    [$seconds, $missing] = set_durations($items);
+    $infos = array_filter([
+        set_date_text($set['event_date']),
+        (string)($set['place'] ?? ''),
+        set_count_text(count($items), $seconds, $missing),
+        $set['visibility'] === 'shared' ? 'partagé' : 'privé',
+        $set['status'] === 'final' ? 'figé' : 'brouillon',
+    ], fn($x) => $x !== '');
+    return '<p class="set-back"><a href="/sets">‹ Sets</a></p><h1>' . e($set['name']) . '</h1>'
+        . '<p class="muted">' . e(implode(' · ', $infos)) . '</p>';
+}
+
+function set_part_heading(string $label, array $items): string
+{
+    return '<div class="set-part"><h2>' . e($label) . '</h2><span class="muted">'
+        . e(set_duration_text(...set_durations($items))) . '</span></div>';
+}
+
+/** Une ligne de morceau, en lecture comme en édition. */
+function set_item_html(array $set, array $it, int $number, array $user): string
+{
+    $badges = [];
+    foreach ($it['configs'] as $c) {
+        $badges[] = '<span class="badge badge-member" style="background:'
+                  . e($c['color'] ?: '#444') . '">' . avatar_html($c)
+                  . e($c['display_name'] . ' : ' . $c['label'] . (!empty($c['override']) ? ' *' : ''))
+                  . '</span>';
+    }
+    if ($it['capo'] !== null) {
+        $badges[] = '<span class="badge">Capo ' . (int)$it['capo'] . '</span>';
+    }
+    if ($it['choir_level'] > 0) {
+        $badges[] = '<span class="badge">' . e(str_repeat('🧡', (int)$it['choir_level'])) . '</span>';
+    }
+    if ($it['recording']) {
+        $badges[] = '<span class="badge">' . e($it['recording']) . '</span>';
+    }
+    return '<div class="set-line"><span class="pos">' . $number . '</span>'
+        . '<a class="set-song" href="' . e(set_play_url((int)$set['id'], $it)) . '">' . e($it['title']) . '</a> '
+        . song_visibility_badge(['visibility' => $it['song_visibility'],
+              'owner_member_id' => $it['owner_member_id']], $user)
+        . '<span class="muted set-time">' . ($it['effective_duration'] !== null
+              ? fmt_duration((int)$it['effective_duration'])
+                . ($it['duration_override_seconds'] !== null ? ' (adaptée)' : '') : '') . '</span>'
+        . '<span class="set-key">' . ($it['song_key']
+              ? e(transpose_chord($it['song_key'], (int)$it['transpose_semitones'])) : '') . '</span></div>'
+        . ($badges !== [] ? '<div class="set-badges">' . implode(' ', $badges) . '</div>' : '')
+        . ($it['note'] ? '<div class="note">' . e($it['note']) . '</div>' : '');
+}
+
+/** Renommer, déplacer ou supprimer une partie. */
+function set_part_form_html(string $url, array $part, int $rank, int $partCount, int $songCount): string
+{
+    $action = $url . '/parts/' . (int)$part['id'];
+    $confirm = 'Supprimer la partie « ' . $part['label'] . ' »'
+        . ($songCount > 0 ? ' et retirer ses ' . $songCount . ($songCount > 1 ? ' morceaux' : ' morceau') . ' du set' : '') . ' ?';
+    if ($songCount === 1) {
+        $confirm = str_replace('ses 1 morceau', 'son morceau', $confirm);
+    }
+    $move = fn(string $dir, string $text, bool $on): string => $on
+        ? '<form method="post" action="' . $action . '/move" class="inline">' . csrf_field()
+          . '<button class="small" name="dir" value="' . $dir . '">' . $text . '</button></form> ' : '';
+    return '<details class="set-part-edit"><summary>Modifier la partie</summary>'
+        . '<form method="post" action="' . $action . '">' . csrf_field()
+        . '<label class="field-medium">Nom de la partie <input name="label" required maxlength="255" value="'
+        . e($part['label']) . '"></label><button>Renommer</button></form>'
+        . '<div class="set-actions">'
+        . $move('up', 'Placer avant', $rank > 0) . $move('down', 'Placer après', $rank < $partCount - 1)
+        . ($partCount > 1
+            ? '<form method="post" action="' . $action . '/delete" class="inline" data-confirm="' . e($confirm)
+              . '" onsubmit="return confirm(this.dataset.confirm)">' . csrf_field()
+              . '<button class="small danger-btn">Supprimer la partie</button></form>' : '')
+        . '</div></details>';
+}
+
+function set_part_label(array $post): string
+{
+    $label = mb_substr(trim((string)($post['label'] ?? '')), 0, 255);
+    return $label !== '' ? $label : 'Partie';
+}
+
+/** Champs nom, date, lieu, visibilité ; $set null à la création. */
+function set_infos_fields(?array $set, bool $withVisibility): string
+{
+    $private = ($set['visibility'] ?? 'shared') === 'private';
+    return '<div class="form-grid">'
+        . '<label class="field-wide">Nom <input name="name" required maxlength="255" placeholder="Concert du…" value="'
+        . e($set['name'] ?? '') . '"></label>'
+        . '<label>Date <input type="date" name="event_date" value="' . e($set['event_date'] ?? '') . '"></label>'
+        . '<label>Lieu <input name="place" maxlength="255" value="' . e($set['place'] ?? '') . '"></label>'
+        . ($withVisibility
+            ? '<label>Visibilité <select name="visibility"><option value="shared">Partagé avec le groupe</option>'
+              . '<option value="private"' . ($private ? ' selected' : '') . '>Privé</option></select></label>' : '')
+        . '</div>';
+}
+
+/**
+ * Informations d'un set reçues d'un formulaire. Avec $set, la visibilité
+ * absente reste inchangée ; seul le propriétaire peut la changer.
+ *
+ * @return array{0:array, 1:?string} valeurs et message d'erreur éventuel
+ */
+function set_infos_from_post(array $post, ?array $set = null, ?array $user = null): array
+{
+    $date = trim((string)($post['event_date'] ?? ''));
+    $visibility = (string)($post['visibility'] ?? ($set['visibility'] ?? 'shared'));
+    $infos = [
+        'name' => mb_substr(trim((string)($post['name'] ?? '')), 0, 255),
+        'event_date' => $date !== '' ? $date : null,
+        'place' => mb_substr(trim((string)($post['place'] ?? '')), 0, 255),
+        'visibility' => $visibility === 'private' ? 'private' : 'shared',
+    ];
+    if ($infos['name'] === '') {
+        return [$infos, 'Donnez un nom au set.'];
+    }
+    if ($date !== '' && !(preg_match('/^(\d{4})-(\d\d)-(\d\d)$/', $date, $d)
+            && checkdate((int)$d[2], (int)$d[3], (int)$d[1]))) {
+        return [$infos, 'Date du set invalide.'];
+    }
+    if ($set !== null && $infos['visibility'] !== $set['visibility']) {
+        if (!owns_set($set, $user)) {
+            return [$infos, 'Seul le propriétaire du set peut changer sa visibilité.'];
+        }
+        if ($infos['visibility'] === 'shared') {
+            // Même règle qu'à l'ajout : pas de partition privée dans un set partagé.
+            $st = db()->prepare("SELECT COUNT(*) FROM partitions_set_items i
+                                   JOIN partitions_songs s ON s.uuid = i.song_uuid
+                                  WHERE i.set_id = ? AND s.visibility = 'private'");
+            $st->execute([$set['id']]);
+            if ((int)$st->fetchColumn() > 0) {
+                return [$infos, 'Ce set contient une partition privée : rendez-la publique ou retirez-la avant de partager le set.'];
+            }
+        }
+    }
+    return [$infos, null];
+}
+
+/**
+ * Copie un set (parties, morceaux, annotations, surcharges) en brouillon,
+ * sous les informations données. Les partitions privées qui ne peuvent pas
+ * figurer dans la copie sont laissées de côté.
+ */
+function duplicate_set(array $set, array $infos, array $user): int
+{
+    return in_transaction(function () use ($set, $infos, $user): int {
+        db()->prepare('INSERT INTO partitions_sets (name, event_date, place, visibility, status, parent_set_id, created_by, created_by_member_id, created_at, updated_at)
+                       VALUES (?,?,?,?,?,?,?,?,?,?)')
+            ->execute([$infos['name'], $infos['event_date'], $infos['place'], $infos['visibility'],
+                       'draft', $set['id'], $user['id'], $user['member_id'], now(), now()]);
+        $newId = (int)db()->lastInsertId();
+        $partMap = [];
+        $st = db()->prepare('SELECT * FROM partitions_set_parts WHERE set_id = ? ORDER BY sort_order');
+        $st->execute([$set['id']]);
+        foreach ($st->fetchAll() as $p) {
+            db()->prepare('INSERT INTO partitions_set_parts (set_id, label, sort_order) VALUES (?,?,?)')
+                ->execute([$newId, $p['label'], $p['sort_order']]);
+            $partMap[$p['id']] = (int)db()->lastInsertId();
+        }
+        $st = db()->prepare('SELECT i.*, s.owner_member_id, s.visibility AS song_visibility
+                               FROM partitions_set_items i
+                               JOIN partitions_songs s ON s.uuid = i.song_uuid
+                              WHERE i.set_id = ? AND s.deleted_at IS NULL ORDER BY i.position');
+        $st->execute([$set['id']]);
+        foreach ($st->fetchAll() as $it) {
+            if (!can_view_song(['visibility' => $it['song_visibility'],
+                    'owner_member_id' => $it['owner_member_id']], $user)) {
+                continue;
+            }
+            if (($it['song_visibility'] ?? 'public') === 'private'
+                && ($infos['visibility'] === 'shared'
+                    || (int)($it['owner_member_id'] ?? 0) !== (int)$user['member_id'])) {
+                continue;
+            }
+            db()->prepare('INSERT INTO partitions_set_items
+                (set_id, part_id, position, song_uuid, transpose_semitones, capo, note, choir_level, recording, duration_override_seconds)
+                VALUES (?,?,?,?,?,?,?,?,?,?)')
+                ->execute([$newId, $partMap[$it['part_id']] ?? null, $it['position'], $it['song_uuid'],
+                           $it['transpose_semitones'], $it['capo'], $it['note'], $it['choir_level'],
+                           $it['recording'], $it['duration_override_seconds']]);
+            $newItem = (int)db()->lastInsertId();
+            db()->prepare('INSERT INTO partitions_set_item_configs (set_item_id, member_id, config_option_id)
+                           SELECT ?, member_id, config_option_id FROM partitions_set_item_configs WHERE set_item_id = ?')
+                ->execute([$newItem, $it['id']]);
+        }
+        journal((int)$user['id'], 'set.duplicate', 'set', $newId, ['from' => (int)$set['id']]);
+        return $newId;
+    });
 }

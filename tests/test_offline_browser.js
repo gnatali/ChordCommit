@@ -147,12 +147,22 @@ const relais = http.createServer(async (req, res) => {
     verifier('réseau moyen (1 s) : page fraîche', r.t.includes('Morceau 3') && r.ms >= 900 && r.ms < 2800, r.ms + ' ms');
     // Envoi par formulaire sur réseau lent : le résultat, pas l'ancienne copie
     reseau.mode = 'normal';
-    await page.goto(BASE + '/sets/1');
-    await page.fill('[name=label]', 'Rappel');
+    await page.goto(BASE + '/sets/1/edit');
+    await page.fill('.set-add-song-form ~ form [name=label]', 'Rappel');
     Object.assign(reseau, { mode: 'lent', delai: 4000 });
     await page.click('text="Ajouter la partie"', { noWaitAfter: true });
     await page.waitForFunction(() => [...document.querySelectorAll('select[name=part_id] option')].some((o) => o.textContent === 'Rappel'), null, { timeout: 15000 }).then(
       () => verifier('réseau lent : ajout visible après l’envoi', true), () => verifier('réseau lent : ajout visible après l’envoi', false));
+    // Retour à la lecture : la page du set est en cache, sans ce changement
+    reseau.mode = 'normal';
+    await page.click('.set-infos summary');
+    await page.fill('.set-infos [name=name]', 'Concert renommé');
+    await page.click('text="Enregistrer les informations"');
+    await page.waitForLoadState();
+    reseau.mode = 'lent';
+    await page.click('text="Terminer"', { noWaitAfter: true });
+    await page.waitForURL((u) => u.pathname === '/sets/1', { timeout: 15000 }).catch(() => {});
+    verifier('réseau lent : lecture à jour après l’édition', (await page.locator('h1').innerText()) === 'Concert renommé');
 
     // 4. Nouvelle version du site : les partitions restent
     reseau.mode = 'normal';

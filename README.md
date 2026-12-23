@@ -36,7 +36,8 @@ données restent chez vous.
   chaque set, pages visitées gardées aussi. Réseau d'abord, copie locale
   au bout de 3 secondes si le réseau est faible. Les copies survivent
   aux mises à jour du site et sont effacées à la déconnexion.
-- **Sets de concert** partagés ou privés, parties, durées calculées,
+- **Sets de concert** partagés ou privés, liste par groupes (à venir,
+  sans date, passés), lecture séparée de l'édition, parties, durées calculées,
   annotations du groupe (« qui joue quoi »), variantes de jeu par
   membre et par morceau (Slide, 12 cordes, Cajon…) avec surcharges
   par set.
