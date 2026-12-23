@@ -377,7 +377,7 @@ SETPAGE=$(curl -s -b $JAR $BASE/sets/1)
 check "durée surchargée du set" "4:00 (adaptée)" "$SETPAGE"
 check "durée totale calculée" "Durée totale : 4:00" "$SETPAGE"
 check "liste des sets : nombre et durée adaptée" "1 morceaux · 4:00" "$(curl -s -b $JAR $BASE/sets)"
-SONG_VIS() { php -r '$p=new PDO("sqlite:storage/test.sqlite"); $p->prepare("UPDATE partitions_songs SET visibility=? WHERE uuid=?")->execute([$argv[1],$argv[2]]);' "$1" "$UUID"; }
+SONG_VIS() { php -r '$p=require "tests/base_test.php"; $p->prepare("UPDATE partitions_songs SET visibility=? WHERE uuid=?")->execute([$argv[1],$argv[2]]);' "$1" "$UUID"; }
 SONG_VIS private
 check "liste des sets : privée d'un autre non comptée" "0 morceaux<" "$(curl -s -b $JAR2 $BASE/sets)"
 check "liste des sets : privée comptée pour l'admin" "1 morceaux · 4:00" "$(curl -s -b $JAR $BASE/sets)"
