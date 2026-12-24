@@ -64,3 +64,70 @@ sql_exec "UPDATE partitions_sets SET deleted_at='2026-01-01 00:00:00' WHERE id I
 check "corbeille : suppression définitive" "302" "$(poster $JAR /songs/$CORB/purge)"
 check "corbeille : tout est effacé" "=0=" "=$(sql "SELECT (SELECT COUNT(*) FROM partitions_songs WHERE uuid='$CORB')+(SELECT COUNT(*) FROM partitions_song_years WHERE song_uuid='$CORB')+(SELECT COUNT(*) FROM partitions_song_files WHERE song_uuid='$CORB')+(SELECT COUNT(*) FROM partitions_set_items WHERE song_uuid='$CORB')")="
 check "corbeille : fichier effacé du disque" "absent" "$([ -f "$CORB_CHEMIN" ] && echo encore || echo absent)"
+
+# ---------- Modifications simultanées ----------
+SIMU=cccccccc-0000-4000-8000-000000000002
+seed_fixture_song "{\"uuid\":\"$SIMU\",\"title\":\"Morceau Partagé\",\"author\":\"Test\",\"song_key\":\"G\",\"tempo\":100,\"lyrics\":\"[G]Une ligne\",\"tablature\":\"  e|--3--|\\n  B|--0--|\",\"owner_member_id\":3}"
+champs() { # champs base ou choix du formulaire donné : arguments curl, un par ligne
+  grep -o 'name="\(base\|seen\)\[[a-z_]*\]" value="[0-9a-f]*"' <<<"$1" | sed 's/name="\(.*\)" value="\(.*\)"/\1=\2/'
+}
+editer() { # editer JARRE "champs de la page" CHAMP=VALEUR… : page renvoyée, puis code
+  local jarre=$1 args=() c defaut; mapfile -t base <<<"$2"; shift 2
+  for c in "${base[@]}"; do [ -n "$c" ] && args+=(--data-urlencode "$c"); done
+  for defaut in "title=Morceau Partagé" "author=Test" "song_key=G" "capo=" "tempo=100" "duration=" "video_url=" \
+      "$(printf 'tablature=  e|--3--|\r\n  B|--0--|')" "chords[0]=G" "chords[1]="; do
+    [[ " $*" == *" ${defaut%%=*}="* ]] || args+=(--data-urlencode "$defaut")
+  done
+  for c in "$@"; do args+=(--data-urlencode "$c"); done
+  curl -s -b "$jarre" -w '~%{http_code}' --data-urlencode "csrf=$(csrf "$jarre" /sets/new)" "${args[@]}" $BASE/songs/$SIMU/edit
+}
+fiche() { sql "SELECT ${1:-tempo} FROM partitions_songs WHERE uuid='$SIMU'"; }
+versions() { sql "SELECT COUNT(*) FROM partitions_song_versions WHERE song_uuid='$SIMU'"; }
+PAGE_A=$(page $JAR2 /songs/$SIMU/edit); BASE_A=$(champs "$PAGE_A")
+check "simultané : empreinte de chaque champ" "8" "$(grep -c '^base\[' <<<"$BASE_A")"
+check "simultané : l'administrateur change le tempo" "~302" "$(editer $JAR "$BASE_A" tempo=110)"
+check "simultané : autre champ accepté" "~302" "$(editer $JAR2 "$BASE_A" capo=2)"
+check "simultané : les deux changements gardés" "=110~2=" "=$(fiche tempo)~$(fiche capo)="
+check "simultané : tablature intacte" "  e|--3--|" "$(fiche tablature)"
+NB_V=$(versions)
+CONFLIT=$(editer $JAR2 "$BASE_A" tempo=120 capo=2 "title=Autre titre")
+check "simultané : même champ, refus" "~409" "$CONFLIT"
+check "simultané : ma saisie montrée" 'Ma saisie : <span class="conflict-value">120' "$CONFLIT"
+check "simultané : l'autre valeur montrée" 'Déjà enregistré : <span class="conflict-value">110' "$CONFLIT"
+check_absent "simultané : un champ changé d'un seul côté n'est pas en conflit" "<legend>Titre" "$CONFLIT"
+check "simultané : rien d'enregistré" "=110~Morceau Partagé~$NB_V=" "=$(fiche)~$(fiche title)~$(versions)="
+BASE_C=$(champs "$CONFLIT")
+check "simultané : sans choix, toujours refusé" "~409" "$(editer $JAR2 "$BASE_C" tempo=120 capo=2)"
+MODE=$(editer $JAR2 "$BASE_C" tempo=120 capo=2 switch=text)
+check "simultané : conflit gardé au changement de mode" "Déjà enregistré" "$MODE"
+sql_exec "UPDATE partitions_songs SET tempo=111 WHERE uuid='$SIMU'"
+check "simultané : choix périmé refusé" "conflict-value\">111" "$(editer $JAR2 "$BASE_C" tempo=120 capo=2 "choice[tempo]=mine")"
+sql_exec "UPDATE partitions_songs SET tempo=110 WHERE uuid='$SIMU'"
+check "simultané : garder l'autre valeur" "~302" "$(editer $JAR2 "$BASE_C" tempo=120 capo=3 "choice[tempo]=theirs")"
+check "simultané : autre valeur gardée, le reste enregistré" "=110~3=" "=$(fiche)~$(fiche capo)="
+sql_exec "UPDATE partitions_songs SET capo=2 WHERE uuid='$SIMU'"
+check "simultané : garder sa saisie" "~302" "$(editer $JAR2 "$BASE_C" tempo=120 capo=2 "choice[tempo]=mine")"
+check "simultané : saisie enregistrée" "=120=" "=$(fiche)="
+check "simultané : page d'avant la mise à jour acceptée" "~302" "$(editer $JAR2 "" tempo=90)"
+check "simultané : page d'avant la mise à jour enregistrée" "=90=" "=$(fiche)="
+check "simultané : deux fois la même valeur" "~302" "$(editer $JAR2 "$BASE_A" tempo=90)"
+# Annotations du groupe : même règle
+BASE_N=$(champs "$(page $JAR3 /songs/$SIMU)")
+annoter() { # annoter JARRE CHAMP=VALEUR…
+  local jarre=$1 args=() c; shift
+  while read -r c; do args+=(--data-urlencode "$c"); done <<<"$BASE_N"
+  for c in "$@"; do args+=(--data-urlencode "$c"); done
+  curl -s -b "$jarre" -w '~%{http_code}' --data-urlencode "csrf=$(csrf "$jarre" /sets/new)" "${args[@]}" $BASE/songs/$SIMU/annotations
+}
+check "simultané : annotations, premier" "~302" "$(annoter $JAR2 "comments=Finir en douceur" "years=2025, 2024")"
+check "simultané : annotations, autre champ" "~302" "$(annoter $JAR3 "duration=3:30")"
+NOTE=$(page $JAR3 /songs/$SIMU)
+for t in "Finir en douceur" "2024, 2025" "Durée 3:30"; do check "simultané : annotation gardée, $t" "$t" "$NOTE"; done
+NOTE=$(annoter $JAR3 "comments=Finir fort" "duration=4:00")
+check "simultané : annotation, refus" "~409" "$NOTE"
+check "simultané : annotation, l'autre valeur montrée" "Finir en douceur</span>" "$NOTE"
+check "simultané : annotation, saisie montrée" "Finir fort</span>" "$NOTE"
+check "simultané : annotation, rien d'enregistré" "Durée 3:30" "$(page $JAR3 /songs/$SIMU)"
+BASE_N=$(champs "$NOTE")
+check "simultané : annotation, choix" "~302" "$(annoter $JAR3 "comments=Finir fort" "duration=4:00" "choice[comments]=mine" "choice[duration]=mine")"
+check "simultané : annotation, saisie enregistrée" "Finir fort" "$(page $JAR3 /songs/$SIMU)"

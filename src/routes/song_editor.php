@@ -42,6 +42,9 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
             ? (string)editor_posted_text($_POST['tablature'], $song['tablature'])
             : (string)$song['tablature'],
     ];
+    $saved = editor_values_from_song($song);
+    $merge = edit_merge($values, $saved, $_POST);
+    $values = $merge['values'];
     $stored = (string)($song['lyrics'] ?? '');
     $textMode = ($_POST['mode'] ?? '') === 'text' && is_string($_POST['lyrics'] ?? null);
     $switch = in_array($_POST['switch'] ?? null, ['text', 'words'], true) ? $_POST['switch'] : null;
@@ -74,13 +77,13 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
                 'Les paroles de cette partition ont changé depuis l’ouverture de la page '
                 . '(autre onglet ou autre personne). Rien n’a été enregistré : copiez votre '
                 . 'texte ci-dessous, puis rouvrez l’éditeur pour repartir de la version actuelle.',
-                $kept, true, (string)$_POST['base_hash']);
+                $kept, true, (string)$_POST['base_hash'], $merge);
             exit;
         }
         editor_render_page($song, $user, $values, [],
             'Les paroles de cette partition ont changé depuis l’ouverture de la page '
             . '(autre onglet ou autre personne). Rien n’a été enregistré : la version '
-            . 'actuelle est affichée ci-dessous, reprenez vos accords puis enregistrez.');
+            . 'actuelle est affichée ci-dessous, reprenez vos accords puis enregistrez.', merge: $merge);
         exit;
     }
     $capo = $tempo = null;
@@ -121,11 +124,17 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
             }
         }
         editor_render_page($song, $user, $values, $textMode ? [] : $overrides, $error,
-            $draft, $textMode);
+            $draft, $textMode, merge: $merge);
         exit;
     }
     if ($switch !== null) {
-        editor_render_page($song, $user, $values, [], null, $newLyrics, $switch === 'text');
+        editor_render_page($song, $user, $values, [], null, $newLyrics, $switch === 'text', merge: $merge);
+        exit;
+    }
+    if ($merge['conflicts'] !== []) {
+        // Même champ changé des deux côtés : la personne choisit, rien n'est écrit.
+        http_response_code(409);
+        editor_render_page($song, $user, $values, [], null, $newLyrics, $textMode, merge: $merge);
         exit;
     }
     $fields = [
@@ -158,12 +167,29 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
         flash('Aucun changement : la partition est déjà dans cet état.');
         redirect('/songs/' . $song['uuid']);
     }
-    in_transaction(function () use ($song, $user, $fields, $changed): void {
+    $written = in_transaction(function () use ($song, $user, $fields, $changed, $saved): bool {
+        // Fiche relue sous verrou : un autre enregistrement a pu passer
+        // depuis le début de cette requête.
+        lock_song($song['uuid']);
+        $st = db()->prepare('SELECT * FROM partitions_songs WHERE uuid = ?');
+        $st->execute([$song['uuid']]);
+        $fresh = $st->fetch();
+        if (!$fresh || $fresh['deleted_at'] !== null || $fresh['lyrics'] !== $song['lyrics']
+            || editor_values_from_song($fresh) !== $saved) {
+            return false;
+        }
         snapshot_song_version($song, $user);
         apply_song_content($song['uuid'], $fields);
         journal(!empty($user['id']) ? (int)$user['id'] : 0, 'song.edit', 'song',
                 $song['uuid'], ['title' => $fields['title'], 'changed' => $changed]);
+        return true;
     });
+    if (!$written) {
+        http_response_code(409);
+        editor_render_page($song, $user, $values, [], 'Une autre personne vient d’enregistrer cette partition. '
+            . 'Votre saisie est encore là : enregistrez de nouveau.', $newLyrics, $textMode, merge: $merge);
+        exit;
+    }
     flash('Partition enregistrée. La version d’avant est dans l’historique.');
     redirect('/songs/' . $song['uuid']);
 }

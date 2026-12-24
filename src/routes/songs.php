@@ -464,6 +464,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})$#', $path, $m) && $method === 'GET') {
         . '</ul></div>'
         . '<div class="collapsible-fields" id="champs-morceau-groupe" hidden>'
         . '<form method="post" action="/songs/' . e($song['uuid']) . '/annotations">' . csrf_field()
+        . edit_merge_html(edit_base(annotation_values($song['uuid'])))
         . '<div class="form-grid">'
         . '<label class="field-wide">Durée de référence '
         . hint_html('Durée de référence',
@@ -595,24 +596,50 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/(annotations|config)$#', $path, $m) && 
     csrf_check();
     $song = song_or_404($m[1], $user);
     if ($m[2] === 'annotations') {
-        $duration = parse_duration($_POST['duration'] ?? '');
-        $upsert = is_sqlite()
-            ? 'INSERT INTO partitions_song_group (song_uuid, duration_seconds, comments, added_year, updated_at)
-               VALUES (?,?,?,?,?) ON CONFLICT(song_uuid) DO UPDATE SET duration_seconds=excluded.duration_seconds,
-               comments=excluded.comments, added_year=excluded.added_year, updated_at=excluded.updated_at'
-            : 'INSERT INTO partitions_song_group (song_uuid, duration_seconds, comments, added_year, updated_at)
-               VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE duration_seconds=VALUES(duration_seconds),
-               comments=VALUES(comments), added_year=VALUES(added_year), updated_at=VALUES(updated_at)';
-        preg_match_all('/(?<!\d)\d{4}(?!\d)/', (string)($_POST['years'] ?? ''), $years);
-        db()->beginTransaction();
-        db()->prepare($upsert)->execute([$song['uuid'], $duration, trim($_POST['comments'] ?? ''),
-            ($_POST['added_year'] ?? '') !== '' ? (int)$_POST['added_year'] : null, now()]);
-        db()->prepare('DELETE FROM partitions_song_years WHERE song_uuid = ?')->execute([$song['uuid']]);
-        foreach (array_unique($years[0]) as $y) {
-            db()->prepare('INSERT INTO partitions_song_years (song_uuid, year) VALUES (?,?)')
-                ->execute([$song['uuid'], (int)$y]);
+        $mine = [];
+        foreach (['duration', 'added_year', 'years', 'comments'] as $field) {
+            $mine[$field] = is_string($_POST[$field] ?? null) ? trim($_POST[$field]) : '';
         }
-        db()->commit();
+        $duration = null;
+        $merge = in_transaction(function () use ($song, $mine, &$duration): array {
+            lock_song($song['uuid']);
+            $merge = edit_merge($mine, annotation_values($song['uuid']), $_POST);
+            if ($merge['conflicts'] !== []) {
+                return $merge;
+            }
+            $values = $merge['values'];
+            $duration = parse_duration($values['duration']);
+            $upsert = is_sqlite()
+                ? 'INSERT INTO partitions_song_group (song_uuid, duration_seconds, comments, added_year, updated_at)
+                   VALUES (?,?,?,?,?) ON CONFLICT(song_uuid) DO UPDATE SET duration_seconds=excluded.duration_seconds,
+                   comments=excluded.comments, added_year=excluded.added_year, updated_at=excluded.updated_at'
+                : 'INSERT INTO partitions_song_group (song_uuid, duration_seconds, comments, added_year, updated_at)
+                   VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE duration_seconds=VALUES(duration_seconds),
+                   comments=VALUES(comments), added_year=VALUES(added_year), updated_at=VALUES(updated_at)';
+            db()->prepare($upsert)->execute([$song['uuid'], $duration, $values['comments'],
+                $values['added_year'] !== '' ? (int)$values['added_year'] : null, now()]);
+            preg_match_all('/(?<!\d)\d{4}(?!\d)/', $values['years'], $years);
+            db()->prepare('DELETE FROM partitions_song_years WHERE song_uuid = ?')->execute([$song['uuid']]);
+            foreach (array_unique($years[0]) as $y) {
+                db()->prepare('INSERT INTO partitions_song_years (song_uuid, year) VALUES (?,?)')
+                    ->execute([$song['uuid'], (int)$y]);
+            }
+            return $merge;
+        });
+        if ($merge['conflicts'] !== []) {
+            // Même annotation changée des deux côtés : la personne choisit.
+            http_response_code(409);
+            $hidden = '';
+            foreach ($merge['values'] as $field => $value) {
+                $hidden .= '<input type="hidden" name="' . $field . '" value="' . e($value) . '">';
+            }
+            layout('Annotations de ' . $song['title'], '<h1>Annotations : ' . e($song['title']) . '</h1>'
+                . '<form method="post" action="/songs/' . e($song['uuid']) . '/annotations">' . csrf_field() . $hidden
+                . edit_merge_html($merge['base'], $merge['conflicts'], $merge['values'])
+                . '<p class="actions"><button class="primary">Enregistrer</button> '
+                . '<a class="button" href="/songs/' . e($song['uuid']) . '">Annuler</a></p></form>', $user);
+            exit;
+        }
         journal((int)$user['id'], 'annotation.update', 'song', $song['uuid'],
             ['duration' => $duration, 'title' => $song['title']]);
     } else {

@@ -4,16 +4,6 @@ declare(strict_types=1);
 // Corbeille des partitions : suppression réversible, puis définitive.
 
 /**
- * Verrouille la fiche jusqu'à la fin de la transaction en cours. Une
- * écriture sans effet, première requête de la transaction, vaut aussi bien
- * sous MySQL (verrou de ligne) que sous SQLite (verrou d'écriture).
- */
-function lock_song(string $uuid): void
-{
-    db()->prepare('UPDATE partitions_songs SET uuid = uuid WHERE uuid = ?')->execute([$uuid]);
-}
-
-/**
  * Sets non supprimés contenant la partition :
  *  - blocking : sets partagés à venir ou sans date, ils empêchent la suppression ;
  *  - named : autres sets visibles du demandeur ;

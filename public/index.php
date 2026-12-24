@@ -19,6 +19,7 @@ require dirname(__DIR__) . '/src/sync.php';
 require dirname(__DIR__) . '/src/sets.php';
 require dirname(__DIR__) . '/src/set_print.php';
 require dirname(__DIR__) . '/src/song_trash.php';
+require dirname(__DIR__) . '/src/concurrent_edit.php';
 require dirname(__DIR__) . '/src/avatars.php';
 require dirname(__DIR__) . '/src/variants.php';
 require dirname(__DIR__) . '/src/members.php';

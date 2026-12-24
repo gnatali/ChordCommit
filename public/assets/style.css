@@ -891,3 +891,11 @@ button.photo-corner::after { content: ""; position: absolute; inset: 11px; borde
   body.play details.chords-box { min-height: 0; overflow-y: auto; }
   .play-head, .play-controls { flex-shrink: 0; }
 }
+
+/* Champ modifié par deux personnes à la fois : choix de la valeur à garder. */
+.conflicts { border: 2px solid #c98a12; border-radius: 12px; padding: 4px 16px 16px; margin: 0 0 18px; }
+.conflicts fieldset { border: 0; margin: 14px 0 0; padding: 0; }
+.conflicts legend { padding: 0; font-weight: 700; }
+.conflicts label { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; margin: 0; padding: 10px 0; }
+.conflicts input[type="radio"] { flex: 0 0 auto; width: 22px; height: 22px; margin: 0; }
+.conflict-value { font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere; }

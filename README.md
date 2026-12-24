@@ -33,6 +33,9 @@ données restent chez vous.
   l'administrateur. Un **mode texte** corrige aussi les paroles et les
   sections, accords entre crochets ; passer d'un mode à l'autre garde la
   saisie en cours.
+- **Modifications simultanées** : quand deux personnes modifient la même
+  partition ou ses annotations, les champs différents sont réunis ; si
+  elles ont changé le même, la seconde choisit la valeur à garder.
 - **Diagrammes d'accords** générés en SVG, doigtés éditables par
   morceau, barrés déduits automatiquement du doigté.
 - **Transposition**, tonalité, capo, tempo, tablature, lien vidéo.

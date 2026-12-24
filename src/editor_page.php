@@ -8,11 +8,13 @@ declare(strict_types=1);
  * $draft : paroles pas encore enregistrées, transmises d'un mode à l'autre
  * (null : celles de la fiche). $baseHash : empreinte à conserver après un
  * conflit, pour qu'un second envoi n'écrase pas la version de l'autre.
+ * $merge : rapprochement de la saisie et de la fiche (edit_merge()), dont
+ * $values est alors issu.
  */
 function editor_render_page(array $song, array $user, array $values,
                             array $chordOverrides, ?string $error,
                             ?string $draft = null, bool $text = false,
-                            ?string $baseHash = null): void
+                            ?string $baseHash = null, ?array $merge = null): void
 {
     $stored = (string)($song['lyrics'] ?? '');
     $lyrics = $draft ?? $stored;
@@ -30,6 +32,7 @@ function editor_render_page(array $song, array $user, array $values,
         . csrf_field()
         . '<input type="hidden" name="base_hash" value="'
         . e($baseHash ?? editor_base_hash($stored)) . '">'
+        . edit_merge_html($merge['base'] ?? edit_base($values), $merge['conflicts'] ?? [], $values)
         . '<section class="annot-section"><h3>Informations du morceau '
         . hint_html('Informations du morceau',
             'Chaque enregistrement conserve la version d’avant dans '
