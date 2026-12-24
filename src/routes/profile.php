@@ -36,6 +36,7 @@ if ($path === '/profile' && $method === 'GET') {
         . e($member['display_name']) . '"></label>'
         . instruments_fields($member['instruments'])
         . variant_fields((int)$member['id'])
+        . play_text_size_field((int)($member['play_text_size'] ?? 100))
         . '<p><button class="primary">Enregistrer mon profil</button></p></form>'
         . '<h2>Mon avatar</h2>' . avatar_form($member, '/profile/avatar')
         . avatar_style_form($member, '/profile/avatar-style')
@@ -55,12 +56,29 @@ if ($path === '/profile' && $method === 'POST') {
     $instruments = instruments_from_post();
     db()->prepare('UPDATE partitions_members SET display_name = ?, instruments = ? WHERE id = ?')
         ->execute([$name, $instruments, $user['member_id']]);
+    $textSize = play_text_size_from_post($_POST['play_text_size'] ?? null);
+    if ($textSize !== null) {
+        save_play_text_size((int)$user['member_id'], $textSize);
+    }
     journal((int)$user['id'], 'profile.update', 'member', $user['member_id'],
         ['name' => $name, 'instruments' => $instruments]);
     save_member_variants((int)$user['member_id'],
         array_map('intval', (array)($_POST['variants'] ?? [])), $user, 'profile');
     flash('Profil enregistré.');
     redirect('/profile');
+}
+
+// Réglage fait pendant le mode Jouer (assets/play-text-size.js). L'heure
+// rendue sert à reconnaître une page hors-ligne plus ancienne que ce réglage.
+if ($path === '/profile/play-text-size' && $method === 'POST') {
+    $user = require_login();
+    csrf_check();
+    $size = play_text_size_from_post($_POST['size'] ?? null);
+    if ($size === null) {
+        json_out(['error' => 'Taille de texte invalide.'], 422);
+    }
+    save_play_text_size((int)$user['member_id'], $size);
+    json_out(['size' => $size, 'time' => time()]);
 }
 
 if ($path === '/profile/avatar-style' && $method === 'POST') {

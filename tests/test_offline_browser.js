@@ -135,6 +135,22 @@ const relais = http.createServer(async (req, res) => {
     verifier('hors-ligne : style et script du mode Jouer', await page.evaluate(() =>
       document.styleSheets.length > 0 && document.getElementById('speed-label')?.textContent === '3/10'
       && getComputedStyle(document.body).backgroundColor !== 'rgba(0, 0, 0, 0)'));
+    // Taille du texte réglée sans réseau : gardée d'un morceau à l'autre
+    const taille = () => page.evaluate(() => getComputedStyle(document.getElementById('sheet')).fontSize);
+    await page.click('#text-size-btn');
+    await page.click('#text-size [data-step="10"]');
+    await page.click('#text-size [data-step="10"]');
+    await page.waitForTimeout(600); // l'envoi part, et échoue
+    await texte(jouer(2));
+    verifier('hors-ligne : taille du texte gardée au morceau suivant', await taille() === '26.4px', await taille());
+    const tailleProfil = () => execFileSync('php', ['-r', `$p=new PDO('sqlite:storage/t.sqlite');
+      echo $p->query('SELECT play_text_size FROM partitions_members WHERE id=1')->fetchColumn();`], { cwd: site }).toString();
+    verifier('hors-ligne : profil pas encore changé', tailleProfil() === '100', tailleProfil());
+    reseau.mode = 'normal';
+    await texte(jouer(3));
+    for (let i = 0; i < 30 && tailleProfil() !== '120'; i++) await pause(100);
+    verifier('retour du réseau : taille envoyée au profil', tailleProfil() === '120', tailleProfil());
+    reseau.mode = 'coupe';
     await page.locator('[aria-label="Fermer le mode Jouer"]').click({ timeout: 3000 }).catch(() => {});
     await page.waitForLoadState();
     const arrivee = new URL(page.url()).pathname + ' '

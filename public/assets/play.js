@@ -77,7 +77,7 @@
       return;
     }
     if (last !== null) {
-      pos += speed() * 9 * (ts - last) / 1000; // fractionnaire, aucun arrondi par image
+      pos += speed() * 9 * (window.playScrollFactor || 1) * (ts - last) / 1000; // fractionnaire, aucun arrondi par image
       lastWritten = pos;
       sheet.scrollTop = pos;
       if (pos >= sheet.scrollHeight - sheet.clientHeight) { stopScroll(); return; }
@@ -96,6 +96,8 @@
     if (raf) cancelAnimationFrame(raf);
     refreshScrollBtns(); refreshFloat();
   }
+  // La barre change de hauteur avec le réglage du texte ou la rotation.
+  if (window.ResizeObserver) new ResizeObserver(refreshFloat).observe(controls);
   refreshScrollBtns();
   scrollBtn.addEventListener('click', function () { scrolling ? stopScroll() : startScroll(); });
   floatPause.addEventListener('click', function () { scrolling ? stopScroll() : startScroll(); });
