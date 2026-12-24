@@ -17,7 +17,7 @@ function editor_valid_chord(string $chord): bool
 {
     return (bool)preg_match(
         '/^[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m|°|ø)?\d{0,2}'
-        . '(?:[#b+\-]\d{1,2})?(?:sus[24])?(?:add\d{1,2})?'
+        . '(?:[#b+\-]\d{1,2})?(?:sus[24]?)?(?:add\d{1,2})?'
         . '(?:\([^()\s]{1,12}\))?(?:\/[A-G](?:#|b)?)?$/u',
         $chord);
 }

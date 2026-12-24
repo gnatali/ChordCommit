@@ -31,6 +31,10 @@ function draft_analyse(array $deposit): void
     $full = config()['storage_dir'] . '/' . $deposit['storage_path'];
     $read = [];
     $error = null;
+    if (deposit_photos_count($deposit) > 0) {
+        draft_store($deposit, [], PHOTO_TO_READ);
+        return;
+    }
     try {
         $data = is_file($full) ? (string)file_get_contents($full) : '';
         if ($data === '') {
@@ -45,6 +49,15 @@ function draft_analyse(array $deposit): void
         error_log('Analyse du dépôt ' . $deposit['id'] . ' : ' . $e->getMessage());
         $error = 'L’analyse automatique a échoué sur ce fichier.';
     }
+    draft_store($deposit, $read, $error);
+}
+
+/**
+ * Enregistre le résultat d'une analyse comme brouillon du dépôt. Avec
+ * $revision, refuse si le brouillon a changé entre-temps.
+ */
+function draft_store(array $deposit, array $read, ?string $error, ?int $revision = null): void
+{
     $notes = $read['notes'] ?? [];
     $key = $read['song_key'] ?? null;
     if ($key !== null && !editor_valid_chord($key)) {
@@ -65,8 +78,12 @@ function draft_analyse(array $deposit): void
                             SET title = ?, author = ?, song_key = ?, capo = ?, tempo = ?, duration_seconds = ?,
                                 lyrics = ?, tablature = ?, info = ?, analysed_at = ?,
                                 edited_at = NULL, revision = revision + 1
-                          WHERE deposit_id = ?');
-    $st->execute($values);
+                          WHERE deposit_id = ?' . ($revision !== null ? ' AND revision = ?' : ''));
+    $st->execute($revision !== null ? [...$values, $revision] : $values);
+    if ($st->rowCount() === 0 && $revision !== null) {
+        throw new ReviewConflict('Ce brouillon a changé pendant la lecture des photos : rien n’a été remplacé. '
+            . 'Rechargez la page.');
+    }
     if ($st->rowCount() === 0) {
         db()->prepare('INSERT INTO partitions_deposit_drafts
             (title, author, song_key, capo, tempo, duration_seconds, lyrics, tablature, info,
@@ -342,6 +359,12 @@ function review_page(array $user, array $deposit, ?array $values = null, ?string
             $notes[] = $label . ' : « ' . $info[$name] . ' ».';
         }
     }
+    // Photos jamais lues et brouillon intact : la page les lit toute seule.
+    $photos = $error === null && ($info['error'] ?? null) === PHOTO_TO_READ && $draft['edited_at'] === null
+        ? deposit_photos_count($deposit) : 0;
+    if ($photos > 0) {
+        $notes = array_values(array_diff($notes, [PHOTO_TO_READ]));
+    }
     $extra = array_filter([
         'Accordage' => $info['tuning'] ?? null, 'Rythme suggéré' => $info['rhythm'] ?? null,
         'Difficulté' => empty($info['difficulty']) ? null : $info['difficulty'] . '/5',
@@ -378,6 +401,7 @@ function review_page(array $user, array $deposit, ?array $values = null, ?string
         . ($song === null ? '' : '<span class="badge">' . ($target['declared'] ? 'Mise à jour déclarée' : 'Doublon probable') . '</span> ')
         . '<span class="muted">Déposé par ' . e($deposit['depositor']) . '. Rien n’est publié sans votre décision.</span></p>'
         . ($error !== null ? '<p class="flash" role="alert">' . e($error) . '</p>' : '')
+        . ($photos === 0 ? '' : photo_reading_html($id, $photos))
         . ($notes === [] ? '' : '<h2>À vérifier</h2>' . $list(array_map(e(...), $notes), 'note'))
         . ($extra === [] ? '' : '<h2>Autres informations</h2><p class="muted">Sans champ dans ce brouillon : '
             . 'à reporter sur la fiche après publication si besoin.</p>'

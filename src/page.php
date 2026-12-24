@@ -37,14 +37,14 @@ function layout(string $title, string $body, ?array $user = null): void
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . e($title) . ' — Partitions du groupe</title>'
-       . '<link rel="stylesheet" href="/assets/style.css?v=65">'
+       . '<link rel="stylesheet" href="/assets/style.css?v=66">'
        . '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">'
        . '<link rel="manifest" href="/manifest.webmanifest">'
        . '</head><body>' . $nav . '<main>'
        . ($flash ? '<p class="flash">' . e($flash) . '</p>' : '')
        . $body . '</main>'
        . hints_js()
-       . '<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("/sw.js?v=65").catch(function(){});}</script>'
+       . '<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("/sw.js?v=66").catch(function(){});}</script>'
        . '</body></html>';
 }
 

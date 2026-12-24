@@ -422,7 +422,7 @@ function escHtml(s){
     return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});
 }
 function validChordName(name){
-  return /^[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m|°|ø)?\d{0,2}(?:[#b+\-]\d{1,2})?(?:sus[24])?(?:add\d{1,2})?(?:\([^()\s]{1,12}\))?(?:\/[A-G](?:#|b)?)?$/.test(name);
+  return /^[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m|°|ø)?\d{0,2}(?:[#b+\-]\d{1,2})?(?:sus[24]?)?(?:add\d{1,2})?(?:\([^()\s]{1,12}\))?(?:\/[A-G](?:#|b)?)?$/.test(name);
 }
 function splitParts(name){
   var parts=String(name).trim().split(/\s+/);
