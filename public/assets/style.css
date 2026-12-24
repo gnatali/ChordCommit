@@ -835,3 +835,25 @@ button.photo-corner::after { content: ""; position: absolute; inset: 11px; borde
   #text-size .play-value { order: 1; }
   #text-size-reset { display: block; order: 2; flex: 0 0 auto; height: 44px; padding: 0 12px; font-size: 15px; }
 }
+
+/* Mode de défilement en mode Jouer (v71) : vitesse réglable ou durée du
+   morceau. Le bouton garde sa place d'un mode à l'autre. */
+.play-controls:not(.scroll-timed) .by-time, .play-controls.scroll-timed .by-speed,
+#scroll-mode [hidden] { display: none !important; }
+#scroll-mode span { display: block; }
+.play-controls input[type="range"]#scroll-position { width: 144px; }
+.play-controls button#scroll-mode { flex: 0 0 auto; width: 74px; height: 44px; padding: 0; text-align: center;
+  font-size: 16px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
+#scroll-mode small { display: block; color: #ffd479; font-size: 13px; font-weight: 400; }
+@media (max-width: 560px) { .play-controls input[type="range"]#scroll-position { width: 128px; } }
+@media (max-width: 370px) {
+  .play-controls input[type="range"]#scroll-speed { width: 60px; }
+  .play-controls input[type="range"]#scroll-position { width: 112px; }
+}
+@media (max-width: 340px) {
+  .play-controls .play-group { gap: 4px; }
+  .play-controls input[type="range"]#scroll-speed { width: 44px; }
+  .play-controls input[type="range"]#scroll-position { width: 94px; }
+}
+.scroll-choice { margin: 0 0 18px; }
+.scroll-choice p { margin: 0 0 4px; }

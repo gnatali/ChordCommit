@@ -1,11 +1,5 @@
-// Taille du texte des partitions en mode Jouer : boutons, curseur et
-// enregistrement dans le profil. Chargé avant play.js.
-//
-// La page porte la taille du profil au moment où le serveur l'a produite
-// (data-rendered). Une page gardée hors-ligne peut donc être en retard : la
-// dernière taille connue de l'appareil est gardée à côté, avec son heure côté
-// serveur, et la plus récente des deux s'applique. Un réglage fait sans réseau
-// reste marqué « pending » et repart à la prochaine occasion.
+// Taille du texte des partitions en mode Jouer : boutons et curseur. Chargé
+// après play-setting.js, qui l'enregistre dans le profil, et avant play.js.
 (function () {
   'use strict';
   var sheet = document.getElementById('sheet');
@@ -17,25 +11,9 @@
   var label = document.getElementById('text-size-label');
   var steps = group.querySelectorAll('[data-step]');
   var MIN = Number(range.min), MAX = Number(range.max);
-  var key = 'play-text-size-' + group.dataset.account;
-  var size = Number(group.dataset.size);
-  var known = Number(group.dataset.rendered); // heure serveur de la taille connue
-  var pending = false, sending = false, timer = null;
-
-  // ---------- Dernière taille connue sur cet appareil ----------
-  function remember() {
-    try {
-      localStorage.setItem(key, JSON.stringify({ size: size, known: known, pending: pending }));
-    } catch (e) { /* stockage refusé : le profil suffit tant qu'il y a du réseau */ }
-  }
-  try {
-    var saved = JSON.parse(localStorage.getItem(key));
-    if (saved && saved.size >= MIN && saved.size <= MAX && (saved.pending || saved.known >= known)) {
-      size = saved.size;
-      known = saved.known;
-      pending = !!saved.pending;
-    }
-  } catch (e) { /* rien de lisible : taille de la page */ }
+  var setting = window.playSetting('play-text-size', 'size', Number(group.dataset.size),
+    function (v) { return v >= MIN && v <= MAX; });
+  var size = setting.get();
 
   // ---------- Affichage ----------
   // Sans les demi-hauteurs vides du début et de la fin, qui ne grandissent pas.
@@ -82,37 +60,8 @@
       var r = mark.line.getBoundingClientRect();
       sheet.scrollTop += r.top + mark.part * r.height - middle();
     }
-    pending = true;
-    remember();
-    clearTimeout(timer);
-    timer = setTimeout(send, 400); // plusieurs touchers de suite : un seul envoi
+    setting.set(size);
   }
-
-  // ---------- Enregistrement dans le profil ----------
-  function send() {
-    clearTimeout(timer);
-    timer = null;
-    if (!pending || sending) return;
-    sending = true;
-    var sent = size;
-    fetch('/profile/play-text-size', {
-      method: 'POST', credentials: 'same-origin', keepalive: true,
-      headers: { 'Accept': 'application/json' },
-      body: new URLSearchParams({ csrf: group.dataset.csrf, size: sent })
-    }).then(function (res) {
-      // Connexion expirée : la redirection mène à une page HTML.
-      return res.ok ? res.json() : null;
-    }).then(function (data) {
-      sending = false;
-      if (!data || data.size !== sent) return; // renvoyé au prochain morceau
-      known = data.time;
-      pending = size !== sent;
-      remember();
-      if (pending) send();
-    }).catch(function () { sending = false; });
-  }
-  window.addEventListener('online', send);
-  window.addEventListener('pagehide', send);
 
   // ---------- Commandes ----------
   Array.prototype.forEach.call(steps, function (b) {
@@ -131,6 +80,4 @@
 
   apply();
   show();
-  remember();
-  send();
 })();

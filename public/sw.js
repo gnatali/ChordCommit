@@ -13,14 +13,14 @@
 // Pages : réseau d'abord ; si la page complète n'est pas là au bout de
 // 3 secondes, la copie locale est affichée et mise à jour en arrière-plan.
 // Les POST ne sont jamais mis en cache.
-var VERSION = '70'; // à augmenter avec les ?v= de index.php
+var VERSION = '71'; // à augmenter avec les ?v= de index.php
 var DELAI_RESEAU = 3000;
 var ASSETS = 'partitions-assets';
 var PAGES = 'partitions-pages-';
 var ETAT = 'partitions-etat';
 var CLE_COMPTE = '/__compte-hors-ligne';
 var EN_TETE_COMPTE = 'X-Hors-Ligne-Compte';
-var VERSIONNES = ['/assets/style.css', '/assets/play.js', '/assets/play-text-size.js', '/assets/set-song-picker.js', '/assets/set-offline.js', '/assets/set-order.js',
+var VERSIONNES = ['/assets/style.css', '/assets/play.js', '/assets/play-setting.js', '/assets/play-text-size.js', '/assets/set-song-picker.js', '/assets/set-offline.js', '/assets/set-order.js',
   '/assets/set-print.js', '/assets/set-print.css'];
 var CORE = VERSIONNES.map(function (p) { return p + '?v=' + VERSION; })
   .concat(['/assets/favicon.svg', '/manifest.webmanifest']);
@@ -280,9 +280,9 @@ self.addEventListener('fetch', function (e) {
   var url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
   if (e.request.method !== 'GET') {
-    // La taille du texte est gardée sur l'appareil : inutile d'attendre le
-    // réseau au morceau suivant, en plein concert.
-    if (url.pathname !== '/profile/play-text-size') ecriture = Date.now();
+    // Les réglages du mode Jouer sont gardés sur l'appareil : inutile
+    // d'attendre le réseau au morceau suivant, en plein concert.
+    if (!/^\/profile\/play-(text-size|scroll-mode)$/.test(url.pathname)) ecriture = Date.now();
     if (url.pathname === '/logout' && e.request.mode === 'navigate') {
       // Redirection reçue = déconnexion faite. Sans réseau, le compte reste
       // connecté : ne pas perdre les partitions du concert.

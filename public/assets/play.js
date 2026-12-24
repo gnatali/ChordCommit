@@ -1,5 +1,6 @@
 // Mode Jouer, aligné sur l'espace Muse : barre compacte en pictogrammes,
-// défilement fractionnaire (9 à 90 px/s, vitesses 1/10 à 10/10), métronome
+// défilement fractionnaire (9 à 90 px/s, vitesses 1/10 à 10/10, ou selon la
+// durée du morceau), métronome
 // sur une ligne (1er temps accentué, 4 points). Plein écran : API native
 // du navigateur (site ouvert dans Chrome, masque la barre d'adresse) avec
 // repli automatique sur la surcouche interne si elle est refusée/absente,
@@ -38,6 +39,67 @@
   document.getElementById('speed-down').addEventListener('click', function () { setSpeed(speed() - 1); });
   document.getElementById('speed-up').addEventListener('click', function () { setSpeed(speed() + 1); });
   showSpeed();
+
+  // Mode de défilement choisi par le membre : à vitesse réglable, ou selon la
+  // durée du morceau. Sans durée renseignée, la vitesse sert de repli et le
+  // choix du membre ne change pas.
+  var modeBtn = document.getElementById('scroll-mode');
+  var positionInput = document.getElementById('scroll-position');
+  var elapsedLabel = document.getElementById('scroll-elapsed');
+  var durationLabel = document.getElementById('duration-label');
+  var modeName = document.getElementById('scroll-mode-name');
+  var modeSetting = window.playSetting('play-scroll-mode', 'mode', modeBtn.dataset.mode,
+    function (v) { return v === 'speed' || v === 'duration'; });
+  var mode = modeSetting.get();
+  function duration() { return parseInt(sheet.dataset.duration, 10) || 0; }
+  function timed() { return mode === 'duration' && duration() > 0; }
+  function scrollRange() { return Math.max(1, sheet.scrollHeight - sheet.clientHeight); }
+  function clock(s) { return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
+  // En pixels par seconde. Selon la durée : la première ligne quitte le milieu
+  // à 0:00, la dernière y arrive à la fin, quelle que soit la taille du texte.
+  function rate() {
+    return timed() ? scrollRange() / duration() : speed() * 9 * (window.playScrollFactor || 1);
+  }
+  function showPosition() {
+    if (!timed()) return;
+    var part = Math.min(1, sheet.scrollTop / scrollRange());
+    var s = scrollRange() - sheet.scrollTop < 1 ? duration() : Math.floor(part * duration());
+    if (elapsedLabel.textContent !== clock(s)) {
+      elapsedLabel.textContent = clock(s);
+      positionInput.setAttribute('aria-valuetext', clock(s) + ' sur ' + clock(duration()));
+    }
+    positionInput.value = s;
+    positionInput.style.setProperty('--speed-fill', (part * 100).toFixed(2) + '%');
+  }
+  function showMode() {
+    controls.classList.toggle('scroll-timed', timed());
+    positionInput.max = duration();
+    var missing = mode === 'duration' && !timed();
+    modeName.textContent = timed() ? 'Durée' : missing ? 'Sans durée' : 'Vitesse';
+    speedLabel.hidden = timed();
+    durationLabel.hidden = !timed();
+    durationLabel.textContent = clock(duration());
+    modeBtn.title = missing ? 'Durée non renseignée : défilement à vitesse réglable'
+      : timed() ? 'Passer à la vitesse réglable' : 'Passer au défilement selon la durée';
+    modeBtn.setAttribute('aria-label', 'Mode de défilement : ' + (missing ? 'durée, non renseignée pour ce morceau'
+      : timed() ? 'durée du morceau, ' + clock(duration()) : 'vitesse réglable'));
+    elapsedLabel.textContent = '';
+    showPosition();
+  }
+  modeBtn.addEventListener('click', function () {
+    mode = mode === 'duration' ? 'speed' : 'duration';
+    modeSetting.set(mode);
+    showMode();
+  });
+  positionInput.addEventListener('input', function () {
+    sheet.scrollTop = positionInput.value / duration() * scrollRange();
+    if (scrolling) syncManual();
+    showPosition();
+  });
+  sheet.addEventListener('scroll', showPosition, { passive: true });
+  window.addEventListener('resize', showPosition);
+  window.addEventListener('play-song-change', showMode);
+  showMode();
 
   function refreshFloat() {
     // Jouer/pause et réduire : toujours présents en plein écran.
@@ -83,7 +145,7 @@
       return;
     }
     if (last !== null) {
-      pos += speed() * 9 * (window.playScrollFactor || 1) * (ts - last) / 1000; // fractionnaire, aucun arrondi par image
+      pos += rate() * (ts - last) / 1000; // fractionnaire, aucun arrondi par image
       lastWritten = pos;
       sheet.scrollTop = pos;
       if (pos >= sheet.scrollHeight - sheet.clientHeight) { stopScroll(); return; }
@@ -330,6 +392,7 @@
       while (from[0].nextElementSibling !== from[1]) sheet.before(from[0].nextElementSibling);
       to[0].replaceWith(from[0]);
       sheet.replaceChildren.apply(sheet, Array.from(from[1].childNodes));
+      sheet.dataset.duration = from[1].dataset.duration || '';
       sheet.scrollTop = 0;
       tempoInput.value = from[2].value;
       to[3].replaceWith(from[3]);
@@ -341,7 +404,7 @@
       bindSetList();
       refreshNav();
       refreshFloat();
-      window.dispatchEvent(new Event('play-song-change')); // play-text-size.js
+      window.dispatchEvent(new Event('play-song-change')); // showMode, play-text-size.js
       say(document.getElementById('set-list-btn').textContent.replace('☰', '').trim()
         + ' · ' + document.querySelector('.play-title strong').textContent);
     }

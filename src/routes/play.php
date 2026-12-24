@@ -11,6 +11,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
     $capo = $song['capo'];
     $annotations = '';
     $setBar = $setList = $setFloat = '';
+    $duration = song_group_duration($song['uuid']);
     $close = '/songs/' . $song['uuid'];
     if (!empty($_GET['set']) && !empty($_GET['item'])) {
         $set = set_or_404((int)$_GET['set'], $user);
@@ -20,6 +21,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
             if ((int)$it['id'] === (int)$_GET['item']) {
                 $transpose = (int)$it['transpose_semitones'];
                 $capo = $it['capo'] !== null ? (int)$it['capo'] : $capo;
+                $duration = $it['effective_duration'];
                 $badges = [];
                 foreach ($it['configs'] as $c) {
                     $badges[] = '<span class="badge badge-member" style="background:'
@@ -41,12 +43,13 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
         }
     }
     $tempo = (int)($song['tempo'] ?: 80);
-    $textSize = (int)(member_or_404((int)$user['member_id'])['play_text_size'] ?? 100);
+    $member = member_or_404((int)$user['member_id']);
+    $textSize = (int)($member['play_text_size'] ?? 100);
     echo '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">'
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . e($song['title']) . ' — Jouer</title>'
-       . '<link rel="stylesheet" href="/assets/style.css?v=70">'
+       . '<link rel="stylesheet" href="/assets/style.css?v=71">'
        . '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"></head><body class="play">'
        . '<header class="play-head"><div class="play-title"><strong>' . e($song['title']) . '</strong> '
        . '<span class="muted">' . e($song['author'] ?? '') . '</span></div>'
@@ -62,7 +65,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . $annotations
        . chords_box_html(transpose_lyrics($song['lyrics'] ?? '', $transpose),
             $song['uuid'], false, false, $transpose)
-       . '<div id="sheet" class="sheet play-sheet" style="--text-size:' . $textSize / 100 . '">'
+       . '<div id="sheet" class="sheet play-sheet" style="--text-size:' . $textSize / 100 . '" data-duration="' . $duration . '">'
        . render_lyrics(transpose_lyrics($song['lyrics'] ?? '', $transpose)) . '</div>'
        . '<div id="metro-dots" aria-hidden="true"><span></span><span></span><span></span><span></span></div>'
        . $setFloat
@@ -70,18 +73,22 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<button id="reduce-btn" class="reduce-btn" type="button" aria-label="Quitter le plein écran" title="Quitter le plein écran">'
        . '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
        . '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>'
-       . '<footer class="play-controls" id="play-controls">' . $setBar
+       . '<footer class="play-controls" id="play-controls" data-rendered="' . time()
+       . '" data-account="' . e(offline_account_key($user)) . '" data-csrf="' . e(csrf_token()) . '">' . $setBar
        . '<div class="play-group">'
        . '<button id="scroll-btn" class="play-icon-btn primary" type="button" aria-label="Faire défiler tout seul" title="Faire défiler tout seul" aria-pressed="false">▶</button>'
-       . '<button id="speed-down" class="play-icon-btn" type="button" aria-label="Vitesse de défilement plus lente" title="Plus lent">−</button>'
-       . '<input id="scroll-speed" style="--speed-fill:22.222%" type="range" min="1" max="10" step="1" value="3" aria-label="Vitesse de défilement">'
-       . '<button id="speed-up" class="play-icon-btn" type="button" aria-label="Vitesse de défilement plus rapide" title="Plus rapide">+</button>'
-       . '<span id="speed-label" class="play-value" aria-live="polite">3/10</span>'
+       . '<button id="speed-down" class="play-icon-btn by-speed" type="button" aria-label="Vitesse de défilement plus lente" title="Plus lent">−</button>'
+       // Selon la durée du morceau : temps écoulé et position à la place de la vitesse (play.js).
+       . '<span id="scroll-elapsed" class="play-value by-time"></span>'
+       . '<input id="scroll-position" class="by-time" type="range" min="0" step="1" value="0" aria-label="Position dans le morceau">'
+       . '<input id="scroll-speed" class="by-speed" style="--speed-fill:22.222%" type="range" min="1" max="10" step="1" value="3" aria-label="Vitesse de défilement">'
+       . '<button id="speed-up" class="play-icon-btn by-speed" type="button" aria-label="Vitesse de défilement plus rapide" title="Plus rapide">+</button>'
+       . '<button id="scroll-mode" type="button" data-mode="' . e(play_scroll_mode($member)) . '"><small id="scroll-mode-name">Vitesse</small>'
+       . '<span id="speed-label" aria-live="polite">3/10</span><span id="duration-label" hidden></span></button>'
        . '<button id="text-size-btn" class="play-icon-btn" type="button" aria-expanded="false" aria-controls="text-size" aria-label="Taille du texte" title="Taille du texte">Aa</button>'
        . '</div>'
        // Sur téléphone, ce groupe s'ouvre avec le bouton « Aa » ; ailleurs, A− et A+ restent visibles.
-       . '<div class="play-group" id="text-size" role="group" aria-label="Taille du texte" data-size="' . $textSize
-       . '" data-rendered="' . time() . '" data-account="' . e(offline_account_key($user)) . '" data-csrf="' . e(csrf_token()) . '">'
+       . '<div class="play-group" id="text-size" role="group" aria-label="Taille du texte" data-size="' . $textSize . '">'
        . '<button class="play-icon-btn" type="button" data-step="-' . PLAY_TEXT_SIZE_STEP . '" aria-label="Réduire le texte" title="Réduire le texte">A−</button>'
        . play_text_size_range($textSize, 'id="text-size-range" aria-label="Taille du texte"')
        . '<span id="text-size-label" class="play-value" aria-live="polite">' . $textSize . ' %</span>'
@@ -97,7 +104,8 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<button id="fs-btn" class="play-icon-btn" type="button" aria-label="Plein écran, masquer les contrôles" title="Plein écran">⛶</button>'
        . '</div>'
        . '</footer>' . $setList
-       . '<script src="/assets/play-text-size.js?v=70"></script>'
-       . '<script src="/assets/play.js?v=70"></script></body></html>';
+       . '<script src="/assets/play-setting.js?v=71"></script>'
+       . '<script src="/assets/play-text-size.js?v=71"></script>'
+       . '<script src="/assets/play.js?v=71"></script></body></html>';
     exit;
 }

@@ -13,7 +13,7 @@ function photo_reading_html(int $id, int $pages): string
     return '<div class="photo-read" id="photo-read" data-url="/deposits/' . $id . '" data-pages="' . $pages . '">'
         . '<p role="status">Lecture des photos…</p><progress></progress>'
         . '<button type="button" hidden>Réessayer</button></div>'
-        . '<script src="/assets/photo-read.js?v=70" defer></script>';
+        . '<script src="/assets/photo-read.js?v=71" defer></script>';
 }
 
 /** Contrôle les mots reçus du navigateur. Null si la forme n'est pas la bonne. */
