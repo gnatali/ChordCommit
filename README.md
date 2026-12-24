@@ -23,6 +23,10 @@ données restent chez vous.
   ascenseur par lettre, filtres.
 - **Partitions publiques ou privées** par musicien : chacun voit les
   partitions du groupe plus les siennes ; l'administrateur voit tout.
+- **Corbeille** : une partition supprimée par son propriétaire ou
+  l'administrateur se restaure avec son historique, ses fichiers et sa
+  place dans les sets. Suppression refusée si un set partagé à venir ou
+  sans date la contient ; suppression définitive par l'administrateur.
 - **Éditeur visuel mot à mot** : toucher un mot (ou un fragment de mot)
   pour y poser un accord, suites d'accords sur un même mot, historique
   des versions restaurable, édition réservée au propriétaire et à

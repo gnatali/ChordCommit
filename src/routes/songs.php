@@ -168,7 +168,7 @@ if ($path === '/songs' && $method === 'GET') {
             'Crée une fiche vide, privée par défaut, puis ouvre l’éditeur '
             . 'pour saisir les paroles et placer les accords mot à mot. '
             . 'Pour partir d’un PDF ou DOCX, utilisez plutôt les dépôts.')
-        . '</p>'
+        . ' <a class="button" href="/songs/trash">Corbeille</a></p>'
         . '<form method="get" action="/songs" class="filters' . ($alphaIndex !== '' ? ' filters-indexed' : '') . '">' 
         . '<input name="q" placeholder="Titre ou auteur" value="' . e($q) . '">'
         . '<input name="year" placeholder="Année" size="5" value="' . e($year) . '">'
@@ -392,6 +392,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})$#', $path, $m) && $method === 'GET') {
         . ($canToggle
             ? ' <a class="button" href="/songs/' . e($song['uuid']) . '/edit">Éditer</a>'
               . ' <a class="button" href="/songs/' . e($song['uuid']) . '/versions">Historique</a>'
+              . ' <a class="button" href="/songs/' . e($song['uuid']) . '/trash">Supprimer</a>'
             : '')
         . ($song['video_url'] ? ' <a class="button" href="' . e($song['video_url']) . '" target="_blank" rel="noopener">Vidéo</a>' : '')
         . '</p>'

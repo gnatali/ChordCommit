@@ -2372,6 +2372,8 @@ check "lecture : correction signalée" "compris C" "$PAGE_LECTURE"
 curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&action=analyse" $RELIRE/relecture
 check "lecture : relancée à la demande" 'id="photo-read"' "$(curl -s -b $JAR $RELIRE/relecture)"
 
+. tests/corbeille_edition_capo_notes.sh
+
 # Service worker hors-ligne servi
 SW=$(curl -s $BASE/sw.js)
 check "service worker présent" "var VERSION = '73'" "$SW"

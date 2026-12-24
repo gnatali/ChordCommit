@@ -1,0 +1,77 @@
+<?php
+declare(strict_types=1);
+
+// Routes : corbeille des partitions. Inclus par public/index.php.
+
+if ($path === '/songs/trash' && $method === 'GET') {
+    $user = require_login();
+    $isAdmin = $user['role'] === 'admin';
+    $st = db()->prepare('SELECT s.uuid, s.title, s.author, s.deleted_at, m.display_name AS owner_name
+                           FROM partitions_songs s
+                           LEFT JOIN partitions_members m ON m.id = s.owner_member_id
+                          WHERE s.deleted_at IS NOT NULL' . ($isAdmin ? '' : ' AND s.owner_member_id = ?') . '
+                          ORDER BY s.deleted_at DESC, s.title');
+    $st->execute($isAdmin ? [] : [(int)$user['member_id']]);
+    $rows = '';
+    foreach ($st->fetchAll() as $s) {
+        $infos = array_filter([(string)$s['author'], $isAdmin ? (string)$s['owner_name'] : '',
+            'supprimée le ' . date('d/m/Y', strtotime($s['deleted_at']))]);
+        $rows .= '<li><strong>' . e($s['title']) . '</strong> <span class="muted">' . e(implode(' · ', $infos)) . '</span>'
+            . '<div class="actions compact">' . song_trash_button($s['uuid'], 'untrash', 'Restaurer', 'small')
+            . ($isAdmin ? ' ' . song_trash_button($s['uuid'], 'purge', 'Supprimer définitivement', 'small danger-btn',
+                'Effacer définitivement « ' . $s['title'] . ' », son historique et ses fichiers ? Impossible à annuler.') : '')
+            . '</div></li>';
+    }
+    layout('Corbeille', '<p class="set-back"><a href="/songs">‹ Partitions</a></p><h1>Corbeille</h1>'
+        . '<p class="muted">Une partition restaurée retrouve ses paroles, son historique, ses fichiers et sa place dans les sets.</p>'
+        . '<ul class="songs">' . ($rows ?: '<li class="muted">La corbeille est vide.</li>') . '</ul>', $user);
+    exit;
+}
+
+if (preg_match('#^/songs/([0-9a-f-]{36})/trash$#', $path, $m) && in_array($method, ['GET', 'POST'], true)) {
+    $user = require_login();
+    if ($method === 'POST') {
+        csrf_check();
+    }
+    $song = song_or_404($m[1], $user);
+    if (!can_edit_song($song, $user)) {
+        http_response_code(403);
+        exit('Suppression réservée au propriétaire et à l’administrateur.');
+    }
+    if ($method === 'POST' && trash_song($song, $user)) {
+        flash('« ' . $song['title'] . ' » est dans la corbeille : vous pouvez la restaurer.');
+        redirect('/songs/trash');
+    }
+    // Page de confirmation, ou refus : un set à venir contient la partition.
+    $sets = song_trash_sets($song['uuid'], $user);
+    $list = fn(array $names): string => '<ul><li>' . implode('</li><li>', array_map('e', $names)) . '</li></ul>';
+    $back = '<a class="button" href="/songs/' . e($song['uuid']) . '">' . ($sets['blocking'] !== [] ? 'Retour à la partition' : 'Annuler') . '</a>';
+    if ($sets['blocking'] !== []) {
+        http_response_code($method === 'POST' ? 409 : 200);
+        $body = '<p class="flash flash-error" role="alert">Suppression impossible : cette partition est dans un set partagé '
+            . 'à venir ou sans date. Retirez-la d’abord de :</p>' . $list($sets['blocking']) . '<p>' . $back . '</p>';
+    } else {
+        $body = '<p>Elle ne sera plus dans la liste des partitions, mais restera dans la corbeille : vous pourrez la restaurer.</p>'
+            . ($sets['named'] !== [] ? '<p>Dans ces sets, elle sera marquée « supprimé du répertoire » :</p>' . $list($sets['named']) : '')
+            . ($sets['hidden'] > 0 ? '<p>Elle figure aussi dans le set privé d’un autre musicien, qui ne pourra plus la jouer.</p>' : '')
+            . '<div class="actions">' . song_trash_button($song['uuid'], 'trash', 'Mettre à la corbeille', 'danger-btn') . ' ' . $back . '</div>';
+    }
+    layout('Supprimer ' . $song['title'], '<h1>Supprimer « ' . e($song['title']) . ' » ?</h1>' . $body, $user);
+    exit;
+}
+
+if (preg_match('#^/songs/([0-9a-f-]{36})/(untrash|purge)$#', $path, $m) && $method === 'POST') {
+    $user = $m[2] === 'purge' ? require_admin() : require_login();
+    csrf_check();
+    $song = trashed_song_or_404($m[1], $user);
+    if ($m[2] === 'purge') {
+        flash(purge_song($song, $user)
+            ? '« ' . $song['title'] . ' » est supprimée définitivement.'
+            : 'Suppression définitive impossible : un set contient encore « ' . $song['title'] . ' ».');
+        redirect('/songs/trash');
+    }
+    db()->prepare('UPDATE partitions_songs SET deleted_at = NULL WHERE uuid = ?')->execute([$song['uuid']]);
+    journal((int)$user['id'], 'song.untrash', 'song', $song['uuid'], ['title' => $song['title']]);
+    flash('« ' . $song['title'] . ' » est restaurée.');
+    redirect('/songs/' . $song['uuid']);
+}

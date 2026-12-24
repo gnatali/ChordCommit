@@ -180,9 +180,10 @@ function set_duration_text(int $seconds, int $missing): string
     return implode(' + ', $parts);
 }
 
-/** @return array{0:int, 1:int} durée connue en secondes, morceaux sans durée */
+/** @return array{0:int, 1:int} durée connue en secondes, morceaux sans durée ; ceux de la corbeille ne comptent pas */
 function set_durations(array $items): array
 {
+    $items = set_playable($items);
     $known = array_filter(array_column($items, 'effective_duration'), fn($d) => $d !== null);
     return [(int)array_sum($known), count($items) - count($known)];
 }
@@ -346,7 +347,7 @@ function set_infos_text(array $set, array $items): string
     return implode(' · ', array_filter([
         set_date_text($set['event_date']),
         (string)($set['place'] ?? ''),
-        set_count_text(count($items), $seconds, $missing),
+        set_count_text(count(set_playable($items)), $seconds, $missing),
         $set['visibility'] === 'shared' ? 'partagé' : 'privé',
         $set['status'] === 'final' ? 'figé' : 'brouillon',
     ], fn($x) => $x !== ''));

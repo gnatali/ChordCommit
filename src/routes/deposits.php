@@ -9,9 +9,11 @@ if ($path === '/deposits' && $method === 'GET') {
     $isAdmin = $user['role'] === 'admin';
     // Le déposant voit ses dépôts (hors ceux retirés de sa liste une fois
     // finalisés) ; l'administrateur voit tous les dépôts, retirés compris.
-    $sql = 'SELECT d.*, m.display_name AS depositor, r.edited_at AS draft_edited_at FROM partitions_deposits d
+    $sql = 'SELECT d.*, m.display_name AS depositor, r.edited_at AS draft_edited_at,
+                   s.deleted_at AS song_deleted_at FROM partitions_deposits d
               LEFT JOIN partitions_deposit_drafts r ON r.deposit_id = d.id
               LEFT JOIN partitions_users u ON u.id = d.user_id
+              LEFT JOIN partitions_songs s ON s.uuid = d.song_uuid
               JOIN partitions_members m ON m.id = COALESCE(d.member_id, u.member_id)'
          . ($isAdmin ? '' : ' WHERE COALESCE(d.member_id, u.member_id) = ? + 0 AND d.dismissed_at IS NULL')
          . ' ORDER BY d.deposited_at DESC';
@@ -116,7 +118,7 @@ if ($path === '/deposits' && $method === 'GET') {
                . ($isAdmin && !empty($d['dismissed_at'])
                     ? ' <span class="muted">· retiré de la liste du déposant le '
                       . e($fmtFr($d['dismissed_at'], false)) . '</span>' : '')
-               . ($d['status'] === 'integre' && $d['song_uuid']
+               . ($d['status'] === 'integre' && $d['song_uuid'] && $d['song_deleted_at'] === null
                     ? ' · <a href="/songs/' . e($d['song_uuid']) . '">Voir la fiche</a>' : '')
                . '</div>'
                . ($isAdmin && $d['status'] === 'a_relire'

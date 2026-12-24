@@ -8,7 +8,7 @@ if ($path === '/sets' && $method === 'GET') {
     $user = require_login();
     // Nombre et durée agrégés en SQL, avec les mêmes règles que set_items()
     // et can_view_song() : durée adaptée sinon de référence, privées non
-    // visibles du lecteur exclues.
+    // visibles du lecteur et partitions de la corbeille exclues.
     $isAdmin = $user['role'] === 'admin';
     $st = db()->prepare(
         "SELECT s.*, t.item_count, t.total_duration, t.missing_count FROM partitions_sets s
@@ -17,7 +17,7 @@ if ($path === '/sets' && $method === 'GET') {
                              SUM(CASE WHEN COALESCE(i.duration_override_seconds, g.duration_seconds) IS NULL
                                       THEN 1 ELSE 0 END) AS missing_count
                         FROM partitions_set_items i
-                        JOIN partitions_songs so ON so.uuid = i.song_uuid
+                        JOIN partitions_songs so ON so.uuid = i.song_uuid AND so.deleted_at IS NULL
                         LEFT JOIN partitions_song_group g ON g.song_uuid = i.song_uuid
                        " . ($isAdmin ? '' : "WHERE so.visibility <> 'private' OR so.owner_member_id = ?") . "
                        GROUP BY i.set_id) t ON t.set_id = s.id
