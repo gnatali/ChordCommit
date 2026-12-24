@@ -35,7 +35,8 @@ données restent chez vous.
 - **Mode « Jouer »** : plein écran, défilement automatique à vitesse réglable
   ou selon la durée du morceau (choix gardé dans le profil),
   première et dernière ligne au milieu de l'écran,
-  taille du texte réglable et gardée dans le profil, métronome, écran
+  taille du texte réglable et gardée dans le profil, métronome (bouton ♩
+  avec le tempo sur téléphone, réglages visibles ailleurs), écran
   gardé allumé en plein écran ou non (Wake Lock), liste du set par-dessus la partition et titre suivant annoncé.
 - **Hors-ligne en concert** : bouton « Préparer le set hors-ligne » sur
   chaque set, pages visitées gardées aussi. Réseau d'abord, copie locale

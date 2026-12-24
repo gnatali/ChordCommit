@@ -36,7 +36,8 @@ function makeEl(id) {
 const ids = ['sheet', 'play-controls', 'scroll-btn', 'float-pause', 'scroll-speed',
   'speed-label', 'fs-btn', 'reduce-btn', 'speed-down', 'speed-up',
   'scroll-mode', 'scroll-mode-name', 'duration-label', 'scroll-elapsed', 'scroll-position',
-  'metro-btn', 'metro-tempo', 'metro-dots', 'tempo-down', 'tempo-up'];
+  'metro-btn', 'metro-tempo', 'metro-dots', 'tempo-down', 'tempo-up',
+  'metro', 'metro-range', 'metro-open', 'metro-open-tempo', 'metro-word', 'text-size-btn'];
 const els = {};
 ids.forEach(id => { els[id] = makeEl(id); });
 els['metro-dots'].children = [makeEl('d1'), makeEl('d2'), makeEl('d3'), makeEl('d4')];

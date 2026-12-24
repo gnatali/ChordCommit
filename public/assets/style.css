@@ -134,8 +134,6 @@ button.play-icon-btn.active { background: #8a5a00; border-color: #c98a12; color:
   box-sizing: border-box; width: 20px; height: 20px; border-radius: 50%;
   background: #f7f3e8; border: 2px solid #c98a12;
   box-shadow: 0 1px 4px rgba(0,0,0,.45); }
-.play-controls input[type="number"] { width: 62px; display: inline-block; margin: 0;
-  padding: 8px 4px; text-align: center; font-size: 17px; }
 .play-value { min-width: 42px; text-align: center; font-weight: 700; font-size: 16px; }
 .play-unit { font-size: 15px; color: #aab0bd; }
 #metro-dots { position: fixed; top: 10px; left: 12px; display: none; gap: 8px; z-index: 30;
@@ -188,7 +186,6 @@ button.float-nav svg { width: 28px; height: 28px; display: block; }
 @media (max-width: 560px) {
   .play-sheet { font-size: calc(22px * var(--text-size, 1)); }
   .play-controls { justify-content: center; }
-  .play-controls input[type="range"] { width: 76px; }
   .play-title { font-size: 16px; }
 }
 
@@ -845,15 +842,52 @@ button.photo-corner::after { content: ""; position: absolute; inset: 11px; borde
 .play-controls button#scroll-mode { flex: 0 0 auto; width: 74px; height: 44px; padding: 0; text-align: center;
   font-size: 16px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
 #scroll-mode small { display: block; color: #ffd479; font-size: 13px; font-weight: 400; }
-@media (max-width: 560px) { .play-controls input[type="range"]#scroll-position { width: 128px; } }
-@media (max-width: 370px) {
-  .play-controls input[type="range"]#scroll-speed { width: 60px; }
-  .play-controls input[type="range"]#scroll-position { width: 112px; }
-}
-@media (max-width: 340px) {
-  .play-controls .play-group { gap: 4px; }
-  .play-controls input[type="range"]#scroll-speed { width: 44px; }
-  .play-controls input[type="range"]#scroll-position { width: 94px; }
-}
+@media (max-width: 340px) { .play-controls .play-group { gap: 4px; } }
 .scroll-choice { margin: 0 0 18px; }
 .scroll-choice p { margin: 0 0 4px; }
+
+/* Métronome sur le modèle de la taille du texte (v73). Téléphone, debout ou
+   couché : un bouton qui ouvre une rangée ; ailleurs : réglages toujours visibles. */
+.play-controls #metro-tempo { width: 40px; height: 44px; min-height: 0; margin: 0; padding: 8px 0; text-align: center; border: 0; background: none; color: #fff;
+  font-size: 16px; font-weight: 700; appearance: textfield; -moz-appearance: textfield; }
+#metro-tempo::-webkit-inner-spin-button, #metro-tempo::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+#metro .tempo-value { display: flex; align-items: center; }
+#metro-open, #metro-range, #metro-word { display: none; }
+#metro-open { position: relative; flex-direction: column; line-height: 1; font-weight: 700; }
+.metro-note { font-size: 26px; line-height: 1; }
+#metro-open small { font-size: 20px; line-height: .8; color: #ffd479; }
+#metro-open span { font-size: 15px; margin-top: 2px; }
+#metro-open[aria-expanded="true"] { background: #8a5a00; border-color: #c98a12; color: #fff; }
+/* Métronome en marche, rangée fermée ou non : pastille sur le bouton. */
+#metro-open.running::after { content: ""; position: absolute; top: -5px; right: -5px; width: 14px; height: 14px;
+  border-radius: 50%; background: #ff7043; border: 2px solid #1d2026; }
+@media (max-width: 560px), (max-height: 500px) {
+  button#metro-open { display: inline-flex; }
+  #metro { display: none; }
+  #metro.open { display: flex; flex: 1 1 100%; min-width: 0; order: -1; justify-content: center;
+    padding-bottom: 6px; border-bottom: 1px solid #3a3f4a; }
+  .play-controls #metro #metro-range { display: inline-block; flex: 1 1 60px; min-width: 40px; max-width: 320px; }
+  #metro .tempo-value { order: 1; }
+  #metro button#metro-btn { order: 2; width: 84px; font-size: 15px; font-weight: 700; }
+  #metro-word { display: inline; }
+  .metro-note { display: none; }
+}
+@media (max-width: 560px) {
+  /* Une seule rangée : − et + suffisent pour la vitesse, le bouton porte le tempo. */
+  .play-controls #scroll-speed, .play-head .tempo-badge { display: none; }
+  /* Rangée pleine largeur : le bouton Vitesse / Durée garde sa place. */
+  .play-controls .play-group { flex: 1 1 100%; }
+  button#speed-down, button#speed-up { flex: 1 1 40px; }
+  .play-controls input[type="range"]#scroll-position { flex: 1 1 60px; width: 60px; }
+}
+@media (max-width: 340px) {
+  .play-controls button.play-icon-btn { width: 40px; }
+  #metro button#metro-btn { width: 72px; }
+  #metro .play-unit { display: none; }
+}
+/* Téléphone couché : les accords cèdent la place, sinon la rangée ouverte
+   pousse le bas de la barre hors de l'écran. */
+@media (max-height: 500px) {
+  body.play details.chords-box { min-height: 0; overflow-y: auto; }
+  .play-head, .play-controls { flex-shrink: 0; }
+}
