@@ -44,14 +44,28 @@ function editor_chord_split_parts(string $chord): ?array
     return $parts;
 }
 
-/** Ligne de titre de section (même règle que render_lyrics). */
+/**
+ * Titre de section d'une ligne, sans ses #, ou null. Règle commune à
+ * l'éditeur, à l'affichage et au PDF : « ## Titre » quel que soit le titre,
+ * ou une ligne commençant par un mot de section connu.
+ */
+function lyrics_section_title(string $line): ?string
+{
+    if (str_contains($line, '[')) {
+        return null;
+    }
+    $text = trim($line);
+    $marked = preg_match('/^#{1,6}\s/', $text);
+    $title = trim((string)preg_replace('/^#{1,6}\s*/', '', $text));
+    $known = preg_match(
+        '/^(intro|couplet|verse|refrain|chorus|bridge|pont|outro|interlude|pré-refrain|pre-refrain|solo|break)\b.*$/iu',
+        $title);
+    return $title !== '' && ($marked || $known) ? $title : null;
+}
+
 function editor_is_section_line(string $line): bool
 {
-    $clean = trim((string)preg_replace('/^#{1,6}\s*/', '', trim($line)));
-    return !str_contains($line, '[')
-        && (bool)preg_match(
-            '/^(intro|couplet|verse|refrain|chorus|bridge|pont|outro|interlude|pré-refrain|pre-refrain|solo|break)\b.*$/iu',
-            $clean);
+    return lyrics_section_title($line) !== null;
 }
 
 /** Ligne d'accords sans paroles (même règle que render_lyrics). */
@@ -61,7 +75,7 @@ function editor_is_chord_only_line(string $line): bool
         return false;
     }
     $without = preg_replace('/\[[^\]]+\]/', '', $line);
-    return (bool)preg_match('/^[\s\|\:\/\\\\x×%–—\.\(\)0-9-]*$/u', (string)$without);
+    return (bool)preg_match('/^[\s\|\:\/\\\\xX×%–—\.\(\)0-9-]*$/u', (string)$without);
 }
 
 /** Crochets en attente collés les uns aux autres, sans espace ? */

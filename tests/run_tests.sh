@@ -257,7 +257,7 @@ check "blocs : script dépliage" 'closest(".block-toggle")' "$FICHE"
 # Formulaires v51/v52 : grilles esprit POC, champs courts en ligne, alignés en bas
 check "formulaires : grille annotations" 'class="form-grid"' "$FICHE"
 check_before "formulaires : années avant commentaires (POC)" "Année d’ajout" "Commentaires du groupe" "$FICHE"
-check "formulaires : assets v62" 'style.css?v=62' "$FICHE"
+check "formulaires : assets v63" 'style.css?v=63' "$FICHE"
 CSS=$(curl -s $BASE/assets/style.css)
 check "formulaires v52 : champs alignés en bas" 'align-content: space-between' "$CSS"
 check "formulaires v52 : grille étirée" 'align-items: stretch' "$CSS"
@@ -394,7 +394,7 @@ check_absent "set : plus de surcharge percussion" "Surcharge percussion" "$SETPA
 check "tonalité transposée dans le set" ">A<" "$SETPAGE"
 check "note libre du set" "Intro slide" "$SETPAGE"
 check "ajout set : formulaire recherche par complétion" 'class="set-add-song-form"' "$SETPAGE"
-check "ajout set : script de complétion v62" '/assets/set-song-picker.js?v=62' "$SETPAGE"
+check "ajout set : script de complétion v63" '/assets/set-song-picker.js?v=63' "$SETPAGE"
 check "ajout set : aide saisie titre/auteur" 'la liste se filtre en direct' "$SETPAGE"
 check "ajout set : repli select sans JS" '<select name="song_uuid" required>' "$SETPAGE"
 check "ajout set : partie inchangée" '<select name="part_id">' "$SETPAGE"
@@ -473,7 +473,7 @@ printf '%%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%%%EOF\n' > /tmp/depot.pdf
 TOKEN=$(csrf $JAR2 /deposits/new)
 curl -s -b $JAR2 -o /dev/null -F "csrf=$TOKEN" -F "file=@/tmp/depot.pdf;type=application/pdf" \
   -F "title=I Feel Fine" -F "author=The Beatles" -F "duration=2:20" -F "config_label=Cajon" $BASE/deposits/new
-check "dépôt en attente de récupération visible" "En attente de récupération" "$(curl -s -b $JAR2 $BASE/deposits)"
+check "dépôt en attente de relecture visible" "En attente de relecture" "$(curl -s -b $JAR2 $BASE/deposits)"
 check "e-mail immédiat à l'admin" "Nouveau dépôt" "$(cat storage/mail.log)"
 check "API dépôt : variante catalogue" '"config_label":"Cajon"' "$(curl -s -H 'X-Sync-Token: jeton-de-test-local' $BASE/api/sync/deposits)"
 check_absent "API dépôt : plus de percussion_label" "percussion_label" "$(curl -s -H 'X-Sync-Token: jeton-de-test-local' $BASE/api/sync/deposits)"
@@ -668,7 +668,7 @@ check "autre membre connecté" "Partitions" "$(curl -s -b $JAR3 $BASE/songs)"
 TOKEN=$(csrf $JAR2 /deposits/new)
 curl -s -b $JAR2 -o /dev/null -F "csrf=$TOKEN" -F "file=@/tmp/depot.pdf;type=application/pdf" \
   -F "title=Annulable" -F "author=Quelquun" $BASE/deposits/new
-check "dépôt annulable : état en attente" "En attente de récupération" "$(curl -s -b $JAR2 $BASE/deposits)"
+check "dépôt annulable : état en attente" "En attente de relecture" "$(curl -s -b $JAR2 $BASE/deposits)"
 check "dépôt annulable : poubelle active" 'class="trash-btn" title="Annuler le dépôt"' "$(curl -s -b $JAR2 $BASE/deposits)"
 check "dépôt : titre lien de téléchargement" 'href="/deposits/2/download"' "$(curl -s -b $JAR2 $BASE/deposits)"
 check_absent "dépôt : plus de bouton télécharger" '>Télécharger le fichier déposé<' "$(curl -s -b $JAR2 $BASE/deposits)"
@@ -704,7 +704,7 @@ check "dépôt récupéré : poubelle grisée" "trash-btn is-disabled" "$(curl -
 check "dépôt récupéré : message du pourquoi au clic" "Déjà récupéré par Muse, en relecture : annulation impossible" "$(curl -s -b $JAR2 $BASE/deposits)"
 TOKEN=$(csrf $JAR2 /deposits)
 curl -s -b $JAR2 -o /dev/null -d "csrf=$TOKEN" $BASE/deposits/3/cancel
-check "annulation après récupération refusée" "déjà été récupéré" "$(curl -s -b $JAR2 $BASE/deposits)"
+check "annulation après récupération refusée" "déjà en relecture ou traité" "$(curl -s -b $JAR2 $BASE/deposits)"
 check "dépôt récupéré toujours dans l'API" "Recupere" \
   "$(curl -s -H 'X-Sync-Token: jeton-de-test-local' $BASE/api/sync/deposits)"
 check "API dépôts : retrieved_at exposé" "retrieved_at" \
@@ -721,7 +721,7 @@ check "doublon bibliothèque : choix mise à jour" "C’est une mise à jour de 
 check "doublon bibliothèque : choix autre version" "C’est une autre version / un autre morceau" "$SCREEN"
 TOKEN=$(echo "$SCREEN" | grep -o 'name="csrf" value="[a-f0-9]*"' | head -1 | sed 's/.*value="//;s/"//')
 curl -s -b $JAR2 -o /dev/null -d "csrf=$TOKEN&choice=song:$UUID" $BASE/deposits/confirm
-check "mise à jour déclarée : état page Dépôts" "Mise à jour de « Tulsa Time » — en attente de récupération" "$(curl -s -b $JAR2 $BASE/deposits)"
+check "mise à jour déclarée : état page Dépôts" "Mise à jour de « Tulsa Time » — en attente de relecture" "$(curl -s -b $JAR2 $BASE/deposits)"
 API_DEPS=$(curl -s -H 'X-Sync-Token: jeton-de-test-local' $BASE/api/sync/deposits)
 check "API : update_of_song_uuid exposé" "\"update_of_song_uuid\":\"$UUID\"" "$API_DEPS"
 check "API : declared_update exposé" '"declared_update":true' "$API_DEPS"
@@ -1856,7 +1856,7 @@ SUITE=$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=$IC")
 check "ajout : morceau confirmé" "» ajouté à Set 2." "$SUITE"
 check "ajout : même partie proposée ensuite" "<option value=\"$O2\" selected>" "$SUITE"
 check_absent "ajout : morceau d'un autre set non annoncé" "set-added" "$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=1")"
-check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=62' "$SUITE"
+check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=63' "$SUITE"
 check "set édition : flèches de secours sans JavaScript" 'class="inline set-move"' "$SUITE"
 revision() { sql "SELECT revision FROM partitions_sets WHERE id=$S_ORD"; }
 ordre_set() { php -r '$p=require "tests/base_test.php"; foreach($p->query("SELECT part_id,id FROM partitions_set_items WHERE set_id=".(int)$argv[1]." ORDER BY part_id,position,id") as $r) echo $r["part_id"],":",$r["id"]," ";' $S_ORD; }
@@ -2039,33 +2039,137 @@ check "oubli : anciennes demandes effacées" "=1=" "=$(sql "SELECT COUNT(*) FROM
 for i in $(seq 1 19); do oubli "ip$i@example.fr" > /dev/null; done
 check "oubli : limite par adresse IP" "429" "$(oubli ip20@example.fr)"
 
-# --- Analyse d'un dépôt ou d'un texte : aperçu réservé à l'administrateur ---
+# --- Relecture d'un dépôt sur le site, réservée à l'administrateur ---
+deposer() { # deposer fichier type titre [visibilité] -> numéro du dépôt
+  local t; t=$(csrf $JAR2 /deposits/new)
+  curl -s -b $JAR2 -o /dev/null -F "csrf=$t" -F "file=@$1;type=$2" -F "title=$3" -F "author=Auteur Inventé" \
+    -F "visibility=${4:-private}" $BASE/deposits/new
+  sql "SELECT MAX(id) FROM partitions_deposits"
+}
+champ() { grep -o "name=\"$2\" value=\"[^\"]*\"" <<<"$1" | head -1 | sed 's/.*value="//;s/"$//'; }
+relire() { # relire dépôt action page [champ=valeur…] : envoie le formulaire de la page
+  local n=$1 action=$2 page=$3 extra=(); shift 3
+  for x in "$@"; do extra+=(--data-urlencode "$x"); done
+  curl -s -w '\ncode=%{http_code} vers=%{redirect_url}' -b $JAR -c $JAR --data-urlencode "csrf=$(champ "$page" csrf)" \
+    -d "action=$action&revision=$(champ "$page" revision)&target_uuid=$(champ "$page" target_uuid)&target_revision=$(champ "$page" target_revision)" \
+    "${extra[@]}" $BASE/deposits/$n/relecture
+}
+fiche_champs() { local c out=(); for c in "$@"; do out+=("$(sql "SELECT $c FROM partitions_songs WHERE uuid='$FICHE_DEP'")"); done; echo "${out[*]}"; }
+PDF_TYPE=application/pdf
+DOCX_TYPE=application/vnd.openxmlformats-officedocument.wordprocessingml.document
+DEP=$(deposer tests/fixtures/partition-navigateur.pdf $PDF_TYPE "Rivière analysée")
+check "relecture : brouillon créé dès le dépôt" "Hardco[D]re ou tranquille" "$(sql "SELECT lyrics FROM partitions_deposit_drafts WHERE deposit_id=$DEP")"
+check "relecture : adresse dans l'e-mail à l'administrateur" "http://127.0.0.1:8791/deposits/$DEP/relecture" "$(cat storage/mail.log)"
+check "relecture : lien pour l'administrateur" "/deposits/$DEP/relecture" "$(curl -s -b $JAR $BASE/deposits)"
+check_absent "relecture : pas de lien pour le déposant" "/relecture" "$(curl -s -b $JAR2 $BASE/deposits)"
+check "relecture : refusée au déposant" "Réservé à l’administrateur" "$(curl -s -b $JAR2 $BASE/deposits/$DEP/relecture)"
+check "relecture : original refusé au déposant" "Réservé à l’administrateur" "$(curl -s -b $JAR2 $BASE/deposits/$DEP/original)"
+ORIGINAL=$(curl -s -D - -b $JAR $BASE/deposits/$DEP/original | head -c 1500 | tr -d '\0')
+check "relecture : original affiché dans la page" "X-Frame-Options: SAMEORIGIN" "$ORIGINAL"
+check "relecture : original en ligne" "Content-Disposition: inline" "$ORIGINAL"
+PAGE=$(curl -s -b $JAR -c $JAR $BASE/deposits/$DEP/relecture)
+check "relecture : accord au milieu d'un mot" "Hardco[D]re ou tranquille" "$PAGE"
+check "relecture : section affichée" '<div class="section">Couplet 1</div>' "$PAGE"
+check "relecture : ligne d'accords avec (2X) en majuscule" '<span class="bar">(2X)</span>' "$PAGE"
+check "relecture : bouton Publier sans fiche similaire" 'value="create" class="primary"' "$PAGE"
+check_absent "relecture : rien à remplacer" 'value="replace"' "$PAGE"
+check "relecture : ouvrir la page ne bloque pas l'annulation" "En attente de relecture" "$(curl -s -b $JAR2 $BASE/deposits | grep -A3 'Rivière analysée')"
+CORRIGE=(title="Rivière corrigée" author="Auteur Inventé" song_key=G capo=2 tempo=92 duration=3:05 "lyrics=## Strophe
+[C G]Eau vi[Em]ve" "tablature=e|--0--|")
+check "relecture : jeton CSRF exigé" "CSRF" "$(curl -s -b $JAR -d 'action=create' $BASE/deposits/$DEP/relecture)"
+R=$(relire $DEP save "$PAGE" "${CORRIGE[@]}" tempo=999)
+check "relecture : saisie invalide refusée" "code=422" "$R"
+check "relecture : saisie invalide conservée" "Rivière corrigée" "$R"
+check "relecture : brouillon enregistré" "code=302" "$(relire $DEP save "$PAGE" "${CORRIGE[@]}")"
+R=$(relire $DEP create "$PAGE" "${CORRIGE[@]}" title=Perime)
+check "relecture : onglet périmé refusé" "code=409" "$R"
+check "relecture : onglet périmé, saisie rendue" 'value="Perime"' "$R"
+check "relecture : onglet périmé, dépôt toujours à relire" "a_relire" "$(sql "SELECT status FROM partitions_deposits WHERE id=$DEP")"
+check "relecture : état vu par le déposant" "En relecture depuis le" "$(curl -s -b $JAR2 $BASE/deposits | grep -A3 'Rivière analysée')"
+TOKEN=$(csrf $JAR2 /deposits)
+curl -s -b $JAR2 -o /dev/null -d "csrf=$TOKEN" $BASE/deposits/$DEP/cancel
+check "relecture : annulation bloquée une fois commencée" "a_relire" "$(sql "SELECT status FROM partitions_deposits WHERE id=$DEP")"
+PAGE=$(curl -s -b $JAR -c $JAR $BASE/deposits/$DEP/relecture)
+check "relecture : suite collée séparée" "[C][G]Eau vi[Em]ve" "$PAGE"
+check "relecture : titre de section libre, sans dièses" '<div class="section">Strophe</div>' "$PAGE"
+relire $DEP analyse "$PAGE" > /dev/null
+PAGE=$(curl -s -b $JAR -c $JAR $BASE/deposits/$DEP/relecture)
+check "relecture : analyse relancée" "Hardco[D]re ou tranquille" "$PAGE"
+R=$(relire $DEP create "$PAGE" "${CORRIGE[@]}")
+FICHE_DEP=$(grep -o '[0-9a-f-]\{36\}$' <<<"$R")
+check "publication : redirige vers la fiche" "code=302 vers=$BASE/songs/$FICHE_DEP" "$R"
+check "publication : adresse fixe tirée du dépôt (UUID v5)" "=$(python3 -c "import uuid; print(uuid.uuid5(uuid.NAMESPACE_URL, 'traitement-des-depots-partitions:deposit:$DEP'))")=" "=$FICHE_DEP="
+check "publication : contenu, propriétaire et visibilité" "=Rivière corrigée G 2 92 3 private=" \
+  "=$(fiche_champs title song_key capo tempo owner_member_id visibility)="
+check "publication : liste d'accords" "=C G Em=" "=$(sql "SELECT chords FROM partitions_songs WHERE uuid='$FICHE_DEP'")="
+check "publication : durée" "=185=" "=$(sql "SELECT duration_seconds FROM partitions_song_group WHERE song_uuid='$FICHE_DEP'")="
+FICHE_PAGE=$(curl -s -b $JAR2 $BASE/songs/$FICHE_DEP)
+check "publication : visible du déposant, fichier joint" "partition-navigateur.pdf" "$FICHE_PAGE"
+check "publication : invisible des autres membres" "introuvable" "$(curl -s -b $JAR3 $BASE/songs/$FICHE_DEP)"
+check "publication : dépôt intégré et brouillon effacé" "=integre $FICHE_DEP 0=" "=$(sql "SELECT status FROM partitions_deposits WHERE id=$DEP") $(sql "SELECT song_uuid FROM partitions_deposits WHERE id=$DEP") $(sql "SELECT COUNT(*) FROM partitions_deposit_drafts WHERE deposit_id=$DEP")="
+check "publication : déposant prévenu" "« Rivière analysée » a été relue et publiée" "$(tail -5 storage/mail.log)"
+check "publication : second envoi sans effet" "code=302 vers=$BASE/deposits?finalises=1" "$(relire $DEP create "$PAGE" "${CORRIGE[@]}")"
+
+# Mise à jour de cette fiche par un DOCX : comparaison, conflit, remplacement
+TOKEN=$(csrf $JAR2 /songs/$FICHE_DEP)
+curl -s -b $JAR2 -o /dev/null -F "csrf=$TOKEN" -F "file=@tests/fixtures/partition-traitement-texte.docx;type=$DOCX_TYPE" $BASE/songs/$FICHE_DEP/update-deposit
+MAJ=$(sql "SELECT MAX(id) FROM partitions_deposits")
+PAGE=$(curl -s -b $JAR -c $JAR $BASE/deposits/$MAJ/relecture)
+check "relecture DOCX : brouillon" "dou[G]cement les tra[D]ces" "$PAGE"
+check "relecture DOCX : téléchargement proposé" "Télécharger l’original (DOCX)" "$PAGE"
+check "remplacement : bouton principal" 'value="replace" class="primary"' "$PAGE"
+check "remplacement : fiche actuelle affichée" "Eau</span>" "$PAGE"
+check "remplacement : ce qui changerait" "celle de la fiche serait effacée" "$PAGE"
+NOUVEAU=(title="Rivière corrigée" author="Auteur Inventé" song_key=D "lyrics=[D]Nouvelle version")
+sql_exec "UPDATE partitions_songs SET tempo=100 WHERE uuid='$FICHE_DEP'"
+R=$(relire $MAJ replace "$PAGE" "${NOUVEAU[@]}")
+check "remplacement : fiche modifiée entre-temps, refusé" "code=409" "$R"
+check "remplacement : corrections gardées après le refus" "[D]Nouvelle version" "$R"
+check "remplacement : fiche intacte après le refus" "[C][G]Eau vi[Em]ve" "$(sql "SELECT lyrics FROM partitions_songs WHERE uuid='$FICHE_DEP'")"
+check "remplacement : dépôt encore à relire" "a_relire" "$(sql "SELECT status FROM partitions_deposits WHERE id=$MAJ")"
+FAUX=$(sed "s/$(champ "$R" target_uuid)/$UUID/" <<<"$R")
+check "remplacement : autre fiche que celle comparée refusée" "code=409" "$(relire $MAJ replace "$FAUX" "${NOUVEAU[@]}")"
+sql_exec "UPDATE partitions_songs SET video_url='https://example.fr/v' WHERE uuid='$FICHE_DEP'"
+PAGE=$(curl -s -b $JAR -c $JAR $BASE/deposits/$MAJ/relecture)
+check "remplacement : accepté" "vers=$BASE/songs/$FICHE_DEP" "$(relire $MAJ replace "$PAGE" "${NOUVEAU[@]}")"
+check "remplacement : contenu, vidéo et propriétaire conservés" "=[D]Nouvelle version https://example.fr/v 3 private=" \
+  "=$(fiche_champs lyrics video_url owner_member_id visibility)="
+check "remplacement : version d'avant dans l'historique" "[C][G]Eau vi[Em]ve" "$(sql "SELECT lyrics FROM partitions_song_versions WHERE song_uuid='$FICHE_DEP' ORDER BY id DESC LIMIT 1")"
+check "remplacement : les deux fichiers sont joints" "=2=" "=$(sql "SELECT COUNT(*) FROM partitions_song_files WHERE song_uuid='$FICHE_DEP'")="
+
+# Doublon probable : garder les deux ; refus motivé ; fichier sans texte
 TOKEN=$(csrf $JAR2 /deposits/new)
-curl -s -b $JAR2 -o /dev/null -F "csrf=$TOKEN" -F "file=@tests/fixtures/partition-navigateur.pdf;type=application/pdf" \
-  -F "title=Rivière analysée" -F "author=Auteur Inventé" $BASE/deposits/new
-LISTE=$(curl -s -b $JAR $BASE/deposits)
-ANALYSE_URL=$(echo "$LISTE" | grep -o '/deposits/[0-9]*/analyse' | sort -t/ -k3 -n | tail -1)
-check "analyse : lien pour l'administrateur" "/analyse" "$ANALYSE_URL"
-check_absent "analyse : pas de lien pour le déposant" "/analyse" "$(curl -s -b $JAR2 $BASE/deposits)"
-check "analyse : refusée au déposant" "Réservé à l’administrateur" "$(curl -s -b $JAR2 "$BASE$ANALYSE_URL")"
-APERCU=$(curl -s -b $JAR "$BASE$ANALYSE_URL")
-check "analyse : accord au milieu d'un mot" "Hardco[D]re ou tranquille" "$APERCU"
-check "analyse : section affichée" '<div class="section">Couplet 1</div>' "$APERCU"
-check "analyse : auteur retrouvé" "Auteur lu : <strong>Auteur Inventé</strong>" "$APERCU"
-check "analyse : rien n'est récupéré ni publié" "En attente de récupération" "$(curl -s -b $JAR2 $BASE/deposits | grep -A3 'Rivière analysée')"
-check "analyse : PDF sans texte expliqué" "ne contient pas de texte" "$(curl -s -b $JAR $BASE/deposits/3/analyse)"
-TOKEN=$(csrf $JAR2 /deposits/new)
-curl -s -b $JAR2 -o /dev/null -F "csrf=$TOKEN" -F "file=@tests/fixtures/partition-traitement-texte.docx" \
-  -F "title=Brume analysée" -F "author=Auteur Inventé" $BASE/deposits/new
-DOCX_URL=$(curl -s -b $JAR $BASE/deposits | grep -o '/deposits/[0-9]*/analyse' | sort -t/ -k3 -n | tail -1)
-check "analyse : dépôt DOCX" "dou[G]cement les tra[D]ces" "$(curl -s -b $JAR "$BASE$DOCX_URL")"
+curl -s -b $JAR2 -c $JAR2 -o /dev/null -F "csrf=$TOKEN" -F "file=@tests/fixtures/partition-navigateur.pdf;type=$PDF_TYPE" -F "title=riviere corrigee" -F "author=Autre" -F "visibility=public" $BASE/deposits/new
+curl -s -b $JAR2 -c $JAR2 -o /dev/null -d "csrf=$TOKEN&choice=independent" $BASE/deposits/confirm
+DOUBLE=$(sql "SELECT MAX(id) FROM partitions_deposits")
+PAGE=$(curl -s -b $JAR -c $JAR $BASE/deposits/$DOUBLE/relecture)
+check "doublon : signalé" "Doublon probable" "$PAGE"
+R=$(relire $DOUBLE create "$PAGE" title="riviere corrigee" author=Autre "lyrics=[A]Autre")
+FICHE_DOUBLE=$(grep -o '[0-9a-f-]\{36\}$' <<<"$R")
+check "doublon : garder les deux, visibilité demandée" "public" "$(sql "SELECT visibility FROM partitions_songs WHERE uuid='$FICHE_DOUBLE'")"
+check "doublon : première fiche inchangée" "[D]Nouvelle version" "$(sql "SELECT lyrics FROM partitions_songs WHERE uuid='$FICHE_DEP'")"
+PRIVE=$(deposer /tmp/depot.pdf $PDF_TYPE "Page sans texte")
+PAGE=$(curl -s -b $JAR -c $JAR $BASE/deposits/$PRIVE/relecture)
+check "relecture : PDF sans texte expliqué" "ne contient pas de texte" "$PAGE"
+check "refus : motif obligatoire" "Le motif du refus est obligatoire" "$(relire $PRIVE refuse "$PAGE" "reason= ")"
+check "refus : accepté" "code=302" "$(relire $PRIVE refuse "$PAGE" "reason=Fichier <vide>")"
+check "refus : motif affiché au déposant" "Fichier &lt;vide&gt;" "$(curl -s -b $JAR2 "$BASE/deposits?finalises=1")"
+check "refus : motif envoyé par e-mail" "Motif : Fichier <vide>" "$(tail -5 storage/mail.log)"
+SANS=$(deposer tests/fixtures/partition-navigateur.pdf $PDF_TYPE "Fichier perdu")
+PAGE=$(curl -s -b $JAR -c $JAR $BASE/deposits/$SANS/relecture)
+rm "storage/$(sql "SELECT storage_path FROM partitions_deposits WHERE id=$SANS")"
+check "publication : fichier déposé perdu, rien n'est publié" "code=409" "$(relire $SANS create "$PAGE" title=Perdu author=X lyrics=x)"
+check "publication : fichier perdu, dépôt encore à relire" "a_relire" "$(sql "SELECT status FROM partitions_deposits WHERE id=$SANS")"
+check "relecture : dépôt annulé, renvoi à la liste" "302" "$(code -b $JAR $BASE/deposits/2/relecture)"
+check "relecture : dépôt inconnu" "404" "$(code -b $JAR $BASE/deposits/99999/relecture)"
+
 check "texte collé : refusé à un membre" "Réservé à l’administrateur" "$(curl -s -b $JAR2 $BASE/deposits/texte)"
 TOKEN=$(csrf $JAR /deposits/texte)
 COLLE=$(curl -s -b $JAR --data-urlencode "csrf=$TOKEN" --data-urlencode $'text=Couplet\nG      D\nun texte <collé>' $BASE/deposits/texte)
 check "texte collé : brouillon" "[G]un text[D]e &lt;collé&gt;" "$COLLE"
 check "texte collé : saisie conservée" $'G      D\nun texte &lt;collé&gt;' "$COLLE"
+check "texte collé : création proposée" 'action="/songs/new"' "$COLLE"
 check "texte collé : jeton CSRF exigé" "CSRF" "$(curl -s -b $JAR -d 'text=G' $BASE/deposits/texte)"
-check "analyse : dépôt annulé introuvable" "404" "$(curl -s -o /dev/null -w '%{http_code}' -b $JAR $BASE/deposits/2/analyse)"
 
 # En-têtes de sécurité : pages, erreurs et API
 for cible in /login /reset?token=x /api/sync/deposits; do
@@ -2093,6 +2197,8 @@ check "journal : dépôt tracé" "deposit.create" "$JOURNAL"
 check "journal : annulation dépôt tracée" "deposit.cancel" "$JOURNAL"
 check "journal : récupération dépôt tracée" "deposit.retrieved" "$JOURNAL"
 check "journal : mise à jour déclarée tracée" "deposit.declared_update" "$JOURNAL"
+check "journal : publication d'un dépôt tracée" "song.deposit_create" "$JOURNAL"
+check "journal : remplacement par un dépôt tracé" "song.deposit_replace" "$JOURNAL"
 check "journal : retrait dépôt tracé" "deposit.dismiss" "$JOURNAL"
 check "journal : annotation tracée" "annotation.update" "$JOURNAL"
 check "journal : set tracé" "set.create" "$JOURNAL"
@@ -2125,7 +2231,7 @@ check "API : route inconnue" "route API inconnue" "$(curl -s -H 'X-Sync-Token: j
 
 # Service worker hors-ligne servi
 SW=$(curl -s $BASE/sw.js)
-check "service worker présent" "var VERSION = '62'" "$SW"
+check "service worker présent" "var VERSION = '63'" "$SW"
 check "service worker : même version que les pages" "sw.js?v=$(echo "$SW" | grep -o "var VERSION = '[0-9]*'" | grep -o '[0-9]*')" "$(curl -s $BASE/login)"
 check "hors-ligne : scénarios du service worker" "Service worker : tout est vert" "$(node tests/test_service_worker.js 2>&1)"
 # En-tête de compte : posé pour un membre connecté, jamais sans session

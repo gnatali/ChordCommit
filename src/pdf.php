@@ -161,9 +161,8 @@ function pdf_physical_lines(array $sections): array
                 $out[] = ['kind' => 'blank', 'text' => ''];
                 continue;
             }
-            $clean = trim(preg_replace('/^#{1,6}\s*/', '', trim($line)));
-            if (preg_match('/^(intro|couplet|verse|refrain|chorus|bridge|pont|outro|interlude|pré-refrain|pre-refrain|solo|break)\b.*$/iu', $clean)
-                && !str_contains($line, '[')) {
+            $clean = lyrics_section_title($line);
+            if ($clean !== null) {
                 $out[] = ['kind' => 'section', 'text' => $clean];
                 continue;
             }
@@ -183,7 +182,7 @@ function pdf_physical_lines(array $sections): array
                 continue;
             }
             $withoutChords = preg_replace('/\[[^\]]+\]/', '', $line);
-            if (preg_match('/^[\s\|\:\/x×%\-–—\.\(\)0-9]*$/u', $withoutChords)) {
+            if (preg_match('/^[\s\|\:\/xX×%\-–—\.\(\)0-9]*$/u', $withoutChords)) {
                 $tokens = preg_split('/(\[[^\]]+\])/', trim($line), -1, PREG_SPLIT_DELIM_CAPTURE) ?: [];
                 $rowText = '';
                 foreach ($tokens as $tok) {

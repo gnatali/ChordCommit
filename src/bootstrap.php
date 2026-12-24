@@ -1281,9 +1281,8 @@ function render_lyrics(string $lyrics): string
 {
     $html = '';
     foreach (preg_split('/\r?\n/', $lyrics) as $line) {
-        $clean = trim(preg_replace('/^#{1,6}\s*/', '', trim($line)));
-        if (preg_match('/^(intro|couplet|verse|refrain|chorus|bridge|pont|outro|interlude|pré-refrain|pre-refrain|solo|break)\b.*$/iu', $clean)
-            && !str_contains($line, '[')) {
+        $clean = lyrics_section_title($line);
+        if ($clean !== null) {
             $html .= '<div class="section">' . e($clean) . '</div>';
             continue;
         }
@@ -1292,7 +1291,7 @@ function render_lyrics(string $lyrics): string
         // aéré, barres à leur place (défaut Shallow : Intro écrasée).
         $withoutChords = preg_replace('/\[[^\]]+\]/', '', $line);
         if (str_contains($line, '[')
-            && preg_match('/^[\s\|\:\/x×%\-–—\.\(\)0-9]*$/u', $withoutChords)) {
+            && preg_match('/^[\s\|\:\/xX×%\-–—\.\(\)0-9]*$/u', $withoutChords)) {
             $html .= '<div class="line chord-line">';
             $tokens = preg_split('/(\[[^\]]+\])/', trim($line), -1, PREG_SPLIT_DELIM_CAPTURE);
             foreach ($tokens as $tok) {

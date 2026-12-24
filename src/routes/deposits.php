@@ -9,7 +9,8 @@ if ($path === '/deposits' && $method === 'GET') {
     $isAdmin = $user['role'] === 'admin';
     // Le déposant voit ses dépôts (hors ceux retirés de sa liste une fois
     // finalisés) ; l'administrateur voit tous les dépôts, retirés compris.
-    $sql = 'SELECT d.*, m.display_name AS depositor FROM partitions_deposits d
+    $sql = 'SELECT d.*, m.display_name AS depositor, r.edited_at AS draft_edited_at FROM partitions_deposits d
+              LEFT JOIN partitions_deposit_drafts r ON r.deposit_id = d.id
               LEFT JOIN partitions_users u ON u.id = d.user_id
               JOIN partitions_members m ON m.id = COALESCE(d.member_id, u.member_id)'
          . ($isAdmin ? '' : ' WHERE COALESCE(d.member_id, u.member_id) = ? + 0 AND d.dismissed_at IS NULL')
@@ -57,8 +58,11 @@ if ($path === '/deposits' && $method === 'GET') {
         } elseif (!empty($d['retrieved_at'])) {
             $state = 'Récupéré le ' . $fmtFr($d['retrieved_at'], false) . ' — en relecture';
             $why = 'Déjà récupéré par Muse, en relecture : annulation impossible.';
+        } elseif (!empty($d['draft_edited_at'])) {
+            $state = 'En relecture depuis le ' . $fmtFr($d['draft_edited_at'], false);
+            $why = 'Dépôt déjà en relecture : annulation impossible.';
         } else {
-            $state = 'En attente de récupération';
+            $state = 'En attente de relecture';
             $why = '';
         }
         // Mise à jour déclarée : préfixe explicite devant l'état.
@@ -67,7 +71,8 @@ if ($path === '/deposits' && $method === 'GET') {
             $state = 'Mise à jour de « ' . ($target ?? $d['title']) . ' » — '
                    . lcfirst($state);
         }
-        $cancellable = $d['status'] === 'a_relire' && empty($d['retrieved_at']);
+        $cancellable = $d['status'] === 'a_relire' && empty($d['retrieved_at'])
+            && empty($d['draft_edited_at']);
         $canDownload = $d['status'] !== 'annule'
             && ($isAdmin || owns_deposit($d, $user));
         $titleText = e($d['title']) . ' — ' . e($d['author']);
@@ -113,9 +118,10 @@ if ($path === '/deposits' && $method === 'GET') {
                       . e($fmtFr($d['dismissed_at'], false)) . '</span>' : '')
                . ($d['status'] === 'integre' && $d['song_uuid']
                     ? ' · <a href="/songs/' . e($d['song_uuid']) . '">Voir la fiche</a>' : '')
-               . ($isAdmin && $canDownload
-                    ? ' · <a href="/deposits/' . (int)$d['id'] . '/analyse">Analyser</a>' : '')
                . '</div>'
+               . ($isAdmin && $d['status'] === 'a_relire'
+                    ? '<p class="actions"><a class="button" href="/deposits/' . (int)$d['id']
+                      . '/relecture">Relire et décider</a></p>' : '')
                . ($d['status'] === 'refuse' && $d['refusal_reason']
                     ? '<div class="note">' . e($d['refusal_reason']) . '</div>' : '')
                . '</li>';
@@ -174,34 +180,7 @@ if (preg_match('#^/deposits/(\d+)/download$#', $path, $m) && $method === 'GET') 
     readfile($full);
     exit;
 }
-// Analyse d'un dépôt : aperçu du brouillon, recalculé à chaque ouverture.
-// Rien n'est enregistré ni publié, l'état du dépôt ne change pas.
-if (preg_match('#^/deposits/(\d+)/analyse$#', $path, $m) && $method === 'GET') {
-    $user = require_admin();
-    $st = db()->prepare('SELECT * FROM partitions_deposits WHERE id = ?');
-    $st->execute([(int)$m[1]]);
-    $d = $st->fetch();
-    $full = config()['storage_dir'] . '/' . ($d['storage_path'] ?? '');
-    if (!$d || $d['status'] === 'annule' || !is_file($full)) {
-        http_response_code(404);
-        exit('Dépôt introuvable.');
-    }
-    session_write_close(); // ne bloque pas les autres pages pendant l'analyse
-    try {
-        $data = (string)file_get_contents($full);
-        $content = sheet_draft_html($d['file_type'] === 'pdf'
-            ? analyse_pdf($data, $d['title'], $d['author'])
-            : analyse_docx($data, $d['title'], $d['author']));
-    } catch (SheetUnreadable $e) {
-        $content = '<p class="note">' . e($e->getMessage()) . '</p>';
-    }
-    layout('Analyse du dépôt',
-        '<p><a href="/deposits">← Dépôts</a></p><h1>' . e($d['title']) . ' — ' . e($d['author']) . '</h1>'
-        . '<p class="muted">Aperçu de l’analyse automatique : rien n’est enregistré ni publié. Comparez avec '
-        . '<a href="/deposits/' . (int)$d['id'] . '/download">le fichier déposé</a>.</p>' . $content, $user);
-    exit;
-}
-// Analyse d'un texte collé : même aperçu, rien n'est enregistré.
+// Analyse d'un texte collé : aperçu, puis création d'une partition si voulu.
 if ($path === '/deposits/texte' && in_array($method, ['GET', 'POST'], true)) {
     $user = require_admin();
     $input = ['title' => '', 'author' => '', 'text' => ''];
@@ -212,14 +191,15 @@ if ($path === '/deposits/texte' && in_array($method, ['GET', 'POST'], true)) {
             $input[$name] = is_string($_POST[$name] ?? null) ? $_POST[$name] : '';
         }
         try {
-            $content = sheet_draft_html(analyse_text($input['text'], trim($input['title']), trim($input['author'])));
+            $draft = analyse_text($input['text'], trim($input['title']), trim($input['author']));
+            $content = sheet_draft_html($draft) . text_draft_form($draft, trim($input['title']), trim($input['author']));
         } catch (SheetUnreadable $e) {
             $content = '<p class="note">' . e($e->getMessage()) . '</p>';
         }
     }
     layout('Analyser un texte collé',
         '<p><a href="/deposits">← Dépôts</a></p><h1>Analyser un texte collé</h1>'
-        . '<p class="muted">Aperçu seulement : rien n’est enregistré ni publié. Les accords doivent être '
+        . '<p class="muted">Rien n’est enregistré avant de créer la partition. Les accords doivent être '
         . 'alignés au-dessus des paroles par des espaces, ou déjà écrits entre crochets.</p>'
         . '<form method="post" action="/deposits/texte">' . csrf_field()
         . '<div class="form-grid">'
@@ -230,7 +210,7 @@ if ($path === '/deposits/texte' && in_array($method, ['GET', 'POST'], true)) {
         . '</div><button class="primary">Analyser</button></form>' . $content, $user);
     exit;
 }
-// Annulation d'un dépôt pas encore récupéré par Muse (déposant ou admin).
+// Annulation d'un dépôt dont la relecture n'a pas commencé (déposant ou admin).
 if (preg_match('#^/deposits/(\d+)/cancel$#', $path, $m) && $method === 'POST') {
     $user = require_login();
     csrf_check();
@@ -245,16 +225,21 @@ if (preg_match('#^/deposits/(\d+)/cancel$#', $path, $m) && $method === 'POST') {
         http_response_code(403);
         exit('Réservé au déposant et à l’administrateur.');
     }
-    if ($d['status'] !== 'a_relire' || !empty($d['retrieved_at'])) {
-        flash('Annulation impossible : ce dépôt a déjà été récupéré, il est en relecture.');
+    // Condition dans la requête : une relecture commencée au même instant gagne.
+    $st = db()->prepare("UPDATE partitions_deposits SET status = 'annule', processed_at = ?
+                          WHERE id = ? AND status = 'a_relire' AND retrieved_at IS NULL
+                            AND NOT EXISTS (SELECT 1 FROM partitions_deposit_drafts r
+                                             WHERE r.deposit_id = partitions_deposits.id AND r.edited_at IS NOT NULL)");
+    $st->execute([now(), $d['id']]);
+    if ($st->rowCount() !== 1) {
+        flash('Annulation impossible : ce dépôt est déjà en relecture ou traité.');
         redirect('/deposits');
     }
+    draft_delete((int)$d['id']);
     $full = config()['storage_dir'] . '/' . $d['storage_path'];
     if (is_file($full)) {
         unlink($full);
     }
-    db()->prepare("UPDATE partitions_deposits SET status = 'annule', processed_at = ? WHERE id = ?")
-        ->execute([now(), $d['id']]);
     journal((int)$user['id'], 'deposit.cancel', 'deposit', $d['id'],
         ['title' => $d['title'], 'author' => $d['author']]);
     flash('Dépôt annulé, fichier supprimé.');
