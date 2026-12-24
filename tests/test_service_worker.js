@@ -169,6 +169,7 @@ const scenarios = {
     await visiter(sw, JOUER, page('paroles'));
     await pause(2);
     await sw.demander('/profile/play-text-size', POST);
+    await sw.demander('/profile/play-scroll-mode', POST);
     await pause(2);
     assert.equal(await visiter(sw, JOUER, lent(300, page('plus tard'))), 'paroles');
   },

@@ -36,7 +36,7 @@ if ($path === '/profile' && $method === 'GET') {
         . e($member['display_name']) . '"></label>'
         . instruments_fields($member['instruments'])
         . variant_fields((int)$member['id'])
-        . play_text_size_field((int)($member['play_text_size'] ?? 100))
+        . play_settings_fields($member)
         . '<p><button class="primary">Enregistrer mon profil</button></p></form>'
         . '<h2>Mon avatar</h2>' . avatar_form($member, '/profile/avatar')
         . avatar_style_form($member, '/profile/avatar-style')
@@ -60,6 +60,10 @@ if ($path === '/profile' && $method === 'POST') {
     if ($textSize !== null) {
         save_play_text_size((int)$user['member_id'], $textSize);
     }
+    $scrollMode = play_scroll_mode_from_post($_POST['play_scroll_mode'] ?? null);
+    if ($scrollMode !== null) {
+        save_play_scroll_mode((int)$user['member_id'], $scrollMode);
+    }
     journal((int)$user['id'], 'profile.update', 'member', $user['member_id'],
         ['name' => $name, 'instruments' => $instruments]);
     save_member_variants((int)$user['member_id'],
@@ -68,7 +72,7 @@ if ($path === '/profile' && $method === 'POST') {
     redirect('/profile');
 }
 
-// Réglage fait pendant le mode Jouer (assets/play-text-size.js). L'heure
+// Réglages faits pendant le mode Jouer (assets/play-setting.js). L'heure
 // rendue sert à reconnaître une page hors-ligne plus ancienne que ce réglage.
 if ($path === '/profile/play-text-size' && $method === 'POST') {
     $user = require_login();
@@ -79,6 +83,16 @@ if ($path === '/profile/play-text-size' && $method === 'POST') {
     }
     save_play_text_size((int)$user['member_id'], $size);
     json_out(['size' => $size, 'time' => time()]);
+}
+if ($path === '/profile/play-scroll-mode' && $method === 'POST') {
+    $user = require_login();
+    csrf_check();
+    $mode = play_scroll_mode_from_post($_POST['mode'] ?? null);
+    if ($mode === null) {
+        json_out(['error' => 'Mode de défilement invalide.'], 422);
+    }
+    save_play_scroll_mode((int)$user['member_id'], $mode);
+    json_out(['mode' => $mode, 'time' => time()]);
 }
 
 if ($path === '/profile/avatar-style' && $method === 'POST') {

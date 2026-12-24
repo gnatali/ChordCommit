@@ -257,7 +257,7 @@ check "blocs : script dépliage" 'closest(".block-toggle")' "$FICHE"
 # Formulaires v51/v52 : grilles esprit POC, champs courts en ligne, alignés en bas
 check "formulaires : grille annotations" 'class="form-grid"' "$FICHE"
 check_before "formulaires : années avant commentaires (POC)" "Année d’ajout" "Commentaires du groupe" "$FICHE"
-check "formulaires : assets v70" 'style.css?v=70' "$FICHE"
+check "formulaires : assets v71" 'style.css?v=71' "$FICHE"
 CSS=$(curl -s $BASE/assets/style.css)
 check "formulaires v52 : champs alignés en bas" 'align-content: space-between' "$CSS"
 check "formulaires v52 : grille étirée" 'align-items: stretch' "$CSS"
@@ -394,7 +394,7 @@ check_absent "set : plus de surcharge percussion" "Surcharge percussion" "$SETPA
 check "tonalité transposée dans le set" ">A<" "$SETPAGE"
 check "note libre du set" "Intro slide" "$SETPAGE"
 check "ajout set : formulaire recherche par complétion" 'class="set-add-song-form"' "$SETPAGE"
-check "ajout set : script de complétion v70" '/assets/set-song-picker.js?v=70' "$SETPAGE"
+check "ajout set : script de complétion v71" '/assets/set-song-picker.js?v=71' "$SETPAGE"
 check "ajout set : aide saisie titre/auteur" 'la liste se filtre en direct' "$SETPAGE"
 check "ajout set : repli select sans JS" '<select name="song_uuid" required>' "$SETPAGE"
 check "ajout set : partie inchangée" '<select name="part_id">' "$SETPAGE"
@@ -619,6 +619,29 @@ check "taille du texte : propre à chaque membre" 'data-size="100"' "$(curl -s -
 curl -s -b $JAR2 -o /dev/null --data-urlencode "csrf=$TOKEN" --data-urlencode "display_name=Laurent" \
   -d "instruments[]=Basse&instruments[]=Chant&variants[]=$SHAKE_ID&play_text_size=80" $BASE/profile
 check "taille du texte : réglée depuis Mon profil" 'data-size="80"' "$(curl -s -b $JAR2 $BASE/songs/$UUID/play)"
+# Mode de défilement : profil, valeurs refusées, durée du morceau ou du set
+check "défilement : vitesse par défaut dans le profil" 'value="speed" checked' "$(curl -s -b $JAR2 $BASE/profile)"
+JOUER=$(curl -s -b $JAR2 $BASE/songs/$UUID/play)
+check "défilement : vitesse par défaut en mode Jouer" 'data-mode="speed"' "$JOUER"
+check "défilement : durée du morceau portée par la page" 'data-duration="210"' "$JOUER"
+check "défilement : durée adaptée au set prioritaire" 'data-duration="240"' "$(curl -s -b $JAR "$BASE/songs/$UUID/play?set=1&item=1")"
+check "défilement : morceau sans durée" 'data-duration=""' "$(curl -s -b $JAR2 $BASE/songs/55555555-5555-4555-8555-555555555555/play)"
+TOKEN=$(csrf $JAR2 /profile)
+check "défilement : réglage enregistré" '{"mode":"duration","time":' "$(curl -s -b $JAR2 -d "csrf=$TOKEN&mode=duration" $BASE/profile/play-scroll-mode)"
+check "défilement : choix gardé en mode Jouer" 'data-mode="duration"' "$(curl -s -b $JAR2 $BASE/songs/$UUID/play)"
+for M in '' vitesse Speed 1; do
+  check "défilement : « $M » refusé" "422" "$(curl -s -o /dev/null -w '%{http_code}' -b $JAR2 --data-urlencode "csrf=$TOKEN" --data-urlencode "mode=$M" $BASE/profile/play-scroll-mode)"
+done
+check "défilement : tableau refusé" "422" "$(curl -s -o /dev/null -w '%{http_code}' -b $JAR2 -d "csrf=$TOKEN&mode[]=speed" $BASE/profile/play-scroll-mode)"
+check "défilement : jeton CSRF exigé" "419" "$(curl -s -o /dev/null -w '%{http_code}' -b $JAR2 -d "mode=speed" $BASE/profile/play-scroll-mode)"
+check "défilement : connexion exigée" "302" "$(curl -s -o /dev/null -w '%{http_code}' -d "mode=speed" $BASE/profile/play-scroll-mode)"
+check "défilement : refus sans effet, coché dans le profil" 'value="duration" checked' "$(curl -s -b $JAR2 $BASE/profile)"
+check "défilement : propre à chaque membre" 'data-mode="speed"' "$(curl -s -b $JAR $BASE/songs/$UUID/play)"
+curl -s -b $JAR2 -o /dev/null --data-urlencode "csrf=$TOKEN" --data-urlencode "display_name=Laurent" \
+  -d "instruments[]=Basse&instruments[]=Chant&variants[]=$SHAKE_ID&play_scroll_mode=speed" $BASE/profile
+JOUER=$(curl -s -b $JAR2 $BASE/songs/$UUID/play)
+check "défilement : réglé depuis Mon profil" 'data-mode="speed"' "$JOUER"
+check "défilement : la taille du texte ne bouge pas" 'data-size="80"' "$JOUER"
 check "profil : rôle non modifiable soi-même" "Réservé" "$(curl -s -b $JAR2 $BASE/admin)"
 TOKEN=$(csrf $JAR /admin/members/2/edit)
 curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN" $BASE/admin/members/2/avatar/delete
@@ -1876,7 +1899,7 @@ SUITE=$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=$IC")
 check "ajout : morceau confirmé" "» ajouté à Set 2." "$SUITE"
 check "ajout : même partie proposée ensuite" "<option value=\"$O2\" selected>" "$SUITE"
 check_absent "ajout : morceau d'un autre set non annoncé" "set-added" "$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=1")"
-check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=70' "$SUITE"
+check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=71' "$SUITE"
 check "set édition : flèches de secours sans JavaScript" 'class="inline set-move"' "$SUITE"
 revision() { sql "SELECT revision FROM partitions_sets WHERE id=$S_ORD"; }
 ordre_set() { php -r '$p=require "tests/base_test.php"; foreach($p->query("SELECT part_id,id FROM partitions_set_items WHERE set_id=".(int)$argv[1]." ORDER BY part_id,position,id") as $r) echo $r["part_id"],":",$r["id"]," ";' $S_ORD; }
@@ -2351,7 +2374,7 @@ check "lecture : relancée à la demande" 'id="photo-read"' "$(curl -s -b $JAR $
 
 # Service worker hors-ligne servi
 SW=$(curl -s $BASE/sw.js)
-check "service worker présent" "var VERSION = '70'" "$SW"
+check "service worker présent" "var VERSION = '71'" "$SW"
 check "service worker : même version que les pages" "sw.js?v=$(echo "$SW" | grep -o "var VERSION = '[0-9]*'" | grep -o '[0-9]*')" "$(curl -s $BASE/login)"
 check "hors-ligne : scénarios du service worker" "Service worker : tout est vert" "$(node tests/test_service_worker.js 2>&1)"
 # En-tête de compte : posé pour un membre connecté, jamais sans session
@@ -2375,6 +2398,9 @@ if node -e "require('playwright')" 2>/dev/null; then
   TAILLE_NAV=$(node tests/test_play_text_size_browser.js 2>&1)
   echo "$TAILLE_NAV"
   check "taille du texte : vrai navigateur" "Taille du texte navigateur : tout est vert" "$TAILLE_NAV"
+  DUREE_NAV=$(node tests/test_play_scroll_mode_browser.js 2>&1)
+  echo "$DUREE_NAV"
+  check "défilement selon la durée : vrai navigateur" "Défilement selon la durée navigateur : tout est vert" "$DUREE_NAV"
   MILIEU_NAV=$(node tests/test_play_center_browser.js 2>&1)
   echo "$MILIEU_NAV"
   check "mode Jouer : début et fin au milieu (navigateur)" "Début et fin au milieu navigateur : tout est vert" "$MILIEU_NAV"
@@ -2391,7 +2417,7 @@ if node -e "require('playwright')" 2>/dev/null; then
   echo "$TEXTE_NAV"
   check "mode texte : vrai navigateur" "Mode texte navigateur : tout est vert" "$TEXTE_NAV"
 else
-  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, taille du texte, répertoire du set, dépôt et lecture par photo, mode texte : vrai navigateur (Playwright absent)"
+  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, taille du texte, défilement selon la durée, répertoire du set, dépôt et lecture par photo, mode texte : vrai navigateur (Playwright absent)"
 fi
 
 echo

@@ -25,6 +25,26 @@ function save_play_text_size(int $memberId, int $size): void
     db()->prepare('UPDATE partitions_members SET play_text_size = ? WHERE id = ?')->execute([$size, $memberId]);
 }
 
+// Défilement automatique en mode Jouer : à vitesse réglable, ou selon la durée
+// du morceau quand elle est renseignée.
+const PLAY_SCROLL_MODES = ['speed' => 'À vitesse réglable', 'duration' => 'Selon la durée du morceau'];
+
+function play_scroll_mode(array $member): string
+{
+    return $member['play_scroll_mode'] ?? 'speed'; // colonne absente avant la migration 021
+}
+
+/** Mode envoyé par le navigateur, ou null s'il n'existe pas. */
+function play_scroll_mode_from_post(mixed $value): ?string
+{
+    return is_string($value) && isset(PLAY_SCROLL_MODES[$value]) ? $value : null;
+}
+
+function save_play_scroll_mode(int $memberId, string $mode): void
+{
+    db()->prepare('UPDATE partitions_members SET play_scroll_mode = ? WHERE id = ?')->execute([$mode, $memberId]);
+}
+
 /** Curseur de taille, commun au mode Jouer et à Mon profil. */
 function play_text_size_range(int $size, string $attributes): string
 {
@@ -32,13 +52,22 @@ function play_text_size_range(int $size, string $attributes): string
         . '" step="' . PLAY_TEXT_SIZE_STEP . '" value="' . $size . '" ' . $attributes . '>';
 }
 
-/** Champ de Mon profil, avec un exemple à la taille choisie. */
-function play_text_size_field(int $size): string
+/** Réglages du mode Jouer dans Mon profil, avec un exemple à la taille choisie. */
+function play_settings_fields(array $member): string
 {
+    $size = (int)($member['play_text_size'] ?? 100);
+    $modes = '';
+    foreach (PLAY_SCROLL_MODES as $mode => $label) {
+        $modes .= '<label class="check"><input type="radio" name="play_scroll_mode" value="' . $mode . '"'
+            . ($mode === play_scroll_mode($member) ? ' checked' : '') . '> ' . e($label) . '</label>';
+    }
     return '<fieldset class="instruments"><legend>Mode Jouer '
         . hint_html('Mode Jouer',
-            'Taille des paroles et des accords, sur tous vos appareils. 100 % est la taille normale. Se règle aussi pendant le mode Jouer.')
-        . '</legend><label for="play-text-size">Taille du texte des partitions : <output id="play-text-size-value" for="play-text-size">'
+            'Défilement automatique et taille des paroles et des accords, sur tous vos appareils. 100 % est la taille normale. Se règlent aussi pendant le mode Jouer.')
+        . '</legend><div class="scroll-choice" role="radiogroup" aria-labelledby="scroll-choice-title">'
+        . '<p id="scroll-choice-title">Défilement automatique :</p>' . $modes
+        . '<p class="muted">Un morceau sans durée défile à vitesse réglable.</p></div>'
+        . '<label for="play-text-size">Taille du texte des partitions : <output id="play-text-size-value" for="play-text-size">'
         . $size . ' %</output></label>'
         . play_text_size_range($size, 'id="play-text-size" name="play_text_size"')
         . '<div class="sheet play-sample" id="play-sample" style="--text-size:' . $size / 100 . '" aria-hidden="true">'

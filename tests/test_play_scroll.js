@@ -16,7 +16,7 @@ function makeEl(id) {
     id, value: id === 'scroll-speed' ? '3' : '120',
     textContent: '', title: '', children: [], scrollTop: 0,
     scrollHeight: 5000, clientHeight: 500,
-    _handlers: {}, _classes: new Set(), _attrs: {}, _styleProps: {},
+    dataset: {}, _handlers: {}, _classes: new Set(), _attrs: {}, _styleProps: {},
     style: null,
     addEventListener(type, fn) { (this._handlers[type] = this._handlers[type] || []).push(fn); },
     dispatch(type, ev) { (this._handlers[type] || []).forEach(fn => fn(ev || {})); },
@@ -35,11 +35,15 @@ function makeEl(id) {
 
 const ids = ['sheet', 'play-controls', 'scroll-btn', 'float-pause', 'scroll-speed',
   'speed-label', 'fs-btn', 'reduce-btn', 'speed-down', 'speed-up',
+  'scroll-mode', 'scroll-mode-name', 'duration-label', 'scroll-elapsed', 'scroll-position',
   'metro-btn', 'metro-tempo', 'metro-dots', 'tempo-down', 'tempo-up'];
 const els = {};
 ids.forEach(id => { els[id] = makeEl(id); });
 els['metro-dots'].children = [makeEl('d1'), makeEl('d2'), makeEl('d3'), makeEl('d4')];
 const sheet = els['sheet'];
+
+els['scroll-mode'].dataset.mode = 'speed';
+const enregistres = [];
 
 const docHandlers = {}, winHandlers = {};
 const sandbox = {
@@ -59,6 +63,7 @@ const sandbox = {
     addEventListener: (t, fn) => { (winHandlers[t] = winHandlers[t] || []).push(fn); },
     matchMedia: () => ({ matches: true }),
     getSelection: () => '',
+    playSetting: (nom, champ, valeur) => ({ get: () => valeur, set: v => enregistres.push([nom, champ, v]) }),
   },
 };
 sandbox.window.document = sandbox.document;
@@ -128,5 +133,34 @@ els['float-pause'].dispatch('click');
 sheet.scrollTop = 42;
 frame(6000);
 assert.strictEqual(sheet.scrollTop, 42, 'pause : position libre');
+
+// Selon la durée : 4500 px à parcourir en 90 s, soit 50 px/s, quelle que soit
+// la vitesse réglée ou la taille du texte.
+sheet.dataset.duration = '90'; sheet.scrollTop = 0;
+sandbox.window.playScrollFactor = 2;
+els['scroll-mode'].dispatch('click');
+assert.deepStrictEqual(enregistres, [['play-scroll-mode', 'mode', 'duration']], 'choix enregistré');
+assert.strictEqual(els['duration-label'].textContent, '1:30');
+els['scroll-btn'].dispatch('click');
+frame(7000); frame(8000);
+assert.strictEqual(sheet.scrollTop, 50, 'durée : 50 px en 1 s');
+// Curseur : position choisie, reprise au même rythme.
+els['scroll-position'].value = '45'; els['scroll-position'].dispatch('input');
+assert.strictEqual(sheet.scrollTop, 2250, 'curseur à la moitié');
+frame(9000); frame(10000);
+assert.strictEqual(sheet.scrollTop, 2300, 'reprise au même rythme');
+// Morceau sans durée : vitesse réglable, choix du membre inchangé.
+sheet.dataset.duration = '';
+winHandlers['play-song-change'].forEach(fn => fn());
+assert.strictEqual(els['scroll-mode-name'].textContent, 'Sans durée');
+frame(11000);
+assert.strictEqual(sheet.scrollTop, 2354, 'repli : 27 px/s, doublés par la taille du texte');
+assert.strictEqual(enregistres.length, 1, 'le repli ne change pas le choix enregistré');
+// Durée de nouveau connue, puis arrêt à la fin.
+sheet.dataset.duration = '90';
+winHandlers['play-song-change'].forEach(fn => fn());
+assert.strictEqual(els['scroll-mode-name'].textContent, 'Durée');
+sheet.scrollTop = 4480; frame(11100); frame(11300); frame(12300);
+assert.strictEqual(els['scroll-btn']._attrs['aria-pressed'], 'false', 'arrêt à la dernière ligne');
 
 console.log('défilement manuel resynchronisé : glisser, inertie, molette, saut, reprise sans retour arrière');
