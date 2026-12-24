@@ -49,6 +49,10 @@ données restent chez vous.
 - **Dépôts de partitions** PDF/DOCX par les membres, privés par défaut,
   détection de doublons et de mises à jour, relecture par
   l'administrateur via l'API de republication unitaire (voir plus bas).
+- **Analyse des dépôts PDF** (administrateur) : aperçu des paroles, des
+  accords placés à la lettre près, des sections, de la tablature et des
+  métadonnées, sans service extérieur. Un scan n'est pas lu ; rien n'est
+  enregistré ni publié depuis cet aperçu.
 - **Membres sans compte** : un musicien sans e-mail ni compétences
   numériques figure dans l'annuaire, les annotations et les sets ;
   une invitation ultérieure se rattache à sa fiche.
@@ -182,6 +186,9 @@ src/editor.php       modèle d'édition sans perte des accords/paroles
 src/chord_editor.php éditeur visuel de diagrammes d'accords
 src/webauthn.php     clés d'accès : CBOR minimal, COSE vers PEM, ES256/RS256/EdDSA
 src/pdf.php          générateur PDF minimal
+src/pdf_reader.php   lecteur PDF : caractères et positions (pdf_fonts.php : tables)
+src/sheet_analysis.php
+                     analyse d'une partition déposée : accords, sections, tablature
 migrations/          migrations SQL versionnées, MySQL et SQLite
 bin/migrate.php      applique les migrations
 bin/create-admin.php crée le premier administrateur

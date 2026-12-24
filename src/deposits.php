@@ -108,3 +108,30 @@ function cleanup_pending_deposits(): void
         }
     }
 }
+
+/** Aperçu du brouillon tiré d'un dépôt : métadonnées, points à vérifier, partition. */
+function deposit_analysis_html(array $draft): string
+{
+    $fields = [
+        'Titre lu' => $draft['title'], 'Auteur lu' => $draft['author'],
+        'Tonalité' => $draft['song_key'], 'Capo' => $draft['capo'],
+        'Tempo' => $draft['tempo'] === null ? null : $draft['tempo'] . ' bpm',
+        'Accordage' => $draft['tuning'], 'Rythme suggéré' => $draft['rhythm'],
+        'Difficulté' => $draft['difficulty'] === null ? null : $draft['difficulty'] . '/5',
+        'Doigtés indiqués' => implode(', ', array_map(
+            fn($name, $frets) => "$name : $frets", array_keys($draft['fingerings']), $draft['fingerings'])),
+    ];
+    $rows = '';
+    foreach ($fields as $label => $value) {
+        if ($value !== null && $value !== '') {
+            $rows .= '<li>' . e($label) . ' : <strong>' . e((string)$value) . '</strong></li>';
+        }
+    }
+    $notes = implode('', array_map(fn($n) => '<li>' . e($n) . '</li>', $draft['notes']));
+    return ($rows !== '' ? '<h2>Informations trouvées</h2><ul>' . $rows . '</ul>' : '')
+        . ($notes !== '' ? '<h2>À vérifier</h2><ul class="note">' . $notes . '</ul>' : '')
+        . '<h2>Brouillon</h2><div class="sheet">' . render_lyrics($draft['lyrics']) . '</div>'
+        . ($draft['tablature'] !== '' ? '<h2>Tablature</h2><pre>' . e($draft['tablature']) . '</pre>' : '')
+        . '<details><summary>Texte du brouillon, à copier</summary>'
+        . '<textarea readonly rows="16" aria-label="Texte du brouillon">' . e($draft['lyrics']) . '</textarea></details>';
+}
