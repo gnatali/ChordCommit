@@ -124,6 +124,8 @@
   });
   // La largeur change les retours à la ligne, donc la hauteur du texte.
   window.addEventListener('resize', apply);
+  // Autre morceau du set ouvert dans la même page (play.js).
+  window.addEventListener('play-song-change', apply);
 
   apply();
   show();

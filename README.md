@@ -150,7 +150,8 @@ joué seulement si [Playwright](https://playwright.dev) est installé.
 Même condition pour `tests/test_set_order_browser.js` (déplacer les
 morceaux d'un set à la souris, au doigt et au clavier),
 `tests/test_set_print_browser.js` (pages imprimées),
-`tests/test_set_play_browser.js` (liste du set en mode Jouer),
+`tests/test_set_play_browser.js` (liste du set en mode Jouer,
+morceau suivant et précédent sans quitter le plein écran),
 `tests/test_play_text_size_browser.js` (taille du texte en mode Jouer) et
 `tests/test_set_songs_browser.js` (répertoire à côté du set).
 

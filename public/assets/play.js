@@ -24,6 +24,7 @@
   var manualHold = false, manualUntil = 0, lastWritten = null;
   var immersive = false, controlsShown = true, nativeFs = false;
   var wakeLock = null, wakeLockPending = false;
+  var floatSet = document.getElementById('float-set'); // absent hors d'un set
 
   function speed() { return Math.min(10, Math.max(1, parseInt(speedInput.value, 10) || 3)); }
   function showSpeed() {
@@ -44,6 +45,11 @@
     // Au-dessus de la barre, dont la hauteur dépend de l'écran et du set.
     floatPause.style.bottom = immersive && controlsShown ? (controls.offsetHeight + 12) + 'px' : '';
     reduceBtn.classList.toggle('on', immersive);
+    if (floatSet) {
+      floatSet.classList.toggle('on', immersive);
+      document.getElementById('play-status').style.bottom = floatPause.style.bottom;
+      floatSet.style.bottom = immersive && controlsShown ? (controls.offsetHeight + 78) + 'px' : '';
+    }
   }
   function refreshScrollBtns() {
     [scrollBtn, floatPause].forEach(function (b) {
@@ -272,10 +278,12 @@
   reduceBtn.addEventListener('click', exitImmersive);
 
   // Liste du set, absente quand le morceau est ouvert depuis sa fiche.
-  // Le défilement et le métronome continuent dessous.
-  var setListBtn = document.getElementById('set-list-btn');
-  var setList = document.getElementById('set-list');
-  if (setListBtn && setList) {
+  // Le défilement et le métronome continuent dessous. Rebranchée à chaque
+  // morceau ouvert sans recharger la page.
+  function bindSetList() {
+    var setListBtn = document.getElementById('set-list-btn');
+    var setList = document.getElementById('set-list');
+    if (!setListBtn || !setList) return;
     setListBtn.addEventListener('click', function () {
       setList.showModal();
       var current = setList.querySelector('[aria-current]');
@@ -285,6 +293,97 @@
     // Toucher à côté de la liste la ferme.
     setList.addEventListener('click', function (e) { if (e.target === setList) setList.close(); });
   }
+  bindSetList();
+
+  // Autre morceau du set en plein écran : le navigateur quitte le plein écran
+  // dès qu'on change de page. La page du morceau est donc lue en arrière-plan
+  // (le service worker sert la copie hors-ligne au besoin) et son contenu
+  // remplace celui de la page en cours.
+  if (floatSet) (function () {
+    var prevBtn = document.getElementById('float-prev');
+    var nextBtn = document.getElementById('float-next');
+    var status = document.getElementById('play-status');
+    var loading = false, statusTimer = null;
+
+    // Les liens de la barre du set font foi, y compris sur une page gardée
+    // hors-ligne par une version antérieure.
+    function link(btn) {
+      return document.querySelector(btn === prevBtn ? '.play-set a.play-icon-btn' : '.play-set a.play-next');
+    }
+    function refreshNav() {
+      prevBtn.disabled = !link(prevBtn);
+      nextBtn.disabled = !link(nextBtn);
+    }
+    function say(text) {
+      status.textContent = text;
+      clearTimeout(statusTimer);
+      statusTimer = setTimeout(function () { status.textContent = ''; }, 3000);
+    }
+    function swap(page, url) {
+      var parts = ['.play-head', '#sheet', '#metro-tempo', '.play-set', '#set-list'];
+      var from = parts.map(function (p) { return page.querySelector(p); });
+      if (from.indexOf(null) !== -1) throw new Error('page inattendue');
+      stopScroll();
+      if (timer) stopMetro();
+      var to = parts.map(function (p) { return document.querySelector(p); });
+      // Entre l'en-tête et la partition : annotations et accords, facultatifs.
+      while (to[0].nextElementSibling !== sheet) to[0].nextElementSibling.remove();
+      while (from[0].nextElementSibling !== from[1]) sheet.before(from[0].nextElementSibling);
+      to[0].replaceWith(from[0]);
+      sheet.replaceChildren.apply(sheet, Array.from(from[1].childNodes));
+      sheet.scrollTop = 0;
+      tempoInput.value = from[2].value;
+      to[3].replaceWith(from[3]);
+      if (to[4].open) to[4].close();
+      to[4].replaceWith(from[4]);
+      document.title = page.title;
+      // Recharger ou quitter le plein écran laisse sur le bon morceau.
+      history.replaceState(null, '', url);
+      bindSetList();
+      refreshNav();
+      refreshFloat();
+      window.dispatchEvent(new Event('play-song-change')); // play-text-size.js
+      say(document.getElementById('set-list-btn').textContent.replace('☰', '').trim()
+        + ' · ' + document.querySelector('.play-title strong').textContent);
+    }
+    function open(url) {
+      if (loading) return;
+      loading = true;
+      floatSet.setAttribute('aria-busy', 'true');
+      var abort = new AbortController();
+      var timeout = setTimeout(function () { abort.abort(); }, 15000);
+      fetch(url, { credentials: 'same-origin', signal: abort.signal }).then(function (res) {
+        if (res.redirected) throw new Error('session');
+        if (!res.ok) throw new Error('réponse ' + res.status);
+        return res.text();
+      }).then(function (html) {
+        swap(new DOMParser().parseFromString(html, 'text/html'), url);
+      }).catch(function (e) {
+        // Rester sur le morceau en cours, toujours en plein écran.
+        if (window.console) console.log('Morceau non ouvert :', e && e.message);
+        var setList = document.getElementById('set-list');
+        if (setList.open) setList.close();
+        say(e && e.message === 'session' ? 'Session expirée : reconnectez-vous.'
+          : 'Morceau non ouvert : vérifiez le réseau.');
+      }).then(function () {
+        clearTimeout(timeout);
+        loading = false;
+        floatSet.removeAttribute('aria-busy');
+      });
+    }
+    [prevBtn, nextBtn].forEach(function (b) {
+      b.addEventListener('click', function () { var a = link(b); if (a) open(a.href); });
+    });
+    // Mêmes liens dans la barre et dans la liste du set.
+    document.addEventListener('click', function (e) {
+      if (!immersive || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      var a = e.target.closest('.play-set a, #set-list li a');
+      if (!a) return;
+      e.preventDefault();
+      open(a.href);
+    });
+    refreshNav();
+  })();
 
   // Sortie par Échap / geste système : synchroniser l'état interne.
   function onFsChange() {
