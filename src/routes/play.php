@@ -10,7 +10,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
     $transpose = (int)($_GET['transpose'] ?? 0);
     $capo = $song['capo'];
     $annotations = '';
-    $setBar = $setList = '';
+    $setBar = $setList = $setFloat = '';
     $close = '/songs/' . $song['uuid'];
     if (!empty($_GET['set']) && !empty($_GET['item'])) {
         $set = set_or_404((int)$_GET['set'], $user);
@@ -36,6 +36,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
                 $sections = set_sections((int)$set['id'], $items);
                 $setBar = set_play_bar_html((int)$set['id'], $items, $sections, $it);
                 $setList = set_play_list_html($set, $sections, $it);
+                $setFloat = set_play_float_html();
             }
         }
     }
@@ -45,7 +46,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . e($song['title']) . ' — Jouer</title>'
-       . '<link rel="stylesheet" href="/assets/style.css?v=68">'
+       . '<link rel="stylesheet" href="/assets/style.css?v=69">'
        . '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"></head><body class="play">'
        . '<header class="play-head"><div class="play-title"><strong>' . e($song['title']) . '</strong> '
        . '<span class="muted">' . e($song['author'] ?? '') . '</span></div>'
@@ -64,6 +65,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<div id="sheet" class="sheet play-sheet" style="--text-size:' . $textSize / 100 . '">'
        . render_lyrics(transpose_lyrics($song['lyrics'] ?? '', $transpose)) . '</div>'
        . '<div id="metro-dots" aria-hidden="true"><span></span><span></span><span></span><span></span></div>'
+       . $setFloat
        . '<button id="float-pause" class="float-pause" type="button" aria-label="Faire défiler tout seul" title="Faire défiler tout seul" aria-pressed="false">▶</button>'
        . '<button id="reduce-btn" class="reduce-btn" type="button" aria-label="Quitter le plein écran" title="Quitter le plein écran">'
        . '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
@@ -95,7 +97,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<button id="fs-btn" class="play-icon-btn" type="button" aria-label="Plein écran, masquer les contrôles" title="Plein écran">⛶</button>'
        . '</div>'
        . '</footer>' . $setList
-       . '<script src="/assets/play-text-size.js?v=68"></script>'
-       . '<script src="/assets/play.js?v=68"></script></body></html>';
+       . '<script src="/assets/play-text-size.js?v=69"></script>'
+       . '<script src="/assets/play.js?v=69"></script></body></html>';
     exit;
 }

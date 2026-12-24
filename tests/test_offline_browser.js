@@ -85,8 +85,17 @@ const relais = http.createServer(async (req, res) => {
       await page.fill('[name=email]', 'admin@example.fr');
       await page.fill('[name=password]', 'motdepasse-admin');
       await Promise.all([page.waitForURL('**/songs'), page.click('text="Se connecter"')]);
-      await page.evaluate(() => navigator.serviceWorker.ready.then(() => navigator.serviceWorker.controller
-        || new Promise((ok) => navigator.serviceWorker.addEventListener('controllerchange', ok, { once: true }))));
+      // Une page chargée pendant l'activation du service worker peut lui
+      // échapper jusqu'à la page suivante : attente bornée, puis rechargement.
+      const pilotee = () => page.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise((ok) => {
+        if (navigator.serviceWorker.controller) return ok(true);
+        navigator.serviceWorker.addEventListener('controllerchange', () => ok(true), { once: true });
+        setTimeout(() => ok(!!navigator.serviceWorker.controller), 3000);
+      })));
+      if (!await pilotee()) {
+        await page.reload();
+        if (!await pilotee()) throw new Error('page non pilotée par le service worker');
+      }
     };
     const texte = async (url) => {
       const debut = Date.now();
@@ -127,11 +136,21 @@ const relais = http.createServer(async (req, res) => {
       && document.querySelector('.affiche .fit').style.fontSize !== ''), r.t.slice(0, 80));
     await texte(jouer(1));
     for (const i of [2, 3]) {
-      await page.locator('[aria-label^="Morceau suivant du set"]').click({ timeout: 3000 }).catch(() => {});
+      await page.locator('.play-next').click({ timeout: 3000 }).catch(() => {});
       await page.waitForURL('**' + jouer(i), { timeout: 3000 }).catch(() => {});
       const t = await page.locator('body').innerText();
       verifier(`hors-ligne : morceau suivant (${i})`, t.replace(/\s+/g, ' ').includes(`Morceau ${i}`) && page.url().endsWith(jouer(i)), t.slice(0, 80));
     }
+    // Plein écran : le morceau vient de la copie hors-ligne, sans en sortir
+    await texte(jouer(1));
+    await page.click('#fs-btn');
+    await page.waitForFunction(() => document.fullscreenElement);
+    await page.click('#float-next');
+    await page.waitForURL('**' + jouer(2), { timeout: 5000 }).catch(() => {});
+    verifier('hors-ligne : morceau suivant sans quitter le plein écran', await page.evaluate(() =>
+      !!document.fullscreenElement && document.querySelector('.play-title strong').textContent === 'Morceau 2'), page.url());
+    await page.click('#reduce-btn');
+    await page.waitForFunction(() => !document.fullscreenElement);
     verifier('hors-ligne : style et script du mode Jouer', await page.evaluate(() =>
       document.styleSheets.length > 0 && document.getElementById('speed-label')?.textContent === '3/10'
       && getComputedStyle(document.body).backgroundColor !== 'rgba(0, 0, 0, 0)'));

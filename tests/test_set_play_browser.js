@@ -14,7 +14,7 @@ const SEMIS = String.raw`
     $p->exec("INSERT INTO partitions_set_items (set_id,part_id,position,song_uuid) VALUES (1,".($i<=12?1:3).",$i,'$u')");
   }`;
 
-avecSite('Mode Jouer du set navigateur', Number(process.env.CHORDCOMMIT_PORT || 8801), SEMIS, async ({ page, base, capture }) => {
+avecSite('Mode Jouer du set navigateur', Number(process.env.CHORDCOMMIT_PORT || 8801), SEMIS, async ({ page, base, php, capture }) => {
   const dansEcran = (sel) => page.locator(sel).evaluate((e) => {
     const r = e.getBoundingClientRect();
     return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
@@ -57,8 +57,80 @@ avecSite('Mode Jouer du set navigateur', Number(process.env.CHORDCOMMIT_PORT || 
   await page.click('#set-list-btn');
   verifier('plein écran : liste ouverte', await dansEcran('#set-list'));
   await capture('jouer-plein-ecran');
+
+  // Autres morceaux du set sans quitter le plein écran (natif compris)
+  const natif = () => page.evaluate(() => !!document.fullscreenElement && document.body.classList.contains('play-immersive'));
+  const titre = () => page.locator('.play-title strong').textContent();
+  const statut = (t) => page.waitForFunction((x) => document.getElementById('play-status').textContent.includes(x), t);
+  await page.evaluate(() => { window.memePage = true; });
   await page.click('#set-list >> text="Morceau 11"');
   await page.waitForURL('**item=11');
+  verifier('plein écran : morceau choisi dans la liste', [await natif(), await titre(), await page.locator('#set-list').isVisible()],
+    [true, 'Morceau 11', false]);
+  await page.click('.play-next');
+  await page.waitForURL('**item=12');
+  verifier('plein écran : suivant de la barre', [await natif(), await titre()], [true, 'Morceau 12']);
+  verifier('plein écran : boutons au-dessus de jouer/pause, sans se chevaucher', await page.evaluate(() => {
+    const r = (id) => document.getElementById(id).getBoundingClientRect();
+    return r('reduce-btn').bottom <= r('float-prev').top && r('float-prev').bottom <= r('float-next').top
+      && r('float-next').bottom <= r('float-pause').top;
+  }));
+  await capture('jouer-boutons-commandes');
+  await page.touchscreen.tap(150, 300);
+  await page.click('#float-pause');
+  await page.waitForFunction(() => document.getElementById('sheet').scrollTop > 5);
+  php('$p->exec("UPDATE partitions_songs SET tempo=133, lyrics=\'[Am]Paroles du treize\' WHERE title=\'Morceau 13\'");'
+    + '$p->exec("UPDATE partitions_set_items SET note=\'Entrée de Zoé\' WHERE id=13");');
+  await page.click('#float-next');
+  await page.waitForURL('**item=13');
+  verifier('plein écran : bouton suivant', [await natif(), await titre(), await page.title()], [true, 'Morceau 13', 'Morceau 13 — Jouer']);
+  verifier('plein écran : partition, tempo et annotations du nouveau morceau', [
+    (await page.locator('#sheet').textContent()).includes('Paroles du treize'), await page.locator('#metro-tempo').inputValue(),
+    (await page.locator('.play-annotations').textContent()).includes('Entrée de Zoé'),
+    await page.locator('details.chords-box').count()], [true, '133', true, 1]);
+  verifier('plein écran : défilement arrêté, en haut', [await page.locator('#sheet').evaluate((e) => e.scrollTop),
+    await page.locator('#float-pause').getAttribute('aria-pressed')], [0, 'false']);
+  await statut('13/24 · Morceau 13');
+  verifier('plein écran : commandes toujours masquées', await page.locator('.play-set').isVisible(), false);
+  await page.click('#float-prev');
+  await page.waitForURL('**item=12');
+  verifier('plein écran : bouton précédent', [await natif(), await titre()], [true, 'Morceau 12']);
+  await capture('jouer-boutons');
+
+  // Réseau coupé sans copie locale : on reste sur le morceau, en plein écran
+  await page.route('**/play?**', (r) => r.abort());
+  await page.click('#float-next');
+  await statut('Morceau non ouvert');
+  verifier('plein écran : morceau inaccessible, on y reste', [await natif(), await titre(), page.url().endsWith('item=12')],
+    [true, 'Morceau 12', true]);
+  await page.unroute('**/play?**');
+  await page.click('#float-next');
+  await page.waitForURL('**item=13');
+  await page.click('#float-prev');
+  await page.waitForURL('**item=12');
+
+  verifier('plein écran : page jamais rechargée', await page.evaluate(() => window.memePage === true));
+  await page.click('#reduce-btn');
+  await page.waitForFunction(() => !document.fullscreenElement);
+  verifier('sortie : boutons du set masqués', await page.locator('#float-set').isVisible(), false);
+
+  // Téléphone couché, commandes affichées : tout reste atteignable
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.click('#fs-btn');
+  await page.touchscreen.tap(150, 150);
+  await page.waitForTimeout(150);
+  await capture('jouer-boutons-couche');
+  verifier('plein écran couché : aucun bouton recouvert', await page.evaluate(() =>
+    ['reduce-btn', 'float-prev', 'float-next', 'float-pause'].every((id) => {
+      const b = document.getElementById(id), r = b.getBoundingClientRect();
+      return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    })));
+  await page.click('#reduce-btn');
+  await page.waitForFunction(() => !document.fullscreenElement);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.click('.play-next');
+  await page.waitForURL('**item=13');
+  verifier('hors plein écran : navigation habituelle', await page.evaluate(() => window.memePage === undefined));
   await page.click('[aria-label="Fermer le mode Jouer"]');
   await page.waitForURL('**/sets/1');
   verifier('la croix ramène au set', await page.locator('h1').innerText(), 'Concert de test');
@@ -66,6 +138,9 @@ avecSite('Mode Jouer du set navigateur', Number(process.env.CHORDCOMMIT_PORT || 
   await page.setViewportSize({ width: 1200, height: 800 });
   await page.goto(base + '/songs/00000024-1111-4111-8111-111111111111/play?set=1&item=24');
   verifier('dernier morceau annoncé', await page.locator('.play-next').innerText(), 'Dernier morceau du set');
+  await page.click('#fs-btn');
+  verifier('dernier morceau : suivant grisé', [await page.locator('#float-prev').isDisabled(), await page.locator('#float-next').isDisabled()], [false, true]);
+  await page.click('#reduce-btn');
   await page.click('#set-list-btn');
   await capture('jouer-large');
 });

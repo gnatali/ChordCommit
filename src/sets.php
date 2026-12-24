@@ -46,7 +46,7 @@ function set_offline_html(array $set, array $items, array $user): string
         . e(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '" hidden>'
         . '<button type="button" id="set-offline-btn">Préparer le set hors-ligne</button> '
         . '<span class="muted" id="set-offline-msg" role="status"></span></div>'
-        . '<script src="/assets/set-offline.js?v=68" defer></script>';
+        . '<script src="/assets/set-offline.js?v=69" defer></script>';
 }
 
 function can_edit_set(array $set, array $user): bool
@@ -275,6 +275,22 @@ function set_play_bar_html(int $setId, array $items, array $sections, array $cur
         . ($prev !== null ? '<a class="button play-icon-btn" href="' . e(set_play_url($setId, $prev))
             . '" aria-label="Morceau précédent du set" title="Précédent : ' . e($prev['title']) . '">⏮</a>' : '')
         . $announce . '</div>';
+}
+
+/**
+ * Précédent et suivant en plein écran, au-dessus de jouer/pause. play.js les
+ * relie aux liens de la barre du set et change de morceau sans recharger la
+ * page : une navigation ferait sortir du plein écran.
+ */
+function set_play_float_html(): string
+{
+    $button = fn(string $id, string $label, string $path) => '<button id="' . $id . '" class="float-nav" type="button" aria-label="'
+        . $label . '" title="' . $label . '"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" '
+        . 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' . $path . '"/></svg></button>';
+    return '<div id="float-set" class="float-set">'
+        . $button('float-prev', 'Morceau précédent du set', 'M19 5v14L9 12ZM5 5v14')
+        . $button('float-next', 'Morceau suivant du set', 'M5 5v14l10-7ZM19 5v14')
+        . '</div><p id="play-status" class="play-status" role="status"></p>';
 }
 
 /** Liste du set ouverte par-dessus la partition, qui continue de défiler. */

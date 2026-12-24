@@ -159,6 +159,26 @@ button.float-pause { right: 14px; bottom: 16px; font-size: 27px; line-height: 1;
 button.reduce-btn { right: 14px; top: 10px; }
 button.reduce-btn svg { width: 32px; height: 32px; display: block; }
 button.float-pause.on, button.reduce-btn.on { display: inline-flex; }
+/* Précédent et suivant du set : l'un sur l'autre pour couvrir le moins de
+   paroles possible, côte à côte quand la hauteur manque (téléphone couché). */
+.float-set { position: fixed; z-index: 27; right: 14px; bottom: 82px; display: none;
+  flex-direction: column; gap: 10px; }
+.float-set.on { display: flex; }
+@media (max-height: 560px) { .float-set { flex-direction: row; } }
+button.float-nav { width: 56px; height: 56px; padding: 0; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(29,32,38,.72); border: 1px solid #6a7284; color: #ffffff;
+  box-shadow: 0 2px 10px rgba(0,0,0,.45); }
+button.float-nav:active, button.float-nav:focus-visible { background: rgba(29,32,38,.96); }
+button.float-nav:disabled { opacity: .35; cursor: not-allowed; }
+button.float-nav svg { width: 28px; height: 28px; display: block; }
+.float-set[aria-busy="true"] button { opacity: .6; }
+/* Titre du morceau qui s'ouvre, ou raison pour laquelle il ne s'ouvre pas :
+   en bas, pour laisser lire les premières lignes. */
+.play-status { position: fixed; z-index: 28; left: 14px; bottom: 16px; max-width: calc(100vw - 100px);
+  margin: 0; padding: 10px 14px; border-radius: 10px; background: rgba(29,32,38,.94); color: #f2f2f2;
+  font-weight: 700; overflow-wrap: anywhere; pointer-events: none; }
+.play-status:empty { display: none; }
 @media (max-width: 560px) {
   .play-sheet { font-size: calc(22px * var(--text-size, 1)); }
   .play-controls { justify-content: center; }
