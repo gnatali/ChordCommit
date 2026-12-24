@@ -113,7 +113,7 @@ if ($path === '/deposits' && $method === 'GET') {
                       . e($fmtFr($d['dismissed_at'], false)) . '</span>' : '')
                . ($d['status'] === 'integre' && $d['song_uuid']
                     ? ' · <a href="/songs/' . e($d['song_uuid']) . '">Voir la fiche</a>' : '')
-               . ($isAdmin && $canDownload && $d['file_type'] === 'pdf'
+               . ($isAdmin && $canDownload
                     ? ' · <a href="/deposits/' . (int)$d['id'] . '/analyse">Analyser</a>' : '')
                . '</div>'
                . ($d['status'] === 'refuse' && $d['refusal_reason']
@@ -139,7 +139,8 @@ if ($path === '/deposits' && $method === 'GET') {
         : 'Aucun dépôt.';
     layout($isAdmin ? 'Dépôts du groupe' : 'Mes dépôts',
         '<h1>' . ($isAdmin ? 'Dépôts du groupe' : 'Mes dépôts') . '</h1>'
-        . '<p><a class="button primary" href="/deposits/new">Déposer une partition (PDF ou DOCX)</a></p>'
+        . '<p><a class="button primary" href="/deposits/new">Déposer une partition (PDF ou DOCX)</a>'
+        . ($isAdmin ? ' <a class="button" href="/deposits/texte">Analyser un texte collé</a>' : '') . '</p>'
         . $filter
         . '<ul class="songs">' . ($rows ?: '<li class="muted">' . $empty . '</li>') . '</ul>', $user);
     exit;
@@ -173,7 +174,7 @@ if (preg_match('#^/deposits/(\d+)/download$#', $path, $m) && $method === 'GET') 
     readfile($full);
     exit;
 }
-// Analyse d'un dépôt PDF : aperçu du brouillon, recalculé à chaque ouverture.
+// Analyse d'un dépôt : aperçu du brouillon, recalculé à chaque ouverture.
 // Rien n'est enregistré ni publié, l'état du dépôt ne change pas.
 if (preg_match('#^/deposits/(\d+)/analyse$#', $path, $m) && $method === 'GET') {
     $user = require_admin();
@@ -187,18 +188,46 @@ if (preg_match('#^/deposits/(\d+)/analyse$#', $path, $m) && $method === 'GET') {
     }
     session_write_close(); // ne bloque pas les autres pages pendant l'analyse
     try {
-        if ($d['file_type'] !== 'pdf') {
-            throw new PdfUnreadable('Seuls les PDF sont analysés pour l’instant.');
-        }
-        $content = deposit_analysis_html(
-            analyse_pdf((string)file_get_contents($full), $d['title'], $d['author']));
-    } catch (PdfUnreadable $e) {
+        $data = (string)file_get_contents($full);
+        $content = sheet_draft_html($d['file_type'] === 'pdf'
+            ? analyse_pdf($data, $d['title'], $d['author'])
+            : analyse_docx($data, $d['title'], $d['author']));
+    } catch (SheetUnreadable $e) {
         $content = '<p class="note">' . e($e->getMessage()) . '</p>';
     }
     layout('Analyse du dépôt',
         '<p><a href="/deposits">← Dépôts</a></p><h1>' . e($d['title']) . ' — ' . e($d['author']) . '</h1>'
         . '<p class="muted">Aperçu de l’analyse automatique : rien n’est enregistré ni publié. Comparez avec '
         . '<a href="/deposits/' . (int)$d['id'] . '/download">le fichier déposé</a>.</p>' . $content, $user);
+    exit;
+}
+// Analyse d'un texte collé : même aperçu, rien n'est enregistré.
+if ($path === '/deposits/texte' && in_array($method, ['GET', 'POST'], true)) {
+    $user = require_admin();
+    $input = ['title' => '', 'author' => '', 'text' => ''];
+    $content = '';
+    if ($method === 'POST') {
+        csrf_check();
+        foreach ($input as $name => $_) {
+            $input[$name] = is_string($_POST[$name] ?? null) ? $_POST[$name] : '';
+        }
+        try {
+            $content = sheet_draft_html(analyse_text($input['text'], trim($input['title']), trim($input['author'])));
+        } catch (SheetUnreadable $e) {
+            $content = '<p class="note">' . e($e->getMessage()) . '</p>';
+        }
+    }
+    layout('Analyser un texte collé',
+        '<p><a href="/deposits">← Dépôts</a></p><h1>Analyser un texte collé</h1>'
+        . '<p class="muted">Aperçu seulement : rien n’est enregistré ni publié. Les accords doivent être '
+        . 'alignés au-dessus des paroles par des espaces, ou déjà écrits entre crochets.</p>'
+        . '<form method="post" action="/deposits/texte">' . csrf_field()
+        . '<div class="form-grid">'
+        . '<label>Titre (optionnel) <input name="title" value="' . e($input['title']) . '"></label>'
+        . '<label>Auteur (optionnel) <input name="author" value="' . e($input['author']) . '"></label>'
+        . '<label class="field-wide">Texte de la partition <textarea name="text" rows="14" required wrap="off"'
+        . ' spellcheck="false" style="font-family:monospace;overflow-x:auto">' . "\n" . e($input['text']) . '</textarea></label>'
+        . '</div><button class="primary">Analyser</button></form>' . $content, $user);
     exit;
 }
 // Annulation d'un dépôt pas encore récupéré par Muse (déposant ou admin).

@@ -11,7 +11,8 @@ declare(strict_types=1);
  */
 function pdf_standard_widths(string $baseFont, array $text): array
 {
-    // Codes 32 à 126, en millièmes de cadratin (métriques Adobe).
+    // Codes 32 à 126, en millièmes de cadratin (métriques Adobe ;
+    // Calibri d'après Carlito, police libre de mêmes largeurs).
     static $tables = [
         'sans' => [
             278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
@@ -45,6 +46,22 @@ function pdf_standard_widths(string $baseFont, array $text): array
             333, 500, 556, 444, 556, 444, 333, 500, 556, 278, 333, 556, 278, 833, 556, 500,
             556, 556, 444, 389, 333, 556, 500, 722, 500, 500, 444, 394, 220, 394, 520,
         ],
+        'calibri' => [
+            226, 326, 401, 498, 507, 715, 682, 221, 303, 303, 498, 498, 250, 306, 252, 386,
+            507, 507, 507, 507, 507, 507, 507, 507, 507, 507, 268, 268, 498, 498, 498, 463,
+            894, 579, 544, 533, 615, 488, 459, 631, 623, 252, 319, 520, 420, 855, 646, 662,
+            517, 673, 543, 459, 487, 642, 567, 890, 519, 487, 468, 307, 386, 307, 498, 498,
+            291, 479, 525, 423, 525, 498, 305, 471, 525, 229, 239, 455, 229, 799, 525, 527,
+            525, 525, 349, 391, 335, 525, 452, 715, 433, 453, 395, 314, 460, 314, 498,
+        ],
+        'calibri-bold' => [
+            226, 326, 438, 498, 507, 729, 705, 233, 312, 312, 498, 498, 258, 306, 267, 430,
+            507, 507, 507, 507, 507, 507, 507, 507, 507, 507, 276, 276, 498, 498, 498, 463,
+            898, 606, 561, 529, 630, 488, 459, 637, 631, 267, 331, 547, 423, 874, 659, 676,
+            532, 686, 563, 473, 495, 653, 591, 906, 551, 520, 478, 325, 430, 325, 498, 498,
+            300, 494, 537, 418, 537, 503, 316, 474, 537, 246, 255, 480, 246, 813, 537, 538,
+            537, 537, 355, 399, 347, 537, 473, 745, 459, 474, 397, 344, 475, 344, 498,
+        ],
     ];
     // Lettre de base d'un caractère accentué : même largeur ou presque.
     static $plain = null;
@@ -52,15 +69,21 @@ function pdf_standard_widths(string $baseFont, array $text): array
         mb_str_split('ÀÁÂÃÄÇÈÉÊËÌÍÎÏÑÒÓÔÖÙÚÛÜŸàáâãäçèéêëìíîïñòóôöùúûüÿ’‘–«»'),
         str_split("AAAAACEEEEIIIINOOOOUUUUYaaaaaceeeeiiiinoooouuuuy''0oo"));
     $table = null;
-    if (!preg_match('/cour|mono/i', $baseFont)) {
-        $table = $tables[(preg_match('/times|serif|roman/i', $baseFont) ? 'serif' : 'sans')
+    $fixed = stripos($baseFont, 'consolas') !== false ? 0.55 : 0.6;
+    if (!preg_match('/cour|mono|cousine|consolas|lucida console|menlo/i', $baseFont)) {
+        $family = match (true) {
+            (bool)preg_match('/calibri|carlito/i', $baseFont) => 'calibri',
+            (bool)preg_match('/times|tinos|roman|(?<!sans )(?<!sans)serif/i', $baseFont) => 'serif',
+            default => 'sans',
+        };
+        $table = $tables[$family
             . (preg_match('/bold/i', $baseFont) ? '-bold' : '')];
     }
     $widths = [];
     foreach ($text as $code => $char) {
         $char = $plain[$char] ?? $char;
         $index = strlen($char) === 1 ? ord($char) - 32 : -1;
-        $widths[$code] = $table === null ? 0.6 : ($table[$index] ?? 556) / 1000;
+        $widths[$code] = $table === null ? $fixed : ($table[$index] ?? 556) / 1000;
     }
     return $widths;
 }

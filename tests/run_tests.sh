@@ -88,7 +88,7 @@ check "structure : index.php, src/ et routes" "Structure : tout est vert" "$(php
 check "recherche morceau set : filtre accents/auteur" "Recherche morceau set : tout est vert" "$(node tests/test_set_song_picker.js 2>&1)"
 
 ANALYSE=$(php tests/test_sheet_analysis.php 2>&1)
-check "analyse des PDF déposés" "Analyse des partitions : tout est vert" "$ANALYSE"
+check "analyse des PDF, DOCX et textes" "Analyse des partitions : tout est vert" "$ANALYSE"
 grep -v '^OK' <<<"$ANALYSE" | grep -v 'tout est vert'
 
 php bin/create-admin.php "Admin" admin@example.fr 'motdepasse-admin' > /tmp/admin.out 2>&1
@@ -2039,7 +2039,7 @@ check "oubli : anciennes demandes effacées" "=1=" "=$(sql "SELECT COUNT(*) FROM
 for i in $(seq 1 19); do oubli "ip$i@example.fr" > /dev/null; done
 check "oubli : limite par adresse IP" "429" "$(oubli ip20@example.fr)"
 
-# --- Analyse d'un dépôt PDF : aperçu réservé à l'administrateur ---
+# --- Analyse d'un dépôt ou d'un texte : aperçu réservé à l'administrateur ---
 TOKEN=$(csrf $JAR2 /deposits/new)
 curl -s -b $JAR2 -o /dev/null -F "csrf=$TOKEN" -F "file=@tests/fixtures/partition-navigateur.pdf;type=application/pdf" \
   -F "title=Rivière analysée" -F "author=Auteur Inventé" $BASE/deposits/new
@@ -2054,6 +2054,17 @@ check "analyse : section affichée" '<div class="section">Couplet 1</div>' "$APE
 check "analyse : auteur retrouvé" "Auteur lu : <strong>Auteur Inventé</strong>" "$APERCU"
 check "analyse : rien n'est récupéré ni publié" "En attente de récupération" "$(curl -s -b $JAR2 $BASE/deposits | grep -A3 'Rivière analysée')"
 check "analyse : PDF sans texte expliqué" "ne contient pas de texte" "$(curl -s -b $JAR $BASE/deposits/3/analyse)"
+TOKEN=$(csrf $JAR2 /deposits/new)
+curl -s -b $JAR2 -o /dev/null -F "csrf=$TOKEN" -F "file=@tests/fixtures/partition-traitement-texte.docx" \
+  -F "title=Brume analysée" -F "author=Auteur Inventé" $BASE/deposits/new
+DOCX_URL=$(curl -s -b $JAR $BASE/deposits | grep -o '/deposits/[0-9]*/analyse' | sort -t/ -k3 -n | tail -1)
+check "analyse : dépôt DOCX" "dou[G]cement les tra[D]ces" "$(curl -s -b $JAR "$BASE$DOCX_URL")"
+check "texte collé : refusé à un membre" "Réservé à l’administrateur" "$(curl -s -b $JAR2 $BASE/deposits/texte)"
+TOKEN=$(csrf $JAR /deposits/texte)
+COLLE=$(curl -s -b $JAR --data-urlencode "csrf=$TOKEN" --data-urlencode $'text=Couplet\nG      D\nun texte <collé>' $BASE/deposits/texte)
+check "texte collé : brouillon" "[G]un text[D]e &lt;collé&gt;" "$COLLE"
+check "texte collé : saisie conservée" $'G      D\nun texte &lt;collé&gt;' "$COLLE"
+check "texte collé : jeton CSRF exigé" "CSRF" "$(curl -s -b $JAR -d 'text=G' $BASE/deposits/texte)"
 check "analyse : dépôt annulé introuvable" "404" "$(curl -s -o /dev/null -w '%{http_code}' -b $JAR $BASE/deposits/2/analyse)"
 
 # En-têtes de sécurité : pages, erreurs et API

@@ -109,8 +109,8 @@ function cleanup_pending_deposits(): void
     }
 }
 
-/** Aperçu du brouillon tiré d'un dépôt : métadonnées, points à vérifier, partition. */
-function deposit_analysis_html(array $draft): string
+/** Aperçu d'un brouillon d'analyse : métadonnées, points à vérifier, partition. */
+function sheet_draft_html(array $draft): string
 {
     $fields = [
         'Titre lu' => $draft['title'], 'Auteur lu' => $draft['author'],
