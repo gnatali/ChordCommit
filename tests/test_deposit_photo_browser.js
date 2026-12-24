@@ -64,6 +64,20 @@ avecSite('Dépôt par photo navigateur', Number(process.env.CHORDCOMMIT_PORT || 
   await etat('abandonnée');
   verifier('cadrage annulé : page non ajoutée', await nombre(), 1);
 
+  // Aucune feuille visible : la détection le dit et garde les coins placés.
+  await page.setInputFiles('#photo-camera', { name: 'noir.png', mimeType: 'image/png', buffer: Buffer.from(await page.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 600; c.height = 800;
+    c.getContext('2d').fillRect(0, 0, 600, 800);
+    return c.toDataURL().split(',')[1];
+  }), 'base64') });
+  await page.waitForSelector('#photo-dialog[open]');
+  await page.locator('.photo-corner').nth(0).press('ArrowRight');
+  await page.click('#photo-detect');
+  verifier('détection sans feuille : signalée, coins conservés', [await page.textContent('#photo-crop-status'),
+    await page.locator('.photo-corner').nth(0).evaluate((b) => b.style.left)], ['Feuille non repérée : placez les coins à la main.', '1%']);
+  await page.click('#photo-cancel');
+  await etat('abandonnée');
+
   // Plusieurs photos de la galerie, puis changement d'ordre.
   await page.setInputFiles('#photo-gallery', [await fichier('b', '#00a000'), await fichier('c', '#0000c0', 'image/png')]);
   await etat('Pages ajoutées');
@@ -94,11 +108,32 @@ avecSite('Dépôt par photo navigateur', Number(process.env.CHORDCOMMIT_PORT || 
   await page.mouse.move(avant.x + 24, avant.y + 24);
   await page.mouse.down();
   await page.mouse.move(avant.x + 4, avant.y - 6, { steps: 4 });
+  const cote = async () => {
+    const [l, c] = [await page.locator('#photo-loupe').boundingBox(), await page.locator('#photo-crop').boundingBox()];
+    return l && (l.x + l.width / 2 < c.x + c.width / 2 ? 'gauche' : 'droite');
+  };
+  verifier('coin droit déplacé : loupe à gauche', await cote(), 'gauche');
   await page.mouse.up();
+  verifier('coin relâché : loupe masquée', await page.isHidden('#photo-loupe'));
   const apres = await poignee.boundingBox();
   verifier('coin glissé', [Math.round(apres.x - avant.x), Math.round(apres.y - avant.y)], [-20, -30]);
   await poignee.press('ArrowRight');
   verifier('coin déplacé au clavier', (await poignee.boundingBox()).x > apres.x);
+  // Coin gauche : la loupe montre l'endroit du coin, bord de feuille au centre.
+  await page.click('#photo-detect');
+  const places = () => page.locator('.photo-corner').evaluateAll((l) => l.map((b) => [parseFloat(b.style.left), parseFloat(b.style.top)]));
+  verifier('détection relancée : coins retrouvés', (await places()).every((p, i) => Math.hypot(p[0] - attendus[i][0], p[1] - attendus[i][1]) < 2));
+  const gauche = await page.locator('.photo-corner').nth(0).boundingBox();
+  await page.mouse.move(gauche.x + 24, gauche.y + 24);
+  await page.mouse.down();
+  verifier('coin gauche déplacé : loupe à droite', await cote(), 'droite');
+  const loupe = await page.evaluate(() => {
+    const c = document.getElementById('photo-loupe').getContext('2d');
+    return [c.getImageData(90, 90, 1, 1).data[0] < 100, c.getImageData(290, 290, 1, 1).data[0] > 200];
+  });
+  verifier('loupe centrée sur le coin de la feuille', loupe, [true, true]);
+  await capture('photo-loupe');
+  await page.mouse.up();
   await page.click('#photo-full');
   await page.click('#photo-ok');
   await page.waitForFunction(() => !document.getElementById('photo-dialog').open && !document.getElementById('photo-send').disabled);

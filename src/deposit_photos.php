@@ -139,9 +139,12 @@ function photo_deposit_html(array $user): string
         . implode('', array_map(fn($n) => '<button type="button" class="photo-corner" aria-label="Coin '
             . $n . ' : glisser, ou flèches du clavier"></button>',
             ['haut gauche', 'haut droit', 'bas droit', 'bas gauche']))
-        . '</div><p class="actions"><button type="button" id="photo-rotate">Tourner</button>'
+        . '<canvas class="photo-loupe" id="photo-loupe" width="390" height="390" hidden aria-hidden="true"></canvas>'
+        . '</div><p class="actions"><button type="button" id="photo-detect">Détecter les coins</button>'
+        . '<button type="button" id="photo-rotate">Tourner</button>'
         . '<button type="button" id="photo-full">Photo entière</button></p>'
+        . '<p class="photo-crop-status" id="photo-crop-status" role="status"></p>'
         . '<div class="variant-dialog-actions"><button type="button" id="photo-cancel">Annuler</button>'
         . '<button type="button" class="primary" id="photo-ok">Valider la page</button></div></dialog>'
-        . '<script src="/assets/deposit-photo.js?v=64" defer></script>';
+        . '<script src="/assets/deposit-photo.js?v=65" defer></script>';
 }

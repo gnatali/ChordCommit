@@ -411,8 +411,33 @@
   const dialogue = $('photo-dialog');
   const cadre = $('photo-crop');
   const apercu = cadre.querySelector('canvas');
+  const loupe = $('photo-loupe');
   const poignees = Array.from(cadre.querySelectorAll('.photo-corner'));
   let coins = ENTIERE;
+  // Loupe sur le coin déplacé, affichée du côté opposé : le doigt ne la cache pas.
+  function grossir(i) {
+    const [x, y] = coins[i];
+    const r = cadre.getBoundingClientRect();
+    const taille = 130; // comme dans style.css
+    loupe.style.left = (x < 0.5 ? r.width - taille : 0) + 'px';
+    loupe.style.top = Math.min(r.height - taille, Math.max(0, y * r.height - taille / 2)) + 'px';
+    loupe.hidden = false;
+    const c = loupe.getContext('2d');
+    const l = loupe.width;
+    // Trois fois la taille de la photo à l'écran.
+    const k = 3 * r.width / apercu.width * (l / taille);
+    const versLoupe = (p) => [(p[0] - x) * apercu.width * k + l / 2, (p[1] - y) * apercu.height * k + l / 2];
+    c.fillStyle = '#14161a';
+    c.fillRect(0, 0, l, l);
+    c.drawImage(apercu, ...versLoupe([0, 0]), apercu.width * k, apercu.height * k);
+    c.strokeStyle = '#ff9d00';
+    c.lineWidth = 5;
+    c.beginPath();
+    c.moveTo(...versLoupe(coins[(i + 3) % 4]));
+    c.lineTo(l / 2, l / 2);
+    c.lineTo(...versLoupe(coins[(i + 1) % 4]));
+    c.stroke();
+  }
   function placer() {
     poignees.forEach((b, i) => { b.style.left = coins[i][0] * 100 + '%'; b.style.top = coins[i][1] * 100 + '%'; });
     cadre.querySelector('polygon').setAttribute('points', coins.map((p) => p[0] * 100 + ',' + p[1] * 100).join(' '));
@@ -422,7 +447,9 @@
   function bouger(i, x, y) {
     const borne = (v) => Math.min(1, Math.max(0, v));
     coins = coins.map((p, n) => (n === i ? [borne(x), borne(y)] : p));
+    $('photo-crop-status').textContent = '';
     placer();
+    grossir(i);
   }
   poignees.forEach((b, i) => {
     let prise = null;
@@ -430,11 +457,13 @@
       const r = cadre.getBoundingClientRect();
       prise = { r, dx: coins[i][0] - (e.clientX - r.left) / r.width, dy: coins[i][1] - (e.clientY - r.top) / r.height };
       b.setPointerCapture(e.pointerId);
+      grossir(i);
     });
     b.addEventListener('pointermove', (e) => {
       if (prise) bouger(i, (e.clientX - prise.r.left) / prise.r.width + prise.dx, (e.clientY - prise.r.top) / prise.r.height + prise.dy);
     });
-    ['pointerup', 'pointercancel'].forEach((n) => b.addEventListener(n, () => { prise = null; }));
+    ['pointerup', 'pointercancel'].forEach((n) => b.addEventListener(n, () => { prise = null; loupe.hidden = true; }));
+    b.addEventListener('blur', () => { loupe.hidden = true; });
     b.addEventListener('keydown', (e) => {
       const pas = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (!pas) return;
@@ -446,8 +475,10 @@
   async function cadrer(page) {
     let tour = page.tour;
     coins = page.coins;
+    loupe.hidden = true;
+    $('photo-crop-status').textContent = '';
     const montrer = async () => {
-      const c = await dessiner(page.source, tour, 1000);
+      const c = await dessiner(page.source, tour, 1600);
       apercu.width = c.width;
       apercu.height = c.height;
       apercu.getContext('2d').drawImage(c, 0, 0);
@@ -460,13 +491,21 @@
     return new Promise((ok) => {
       $('photo-rotate').onclick = async () => {
         $('photo-rotate').disabled = true;
+        $('photo-crop-status').textContent = '';
         tour = (tour + 1) % 4;
         const t = coins.map((p) => [1 - p[1], p[0]]);
         coins = [t[3], t[0], t[1], t[2]];
         await montrer();
         $('photo-rotate').disabled = false;
       };
-      $('photo-full').onclick = () => { coins = ENTIERE; placer(); };
+      $('photo-detect').onclick = () => {
+        const trouves = trouverCoins(apercu);
+        // Sans feuille repérée, garder les coins déjà placés à la main.
+        if (trouves !== ENTIERE) { coins = trouves; placer(); }
+        $('photo-crop-status').textContent = trouves !== ENTIERE ? 'Coins détectés.'
+          : 'Feuille non repérée : placez les coins à la main.';
+      };
+      $('photo-full').onclick = () => { coins = ENTIERE; $('photo-crop-status').textContent = ''; placer(); };
       $('photo-cancel').onclick = () => dialogue.close();
       $('photo-ok').onclick = () => dialogue.close('ok');
       dialogue.onclose = () => ok(dialogue.returnValue === 'ok' ? { tour, coins } : null);

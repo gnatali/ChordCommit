@@ -764,6 +764,11 @@ dialog.photo-dialog .actions { margin: 20px 0 0; }
 .photo-crop svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .photo-crop polygon { fill: rgba(255,212,121,.15); stroke: #ff9d00; stroke-width: 3; vector-effect: non-scaling-stroke; }
 .photo-crop.invalid polygon { fill: rgba(255,80,60,.3); stroke: #ff503c; }
+canvas.photo-loupe { position: absolute; width: 130px; height: 130px; border: 3px solid #ff9d00; border-radius: 50%;
+  background: #14161a; box-shadow: 0 2px 12px rgba(0,0,0,.6); pointer-events: none; }
+canvas.photo-loupe[hidden] { display: none; }
+dialog.photo-dialog .photo-crop-status { margin: 8px 0 0; }
+.photo-crop-status:empty { display: none; }
 button.photo-corner { position: absolute; width: 48px; height: 48px; margin: -24px 0 0 -24px; padding: 0;
   border: 0; background: none; touch-action: none; cursor: grab; }
 button.photo-corner::after { content: ""; position: absolute; inset: 11px; border: 4px solid #ff9d00;
