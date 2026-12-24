@@ -48,7 +48,7 @@ function set_print_html(array $set, array $sections, array $items): string
     $title = '<header data-opt="titre"><h1>' . e($set['name']) . '</h1><p>'
         . e(implode(' · ', array_filter([set_date_text($set['event_date']), (string)($set['place'] ?? '')])))
         . '</p></header>';
-    return '<link rel="stylesheet" href="/assets/set-print.css?v=64">'
+    return '<link rel="stylesheet" href="/assets/set-print.css?v=65">'
         . '<div class="print-panel"><p class="set-back"><a href="' . $url . '">‹ ' . e($set['name']) . '</a></p>'
         . '<h1>Imprimer</h1><form id="set-print-form"><div class="print-formats">' . $choices . '</div>' . $options
         . '<div class="set-actions"><button class="primary">Imprimer ou enregistrer en PDF</button>'
@@ -56,7 +56,7 @@ function set_print_html(array $set, array $sections, array $items): string
         . '<div class="print-preview" role="region" aria-label="Aperçu avant impression" tabindex="0"><div class="print-pages">'
         . set_print_affiche($title, $sections) . set_print_conducteur($title, $sections, $items, $members)
         . set_print_scene($title, $sections) . '</div></div>'
-        . '<script src="/assets/set-print.js?v=64" defer></script>';
+        . '<script src="/assets/set-print.js?v=65" defer></script>';
 }
 
 function set_print_title(array $it): string
