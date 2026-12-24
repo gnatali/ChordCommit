@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/editor.php'; // editor_valid_chord()
 require_once __DIR__ . '/pdf_fonts.php';
 require_once __DIR__ . '/pdf_reader.php';
+require_once __DIR__ . '/docx_reader.php';
 
 // Analyse d'une partition déposée : caractères positionnés -> brouillon au
 // format du site ([Accord]mot, sections ##, tablature, métadonnées).
@@ -12,13 +13,13 @@ require_once __DIR__ . '/pdf_reader.php';
 // Vocabulaire : une « ligne » regroupe des « mots » ; un mot porte son texte,
 // son début x, sa fin et la position de chacun de ses caractères ('at').
 
-/** Analyse un PDF. Lève PdfUnreadable si le fichier ne contient rien d'analysable. */
+/** Analyse un PDF. Lève SheetUnreadable si le fichier ne contient rien d'analysable. */
 function analyse_pdf(string $data, string $title = '', string $author = ''): array
 {
     $read = PdfReader::read($data);
     $count = count($read['glyphs']);
     if ($count < 10) {
-        throw new PdfUnreadable($read['unknown'] > 20
+        throw new SheetUnreadable($read['unknown'] > 20
             ? 'Les polices de ce PDF ne permettent pas de retrouver le texte.'
             : 'Ce PDF ne contient pas de texte : c’est sans doute un scan ou une photo.');
     }
@@ -27,6 +28,107 @@ function analyse_pdf(string $data, string $title = '', string $author = ''): arr
         $notes[] = "{$read['unknown']} caractères de ce PDF n’ont pas pu être lus : comparez avec l’original.";
     }
     return sheet_analyse_lines(sheet_lines($read['glyphs'], $notes), $title, $author, $notes);
+}
+
+/** Analyse un DOCX. Lève SheetUnreadable si le fichier ne contient rien d'analysable. */
+function analyse_docx(string $data, string $title = '', string $author = ''): array
+{
+    $reader = new DocxReader($data);
+    $notes = [];
+    $space = 0.278;
+    $unknown = $reader->unknownFonts();
+    if ($unknown !== []) {
+        $found = sheet_guess_space($reader);
+        $space = $found ?? $space;
+        $notes[] = 'Police' . (count($unknown) > 1 ? 's' : '') . ' sans table de largeurs ('
+            . implode(', ', array_slice($unknown, 0, 4)) . ') : '
+            . ($found !== null ? 'la position des accords est calculée d’après l’ensemble du morceau.'
+                : 'la position des accords est approximative, comparez avec l’original.');
+    }
+    // Positions estimées : à une lettre près, on retient le début du mot.
+    $snap = $unknown === [] ? 0.1 : 0.6;
+    $lines = array_values(array_filter(
+        array_map(fn($line) => sheet_line_words($line) + ['snap' => $snap], $reader->lines($space)),
+        fn($line) => $line['words'] !== []));
+    if ($lines === []) {
+        throw new SheetUnreadable('Ce document ne contient pas de texte : c’est sans doute une image.');
+    }
+    return sheet_analyse_lines($lines, $title, $author, $notes);
+}
+
+/** Analyse un texte collé, accords alignés par des espaces ou déjà entre crochets. */
+function analyse_text(string $text, string $title = '', string $author = ''): array
+{
+    if (!mb_check_encoding($text, 'UTF-8') || mb_strlen($text) > 60000) {
+        throw new SheetUnreadable('Ce texte est trop long ou illisible.');
+    }
+    $lines = [];
+    $blank = false;
+    foreach (preg_split('/\r\n|\r|\n/', $text) ?: [] as $n => $row) {
+        $glyphs = [];
+        $column = 0;
+        // Tabulations tous les 8 caractères, comme dans un terminal.
+        while (str_contains($row, "\t")) {
+            [$before, $after] = explode("\t", $row, 2);
+            $row = $before . str_repeat(' ', 8 - mb_strlen($before) % 8) . $after;
+        }
+        foreach (mb_str_split(rtrim($row)) as $char) {
+            $glyphs[] = ['page' => 0, 'x' => 6.0 * $column++, 'y' => 0.0, 'w' => 6.0, 'size' => 10.0,
+                         'text' => $char, 'red' => false];
+        }
+        $line = sheet_line_words(['page' => 0, 'column' => 0, 'y' => -(float)$n, 'size' => 10.0,
+            'glyphs' => $glyphs, 'blank' => $blank, 'typed' => true]);
+        $blank = $line['words'] === [];
+        if (!$blank) {
+            $lines[] = $line;
+        }
+    }
+    if ($lines === []) {
+        throw new SheetUnreadable('Collez d’abord le texte d’une partition.');
+    }
+    return sheet_analyse_lines($lines, $title, $author);
+}
+
+/**
+ * Largeur de l'espace dans une police inconnue, déduite du morceau : la bonne
+ * valeur est celle qui amène le plus d'accords au début d'un mot. Null si le
+ * morceau a trop peu d'accords ou si aucune valeur ne se détache.
+ */
+function sheet_guess_space(DocxReader $reader): ?float
+{
+    $scores = [];
+    for ($space = 200; $space <= 450; $space += 8) {
+        $sum = 0.0;
+        $count = 0;
+        $chords = null;
+        foreach ($reader->lines($space / 1000) as $line) {
+            $line = sheet_line_words($line);
+            $tokens = sheet_chord_tokens($line['words']);
+            if ($tokens !== null) {
+                $chords = $tokens;
+                continue;
+            }
+            foreach ($line['blank'] ? [] : $chords ?? [] as $token) {
+                // Près de la marge, toutes les largeurs se valent.
+                if ($token['chord'] !== null && $token['x'] > 2 * $line['size']) {
+                    $distances = array_map(fn($w) => abs($w['x'] - $token['x']), $line['words']);
+                    $sum += min(0.6, min($distances) / $line['size']);
+                    $count++;
+                }
+            }
+            $chords = null;
+        }
+        if ($count >= 8) {
+            $scores[$space] = $sum / $count;
+        }
+    }
+    if (count($scores) < 10) {
+        return null;
+    }
+    $sorted = $scores;
+    sort($sorted);
+    return $sorted[0] <= 0.75 * $sorted[intdiv(count($sorted), 2)]
+        ? array_search($sorted[0], $scores, true) / 1000 : null;
 }
 
 // ---------- Lignes et mots ----------
@@ -405,7 +507,7 @@ function sheet_merge(array $tokens, array $line, array &$notes): string
         foreach ($words as $i => $word) {
             foreach ($word['at'] as $j => $x) {
                 // À égalité ou presque, le début d'un mot l'emporte.
-                $distance = max(0, abs($x - $token['x']) - ($j === 0 ? 0.1 * $size : 0));
+                $distance = max(0, abs($x - $token['x']) - ($j === 0 ? ($line['snap'] ?? 0.1) * $size : 0));
                 if ($distance < $best[0] - 0.001) {
                     $best = [$distance, $i, $j];
                 }
@@ -513,7 +615,7 @@ function sheet_analyse_lines(array $lines, string $title, string $author, array 
             $previous = null;
             continue;
         }
-        $blank = $previous !== null && $gap !== null && $previous['page'] === $line['page']
+        $blank = $line['blank'] ?? $previous !== null && $gap !== null && $previous['page'] === $line['page']
             && $previous['column'] === $line['column'] && $previous['y'] - $line['y'] > 1.4 * $gap;
         if ($rows !== [] && ($line['section'] !== null || $blank) && end($rows) !== '') {
             $rows[] = '';
@@ -539,6 +641,7 @@ function sheet_analyse_lines(array $lines, string $title, string $author, array 
             continue;
         }
         if ($next !== null && $next['tokens'] !== null && $next['section'] === null
+            && !in_array(null, array_column($line['tokens'], 'chord'), true)
             && isset($items[$i + 2]) && $items[$i + 2]['tokens'] === null && $items[$i + 2]['section'] === null
             && !$items[$i + 2]['tab'] && sheet_is_above($next, $items[$i + 2])) {
             $notes[] = 'Deux lignes d’accords se suivent avant « ' . mb_strimwidth($items[$i + 2]['text'], 0, 40, '…')
@@ -596,10 +699,22 @@ function sheet_is_dashed(array $tokens): bool
 /** La ligne d'accords surmonte-t-elle directement cette ligne de paroles ? */
 function sheet_is_above(array $chords, array $lyric): bool
 {
+    if (isset($lyric['blank'])) { // DOCX et texte collé : lignes connues, pas de hauteurs
+        return !$lyric['blank'] && (!isset($lyric['typed']) || sheet_is_spread($chords, $lyric));
+    }
     if ($chords['page'] === $lyric['page'] && $chords['column'] === $lyric['column']) {
         return $chords['y'] - $lyric['y'] <= 2.8 * $chords['size'];
     }
     return true; // paroles en haut de la page ou de la colonne suivante
+}
+
+/** Texte collé : accords étalés au-dessus des paroles, et non grille compacte. */
+function sheet_is_spread(array $chords, array $lyric): bool
+{
+    $last = $chords['tokens'][count($chords['tokens']) - 1];
+    return count($chords['tokens']) === 1
+        || $last['x'] >= 0.4 * $lyric['words'][count($lyric['words']) - 1]['end']
+        || (bool)preg_match('/\S {2,}\S/', $chords['raw']);
 }
 
 /** Écart habituel entre le bas d'un vers et le suivant, ou null. */

@@ -9,6 +9,7 @@ require dirname(__DIR__) . '/src/page.php';
 require dirname(__DIR__) . '/src/songs.php';
 require_once dirname(__DIR__) . '/src/pdf_fonts.php';
 require_once dirname(__DIR__) . '/src/pdf_reader.php';
+require_once dirname(__DIR__) . '/src/docx_reader.php';
 require dirname(__DIR__) . '/src/sheet_analysis.php';
 require dirname(__DIR__) . '/src/deposits.php';
 require dirname(__DIR__) . '/src/sync.php';

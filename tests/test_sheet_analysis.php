@@ -60,7 +60,7 @@ function erreur(string $pdf): string
     try {
         analyse_pdf($pdf);
         return '';
-    } catch (PdfUnreadable $e) {
+    } catch (SheetUnreadable $e) {
         return $e->getMessage();
     }
 }
@@ -187,6 +187,130 @@ verifier('deux colonnes lues l’une après l’autre', $r['lyrics'], implode("\
 verifier('deux colonnes signalées', str_contains(implode($r['notes']), 'deux colonnes'));
 $exposant = 'BT /F1 10 Tf 1 0 0 1 40 800 Tm (Em) Tj /F1 6 Tf 1 0 0 1 52 803.5 Tm (7) Tj /F1 10 Tf 1 0 0 1 40 788 Tm (un vers avec exposant) Tj ET';
 verifier('chiffre d’accord en exposant', analyse_pdf(pdf_essai($exposant))['lyrics'], '[Em7]un vers avec exposant');
+
+// ---------- DOCX ----------
+/** Archive ZIP non compressée, ou compressée si $compresse. */
+function zip_essai(array $fichiers, bool $compresse = false): string
+{
+    $corps = $repertoire = '';
+    foreach ($fichiers as $nom => $contenu) {
+        $data = $compresse ? (string)gzdeflate($contenu) : $contenu;
+        $entete = pack('vvvvvVVVvv', 20, 0, $compresse ? 8 : 0, 0, 0, crc32($contenu), strlen($data), strlen($contenu), strlen($nom), 0);
+        $repertoire .= "PK\x01\x02" . pack('v', 20) . $entete . pack('vvvVV', 0, 0, 0, 0, strlen($corps)) . $nom;
+        $corps .= "PK\x03\x04" . $entete . $nom . $data;
+    }
+    return $corps . $repertoire . "PK\x05\x06"
+        . pack('vvvvVVv', 0, 0, count($fichiers), count($fichiers), strlen($repertoire), strlen($corps), 0);
+}
+
+const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+
+function docx_essai(string $corps, string $styles = '', bool $compresse = false): string
+{
+    return zip_essai(['word/document.xml' => '<w:document ' . W . "><w:body>$corps</w:body></w:document>"]
+        + ($styles === '' ? [] : ['word/styles.xml' => '<w:styles ' . W . ">$styles</w:styles>"]), $compresse);
+}
+
+function para(string $texte, string $police = 'Courier New', string $pPr = '', int $taille = 24, string $rPr = ''): string
+{
+    $texte = str_replace("\t", '</w:t><w:tab/><w:t xml:space="preserve">', htmlspecialchars($texte, ENT_XML1));
+    return "<w:p><w:pPr>$pPr</w:pPr>" . ($texte === '' ? '' : '<w:r><w:rPr>' . ($police === '' ? '' : "<w:rFonts w:ascii=\"$police\"/>")
+        . "<w:sz w:val=\"$taille\"/>$rPr</w:rPr><w:t xml:space=\"preserve\">$texte</w:t></w:r>") . '</w:p>';
+}
+
+function erreur_docx(string $data): string
+{
+    try {
+        analyse_docx($data);
+        return '';
+    } catch (SheetUnreadable $e) {
+        return $e->getMessage();
+    }
+}
+
+$docx = (string)file_get_contents(__DIR__ . '/fixtures/partition-traitement-texte.docx');
+$r = analyse_docx($docx);
+verifier('DOCX complet : partition exacte', preg_replace('/\n+/', "\n", $r['lyrics']), $attendu);
+verifier('DOCX complet : titre, auteur et seul doute', [$r['title'], $r['author'], $r['notes']],
+    ['Rivière d’essai', 'Auteur Inventé', ['Accords serrés posés ensemble devant « Voilà » : C G.']]);
+$vers = para('C    D') . para('un beau vers');
+verifier('DOCX compressé ou non', [analyse_docx(docx_essai($vers))['lyrics'], analyse_docx(docx_essai($vers, '', true))['lyrics']],
+    ['[C]un be[D]au vers', '[C]un be[D]au vers']);
+// Taquet à 1440 twips = 72 points = 10 caractères de Courier 12.
+verifier('DOCX : tabulation personnalisée', analyse_docx(docx_essai(
+    para("C\tD", 'Courier New', '<w:tabs><w:tab w:val="left" w:pos="1440"/></w:tabs>') . para('un vers et la suite')))['lyrics'],
+    '[C]un vers et [D]la suite');
+verifier('DOCX : tabulations par défaut (36 points)', analyse_docx(docx_essai(para("\tD") . para('une rivière')))['lyrics'], 'une r[D]ivière');
+verifier('DOCX : retrait de première ligne', analyse_docx(docx_essai(
+    para('D', 'Courier New', '<w:ind w:left="0" w:firstLine="576"/>') . para('une rivière')))['lyrics'], 'une [D]rivière');
+verifier('DOCX : police héritée du style', analyse_docx(docx_essai(
+    para('    D', '', '<w:pStyle w:val="Enfant"/>') . para('une rivière', '', '<w:pStyle w:val="Enfant"/>'),
+    '<w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:rFonts w:ascii="Courier New"/></w:rPr></w:style>'
+    . '<w:style w:type="paragraph" w:styleId="Enfant"><w:basedOn w:val="Base"/></w:style>'))['lyrics'], 'une [D]rivière');
+verifier('DOCX : paragraphe vide = ligne blanche', analyse_docx(docx_essai($vers . para('') . $vers))['lyrics'],
+    "[C]un be[D]au vers\n\n[C]un be[D]au vers");
+verifier('DOCX : titre rouge et texte masqué', analyse_docx(docx_essai(
+    para('Montée finale', rPr: '<w:color w:val="FF0000"/>', taille: 32) . para('secret', rPr: '<w:vanish/>') . $vers))['lyrics'],
+    "## Montée finale\n[C]un be[D]au vers");
+
+// Police inconnue : accords tapés avec un espace de 0,256 cadratin.
+$largeur = fn(string $t) => array_sum(array_map(fn($c) => pdf_standard_widths('Arial', [$c])[0], mb_str_split($t))) * 12;
+$vers = [];
+foreach (['Le soleil dort encore derrière la colline', 'Un bateau glisse sans bruit sur le canal',
+          'Demain les oiseaux reviendront chanter ici', 'La maison garde son parfum de menthe'] as $texte) {
+    $mots = explode(' ', $texte);
+    $ligne = '';
+    $x = 0.0;
+    foreach ([2, 4, count($mots) - 1] as $i) {
+        $cible = $largeur(implode(' ', array_slice($mots, 0, $i)) . ' ');
+        $espaces = max(1, (int)round(($cible - $x) / (0.256 * 12)));
+        $ligne .= str_repeat(' ', $espaces) . 'G';
+        $x += $espaces * 0.256 * 12 + $largeur('G');
+    }
+    foreach ([2, 4, count($mots) - 1] as $i) {
+        $mots[$i] = '[G]' . $mots[$i];
+    }
+    $vers[] = [$ligne, $texte, implode(' ', $mots)];
+}
+$r = analyse_docx(docx_essai(implode('', array_map(fn($v) => para($v[0], 'Police Fantaisie') . para($v[1], 'Arial'), $vers))));
+verifier('DOCX, police inconnue : positions retrouvées', $r['lyrics'], implode("\n", array_column($vers, 2)));
+verifier('DOCX, police inconnue : signalée', str_contains(implode($r['notes']), 'Police Fantaisie'));
+
+verifier('DOCX vide : image signalée', str_contains(erreur_docx(docx_essai(para(''))), 'image'));
+verifier('DOCX : fichier quelconque', str_contains(erreur_docx('bonjour'), 'pas un document Word'));
+verifier('DOCX : archive sans document', str_contains(erreur_docx(zip_essai(['a.txt' => 'x'])), 'pas un document Word'));
+verifier('DOCX : DOCTYPE et entités refusés', str_contains(erreur_docx(zip_essai([
+    'word/document.xml' => '<!DOCTYPE a [<!ENTITY b SYSTEM "file:///etc/passwd">]><a>&b;</a>'])), 'refusés'));
+$inattendu = '';
+for ($essai = 0; $essai < 150; $essai++) {
+    $abime = $essai % 2 ? $docx : docx_essai(implode('', array_map(fn($v) => para($v[0]) . para($v[1]), $vers)));
+    for ($k = 0; $k < 12; $k++) {
+        $abime[mt_rand(0, strlen($abime) - 1)] = chr(mt_rand(0, 255));
+    }
+    try {
+        erreur_docx($abime);
+    } catch (Throwable $e) {
+        $inattendu = get_class($e) . ' : ' . $e->getMessage() . ' ligne ' . $e->getLine();
+    }
+}
+verifier('150 DOCX abîmés : aucune erreur PHP', $inattendu, '');
+
+// ---------- Texte collé ----------
+verifier('texte collé : accords alignés', analyse_text("Couplet\r\nG      D\r\nun texte collé\r\n\r\nEm\r\nla suite")['lyrics'],
+    "## Couplet\n[G]un text[D]e collé\n\n[Em]la suite");
+verifier('texte collé : tabulation', analyse_text("G\tD\nune ligne avec tabulation")['lyrics'], '[G]une lign[D]e avec tabulation');
+verifier('texte collé : grille compacte gardée à part', analyse_text("G D Em C\nune ligne de paroles bien plus longue que la grille")['lyrics'],
+    "[G] [D] [Em] [C]\nune ligne de paroles bien plus longue que la grille");
+$deja = "## Couplet\n[G]déjà aligné, hardco[D]re\n[C] | [G] (2X)";
+verifier('texte collé : déjà au format du site, inchangé', analyse_text($deja)['lyrics'], $deja);
+verifier('texte collé vide', (function () {
+    try {
+        analyse_text(" \n ");
+    } catch (SheetUnreadable $e) {
+        return $e->getMessage();
+    }
+    return '';
+})(), 'Collez d’abord le texte d’une partition.');
 
 echo $fail === 0 ? "Analyse des partitions : tout est vert\n" : "Analyse des partitions : $fail échec(s)\n";
 exit($fail === 0 ? 0 : 1);

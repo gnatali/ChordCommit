@@ -49,7 +49,8 @@ données restent chez vous.
 - **Dépôts de partitions** PDF/DOCX par les membres, privés par défaut,
   détection de doublons et de mises à jour, relecture par
   l'administrateur via l'API de republication unitaire (voir plus bas).
-- **Analyse des dépôts PDF** (administrateur) : aperçu des paroles, des
+- **Analyse des dépôts PDF et DOCX, ou d'un texte collé**
+  (administrateur) : aperçu des paroles, des
   accords placés à la lettre près, des sections, de la tablature et des
   métadonnées, sans service extérieur. Un scan n'est pas lu ; rien n'est
   enregistré ni publié depuis cet aperçu.
@@ -86,7 +87,7 @@ Une suite d'accords avant un même mot s'écrit en crochets adjacents
 ## Prérequis
 
 - PHP 8.2 ou plus, extensions : `pdo_mysql` ou `pdo_sqlite`,
-  `mbstring`, `fileinfo`, `gd` (avatars), `openssl` (passkeys).
+  `mbstring`, `fileinfo`, `dom` (dépôts DOCX), `gd` (avatars), `openssl` (passkeys).
 - MySQL/MariaDB en production, ou SQLite pour un petit groupe ou les
   tests : même code, DSN configurable. Les tables sont préfixées
   `partitions_`, la base peut donc être partagée avec autre chose.
@@ -187,6 +188,7 @@ src/chord_editor.php éditeur visuel de diagrammes d'accords
 src/webauthn.php     clés d'accès : CBOR minimal, COSE vers PEM, ES256/RS256/EdDSA
 src/pdf.php          générateur PDF minimal
 src/pdf_reader.php   lecteur PDF : caractères et positions (pdf_fonts.php : tables)
+src/docx_reader.php  lecteur DOCX : positions recalculées d'après les polices
 src/sheet_analysis.php
                      analyse d'une partition déposée : accords, sections, tablature
 migrations/          migrations SQL versionnées, MySQL et SQLite
