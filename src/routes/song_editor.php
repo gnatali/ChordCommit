@@ -7,6 +7,9 @@ declare(strict_types=1);
 // Édition propriétaire/admin, publique comme privée. Le formulaire ne
 // renvoie que les accords par ancre (voir src/editor.php) : le texte
 // d'origine n'est jamais reconstruit, seulement retouché localement.
+// Le mode texte (mode=text) renvoie les paroles entières. Changer de mode
+// (switch=text|words) réaffiche la saisie dans l'autre mode sans rien
+// enregistrer ; le mot à mot la garde alors dans draft_lyrics.
 
 if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'GET') {
     $user = require_login();
@@ -35,8 +38,16 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
         'tempo' => trim($_POST['tempo'] ?? ''),
         'duration' => trim($_POST['duration'] ?? ''),
         'video_url' => trim($_POST['video_url'] ?? ''),
-        'tablature' => $_POST['tablature'] ?? ($song['tablature'] ?? ''),
+        'tablature' => is_string($_POST['tablature'] ?? null)
+            ? (string)editor_posted_text($_POST['tablature'], $song['tablature'])
+            : (string)$song['tablature'],
     ];
+    $stored = (string)($song['lyrics'] ?? '');
+    $textMode = ($_POST['mode'] ?? '') === 'text' && is_string($_POST['lyrics'] ?? null);
+    $switch = in_array($_POST['switch'] ?? null, ['text', 'words'], true) ? $_POST['switch'] : null;
+    // Paroles saisies en mode texte, ou transmises par lui au mot à mot.
+    $typed = $textMode ? $_POST['lyrics'] : ($_POST['draft_lyrics'] ?? null);
+    $draft = is_string($typed) ? (string)editor_posted_text($typed, $stored) : null;
     $submitted = is_array($_POST['chords'] ?? null) ? $_POST['chords'] : [];
     $error = null;
     if (isset($_POST['chords_json'])) {
@@ -45,7 +56,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
             $submitted = [];
             $error = 'Accords reçus illisibles. Rien n’a été enregistré.';
         }
-    } elseif (count($_POST, COUNT_RECURSIVE) - (isset($_POST['chords']) ? 1 : 0)
+    } elseif (!$textMode && count($_POST, COUNT_RECURSIVE) - (isset($_POST['chords']) ? 1 : 0)
               >= (int)ini_get('max_input_vars')) {
         // Navigateur sans l'événement formdata : envoi tronqué par PHP.
         $error = 'Partition trop longue pour ce navigateur : l’envoi a été tronqué. '
@@ -55,6 +66,17 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
     // changé depuis, les accords tomberaient sur les mauvais mots.
     if (!editor_base_unchanged($song)) {
         http_response_code(409);
+        if ($draft !== null) {
+            // Texte saisi : jamais perdu. L'empreinte d'origine est gardée,
+            // un second envoi reste refusé au lieu d'écraser l'autre version.
+            $kept = $textMode ? $draft : (editor_apply_chords($draft, $submitted) ?? $draft);
+            editor_render_page($song, $user, $values, [],
+                'Les paroles de cette partition ont changé depuis l’ouverture de la page '
+                . '(autre onglet ou autre personne). Rien n’a été enregistré : copiez votre '
+                . 'texte ci-dessous, puis rouvrez l’éditeur pour repartir de la version actuelle.',
+                $kept, true, (string)$_POST['base_hash']);
+            exit;
+        }
         editor_render_page($song, $user, $values, [],
             'Les paroles de cette partition ont changé depuis l’ouverture de la page '
             . '(autre onglet ou autre personne). Rien n’a été enregistré : la version '
@@ -65,6 +87,8 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
     $durationSeconds = null;
     if ($error !== null) {
         // Envoi illisible ou tronqué : rien d'autre à valider.
+    } elseif ($switch !== null) {
+        // Changement de mode : les champs seront contrôlés à l'enregistrement.
     } elseif ($values['title'] === '') {
         $error = 'Le titre est obligatoire.';
     } else {
@@ -77,11 +101,16 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
     if ($values['tempo'] !== '') {
         $tempo = (int)$values['tempo'];
     }
-    $newLyrics = $error === null
-        ? editor_apply_chords((string)($song['lyrics'] ?? ''), $submitted)
-        : null;
+    $newLyrics = match (true) {
+        $error !== null => null,
+        $textMode => $draft,
+        default => editor_apply_chords($draft ?? $stored, $submitted),
+    };
     if ($error === null && $newLyrics === null) {
         $error = 'Un accord saisi n’est pas reconnu (ex. G, Em7, D/F#). Rien n’a été enregistré.';
+    }
+    if ($error === null && $draft !== null) {
+        $error = editor_text_error($newLyrics, $stored);
     }
     if ($error !== null) {
         http_response_code(422);
@@ -91,7 +120,12 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
                 $overrides[(int)$id] = trim($c);
             }
         }
-        editor_render_page($song, $user, $values, $overrides, $error);
+        editor_render_page($song, $user, $values, $textMode ? [] : $overrides, $error,
+            $draft, $textMode);
+        exit;
+    }
+    if ($switch !== null) {
+        editor_render_page($song, $user, $values, [], null, $newLyrics, $switch === 'text');
         exit;
     }
     $fields = [
@@ -314,7 +348,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-fingering$#', $path, $m)
     } elseif (!$creating && $name !== $originalName && !$rename) {
         $error = 'Le nom a changé sans renommer les paroles : rien n’a été enregistré.';
     } elseif ($rename && $name !== $originalName && !editor_base_unchanged($song)) {
-        $error = EDITOR_BASE_CHANGED;
+        $error = editor_base_error();
     }
     if ($error !== null) {
         if ($ajax) {
@@ -413,11 +447,11 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-split$#', $path, $m)
         $error = '« ' . $name . ' » ne peut pas être séparé : chaque partie '
             . 'doit être un accord valide reconnu (ex. C G, G Em). '
             . 'Rien n’a été enregistré.';
+    } elseif (!editor_base_unchanged($song)) {
+        $error = editor_base_error();
     } elseif ($result[1] === 0) {
         $error = 'Aucune occurrence de « ' . $name . ' » à séparer dans les '
             . 'paroles enregistrées de cette partition. Rien n’a été enregistré.';
-    } elseif (!editor_base_unchanged($song)) {
-        $error = EDITOR_BASE_CHANGED;
     }
     if ($error !== null) {
         if ($ajax) {

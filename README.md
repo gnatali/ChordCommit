@@ -26,7 +26,9 @@ données restent chez vous.
 - **Éditeur visuel mot à mot** : toucher un mot (ou un fragment de mot)
   pour y poser un accord, suites d'accords sur un même mot, historique
   des versions restaurable, édition réservée au propriétaire et à
-  l'administrateur.
+  l'administrateur. Un **mode texte** corrige aussi les paroles et les
+  sections, accords entre crochets ; passer d'un mode à l'autre garde la
+  saisie en cours.
 - **Diagrammes d'accords** générés en SVG, doigtés éditables par
   morceau, barrés déduits automatiquement du doigté.
 - **Transposition**, tonalité, capo, tempo, tablature, lien vidéo.

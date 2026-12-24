@@ -832,6 +832,11 @@ function applySaved(data){
 // enregistrées sur lesquelles les ancres de cette page sont numérotées.
 function baseHashField(){
   return document.querySelector("#editor-form input[name='base_hash']");}
+// Paroles venues du mode texte, pas encore enregistrées : les ancres ne
+// correspondent plus à la base, renommer ou séparer partout est refusé.
+function sentBaseHash(){
+  return document.querySelector("#editor-form input[name='draft_lyrics']")
+    ?"brouillon":baseHashField().value;}
 function updateBaseHash(data){
   var field=baseHashField();
   if(field&&data.base_hash)field.value=data.base_hash;
@@ -908,7 +913,7 @@ function requestSplit(btn){
   var body=new FormData();
   if(csrf)body.append("csrf",csrf.value);
   body.append("name",name);
-  if(baseHashField())body.append("base_hash",baseHashField().value);
+  if(baseHashField())body.append("base_hash",sentBaseHash());
   btn.disabled=true;
   var label=btn.querySelector("span");
   if(label)label.textContent="Séparation…";
@@ -957,7 +962,7 @@ form.addEventListener("submit",function(e){
   var saveBtn=$("chord-save");
   saveBtn.disabled=true;saveBtn.textContent="Enregistrement…";showError("");
   var body=new FormData(form);
-  if(baseHashField())body.append("base_hash",baseHashField().value);
+  if(baseHashField())body.append("base_hash",sentBaseHash());
   fetch(form.action,{method:"POST",body:body,
     headers:{"Accept":"application/json","X-Requested-With":"fetch"},
     credentials:"same-origin"})

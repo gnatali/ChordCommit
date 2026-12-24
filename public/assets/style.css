@@ -418,6 +418,14 @@ button.edit-palette-close:hover, button.edit-palette-close:focus-visible {
   margin-top: 10px; }
 .edit-custom input { flex: 1 1 150px; width: auto; margin: 0; min-height: 44px; }
 .edit-custom button { min-height: 44px; }
+.edit-mode { display: flex; gap: 8px; margin: 22px 0 12px; scroll-margin-top: 124px; }
+.edit-mode button { flex: 1 1 0; max-width: 220px; min-height: 48px; margin: 0; }
+.edit-mode button.on { background: #8a5a00; border-color: #c98a12; color: #fff; font-weight: 700; cursor: default; }
+/* Bouton de la touche Entrée : invisible, mais rendu (Safari ignore les boutons masqués). */
+button.edit-default { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0;
+  padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
+textarea.edit-text { font-family: ui-monospace, Menlo, Consolas, monospace; line-height: 1.6;
+  overflow-wrap: anywhere; }
 textarea.edit-tab { font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 15px; white-space: pre; overflow-x: auto; }
 

@@ -231,5 +231,27 @@ check("sections non éditables",
       && $p['lines'][0]['type'] === 'section'
       && $p['lines'][2]['type'] === 'section');
 
+// Mode texte : fins de ligne des navigateurs, contrôle de la saisie.
+check("texte : renvoyé sans modification, rendu tel quel",
+      editor_posted_text("[G]a\r\nb", "[G]a\nb") === "[G]a\nb"
+      && editor_posted_text("a\r\nb", "a\r\nb") === "a\r\nb"
+      && editor_posted_text('', null) === null);
+check("texte : modifié, fins de ligne simples",
+      editor_posted_text("a\r\nc", "a\r\nb") === "a\nc");
+foreach ($samples as $i => $s) {
+    check("texte : échantillon " . ($i + 1) . " accepté", editor_text_error($s, '') === null);
+}
+check("texte : accord inconnu refusé avec sa ligne",
+      str_starts_with((string)editor_text_error("[G]a\n[Refrain]\nb", ''), 'Ligne 2 : accord non reconnu « Refrain »'));
+check("texte : accord exotique déjà dans la fiche toléré",
+      editor_text_error("[C Zz]autre [G]mot", "[C Zz]mot") === null);
+check("texte : crochet orphelin ou vide refusé",
+      str_starts_with((string)editor_text_error("a\n[G mot", ''), 'Ligne 2 : crochet')
+      && editor_text_error('G]mot', '') !== null && editor_text_error('[]mot', '') !== null);
+check("texte : crochet orphelin déjà dans la fiche toléré",
+      editor_text_error("a [2x\n[G]b", "a [2x\nb") === null);
+check("texte : trop long ou illisible refusé",
+      editor_text_error(str_repeat('a', 65001), '') !== null && editor_text_error("\xff", '') !== null);
+
 echo "Éditeur : $pass réussis, $fail échoués\n";
 exit($fail === 0 ? 0 : 1);

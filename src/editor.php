@@ -408,6 +408,52 @@ function editor_split_chord(string $lyrics, string $composite): ?array
 }
 
 
+/**
+ * Texte reçu d'un formulaire. Les navigateurs envoient les fins de ligne en
+ * CRLF : si rien d'autre ne diffère, le texte enregistré est rendu tel quel.
+ */
+function editor_posted_text(string $posted, ?string $stored): ?string
+{
+    $lf = fn(string $text): string => str_replace(["\r\n", "\r"], "\n", $text);
+    $text = $lf($posted);
+    return $text === $lf((string)$stored) ? $stored : $text;
+}
+
+/**
+ * Contrôle des paroles saisies en mode texte. Retourne le message d'erreur,
+ * ou null. Ce qui figure déjà dans la fiche (accord au nom exotique, crochet
+ * isolé) est toléré : le mode texte ne doit pas bloquer une ancienne partition.
+ */
+function editor_text_error(string $lyrics, string $stored): ?string
+{
+    if (!mb_check_encoding($lyrics, 'UTF-8')) {
+        return 'Texte illisible.';
+    }
+    if (strlen($lyrics) > 65000) { // colonne TEXT de MySQL
+        return 'Paroles trop longues.';
+    }
+    $known = array_flip(preg_split('/\r\n|\r|\n/', $stored) ?: []);
+    preg_match_all('/\[([^\[\]]+)\]/', $stored, $m);
+    $names = array_flip(array_map('trim', $m[1]));
+    foreach (preg_split('/\r\n|\r|\n/', $lyrics) ?: [] as $i => $line) {
+        if (isset($known[$line])) {
+            continue;
+        }
+        preg_match_all('/\[([^\[\]]+)\]/', $line, $m);
+        foreach (array_map('trim', $m[1]) as $name) {
+            if (!isset($names[$name]) && !editor_valid_chord($name)
+                && editor_chord_split_parts($name) === null) {
+                return 'Ligne ' . ($i + 1) . ' : accord non reconnu « ' . $name . ' » (ex. G, Em7, D/F#). '
+                    . 'Un titre de section s’écrit « ## Refrain », sans crochets.';
+            }
+        }
+        if (strpbrk((string)preg_replace('/\[[^\[\]]+\]/', '', $line), '[]') !== false) {
+            return 'Ligne ' . ($i + 1) . ' : crochet ouvert ou fermé sans son pendant, ou crochets vides.';
+        }
+    }
+    return null;
+}
+
 /** Empreinte des paroles sur lesquelles les ancres d'une page sont numérotées. */
 function editor_base_hash(?string $lyrics): string
 {
