@@ -103,6 +103,41 @@ function photos_pdf(array $photos): string
         . "trailer\n<< /Size $total /Root 1 0 R >>\nstartxref\n" . (strlen($pdf)) . "\n%%EOF\n";
 }
 
+/**
+ * Retrouve les photos d'un PDF écrit par photos_pdf(), dans l'ordre des pages.
+ * Tableau vide pour tout autre PDF.
+ *
+ * @return list<string> données JPEG
+ */
+function photos_from_pdf(string $pdf): array
+{
+    $photos = [];
+    $from = 0;
+    while (preg_match('~\d+ 0 obj\n<< /Type /XObject /Subtype /Image /Width \d+ /Height \d+ /ColorSpace /Device(?:RGB|Gray)'
+        . ' /BitsPerComponent 8 /Filter /DCTDecode /Length (\d+) >>\nstream\n~', $pdf, $m, PREG_OFFSET_CAPTURE, $from)) {
+        $start = $m[0][1] + strlen($m[0][0]);
+        $photos[] = substr($pdf, $start, (int)$m[1][0]);
+        $from = $start + (int)$m[1][0]; // ne jamais chercher dans une photo
+    }
+    return count($photos) === photos_count($pdf) ? $photos : [];
+}
+
+/** Nombre de photos annoncé au début d'un PDF écrit par photos_pdf(), sinon 0. */
+function photos_count(string $start): int
+{
+    return preg_match('~^%PDF-1\.4\n%\xE2\xE3\xCF\xD3\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n'
+        . '2 0 obj\n<< /Type /Pages /Count (\d+) .{0,400}/Resources << /XObject << /P 5 0 R >> >>~s', $start, $m)
+        && $m[1] <= DEPOSIT_PHOTOS_MAX ? (int)$m[1] : 0;
+}
+
+/** Nombre de photos d'un dépôt, 0 s'il ne vient pas de l'écran de photo. */
+function deposit_photos_count(array $deposit): int
+{
+    $full = config()['storage_dir'] . '/' . $deposit['storage_path'];
+    return $deposit['file_type'] === 'pdf' && is_file($full)
+        ? photos_count((string)file_get_contents($full, false, null, 0, 2000)) : 0;
+}
+
 /** Nom du fichier assemblé, d'après le titre saisi. */
 function photos_filename(string $title): string
 {
@@ -146,5 +181,5 @@ function photo_deposit_html(array $user): string
         . '<p class="photo-crop-status" id="photo-crop-status" role="status"></p>'
         . '<div class="variant-dialog-actions"><button type="button" id="photo-cancel">Annuler</button>'
         . '<button type="button" class="primary" id="photo-ok">Valider la page</button></div></dialog>'
-        . '<script src="/assets/deposit-photo.js?v=65" defer></script>';
+        . '<script src="/assets/deposit-photo.js?v=66" defer></script>';
 }

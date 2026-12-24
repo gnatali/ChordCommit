@@ -13,6 +13,7 @@ require_once dirname(__DIR__) . '/src/docx_reader.php';
 require dirname(__DIR__) . '/src/sheet_analysis.php';
 require dirname(__DIR__) . '/src/deposits.php';
 require dirname(__DIR__) . '/src/deposit_photos.php';
+require dirname(__DIR__) . '/src/photo_reading.php';
 require dirname(__DIR__) . '/src/deposit_review.php';
 require dirname(__DIR__) . '/src/sync.php';
 require dirname(__DIR__) . '/src/sets.php';

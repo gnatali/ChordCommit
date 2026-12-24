@@ -705,7 +705,9 @@ function sheet_is_above(array $chords, array $lyric): bool
     if ($chords['page'] === $lyric['page'] && $chords['column'] === $lyric['column']) {
         return $chords['y'] - $lyric['y'] <= 2.8 * $chords['size'];
     }
-    return true; // paroles en haut de la page ou de la colonne suivante
+    // Paroles en haut de la colonne ou de la page suivante. Entre deux photos,
+    // le bas de l'une n'annonce pas le haut de l'autre.
+    return $chords['page'] === $lyric['page'] || !isset($chords['photo']);
 }
 
 /** Texte collé : accords étalés au-dessus des paroles, et non grille compacte. */

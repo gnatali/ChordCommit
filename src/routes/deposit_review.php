@@ -23,6 +23,48 @@ if (preg_match('#^/deposits/(\d+)/original$#', $path, $m) && $method === 'GET') 
     exit;
 }
 
+// Une photo d'un dépôt fait par photo, pour la lecture dans le navigateur.
+if (preg_match('#^/deposits/(\d+)/photos/(\d{1,2})$#', $path, $m) && $method === 'GET') {
+    require_admin();
+    $deposit = review_deposit((int)$m[1]);
+    $photo = $deposit && $deposit['status'] === 'a_relire' && deposit_photos_count($deposit) > 0
+        ? photos_from_pdf((string)file_get_contents(config()['storage_dir'] . '/' . $deposit['storage_path']))[(int)$m[2] - 1] ?? null
+        : null;
+    if ($photo === null) {
+        http_response_code(404);
+        exit('Photo introuvable.');
+    }
+    header('Content-Type: image/jpeg');
+    header('Content-Length: ' . strlen($photo));
+    echo $photo;
+    exit;
+}
+
+// Mots lus sur les photos par assets/photo-read.js : placement des accords,
+// puis remplissage du brouillon.
+if (preg_match('#^/deposits/(\d+)/lecture$#', $path, $m) && $method === 'POST') {
+    require_admin();
+    json_csrf_check([]);
+    $deposit = review_deposit((int)$m[1]);
+    if (!$deposit || $deposit['status'] !== 'a_relire' || deposit_photos_count($deposit) === 0) {
+        json_out(['error' => 'Ce dépôt n’est plus à relire, ou ne contient pas de photos.'], 404);
+    }
+    $body = json_body();
+    $pages = photo_pages_check($body['pages'] ?? null);
+    if ($pages === null || count($pages) !== deposit_photos_count($deposit) || !is_int($body['revision'] ?? null)) {
+        json_out(['error' => 'Lecture des photos incomplète : rechargez la page.'], 422);
+    }
+    try {
+        $read = analyse_photos($pages, $deposit['title'], $deposit['author']);
+        draft_store($deposit, $read, $read['lyrics'] === '' ? 'Aucun texte lisible sur ces photos : saisissez-le à la main.' : null,
+            $body['revision']);
+    } catch (ReviewConflict $e) {
+        json_out(['error' => $e->getMessage()], 409);
+    }
+    flash('Photos lues : comparez le brouillon avec l’original avant de publier.');
+    json_out(['location' => '/deposits/' . (int)$deposit['id'] . '/relecture']);
+}
+
 if (preg_match('#^/deposits/(\d+)/relecture$#', $path, $m) && in_array($method, ['GET', 'POST'], true)) {
     $user = require_admin();
     if ($method === 'POST') {

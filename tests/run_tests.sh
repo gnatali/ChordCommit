@@ -257,7 +257,7 @@ check "blocs : script dépliage" 'closest(".block-toggle")' "$FICHE"
 # Formulaires v51/v52 : grilles esprit POC, champs courts en ligne, alignés en bas
 check "formulaires : grille annotations" 'class="form-grid"' "$FICHE"
 check_before "formulaires : années avant commentaires (POC)" "Année d’ajout" "Commentaires du groupe" "$FICHE"
-check "formulaires : assets v65" 'style.css?v=65' "$FICHE"
+check "formulaires : assets v66" 'style.css?v=66' "$FICHE"
 CSS=$(curl -s $BASE/assets/style.css)
 check "formulaires v52 : champs alignés en bas" 'align-content: space-between' "$CSS"
 check "formulaires v52 : grille étirée" 'align-items: stretch' "$CSS"
@@ -394,7 +394,7 @@ check_absent "set : plus de surcharge percussion" "Surcharge percussion" "$SETPA
 check "tonalité transposée dans le set" ">A<" "$SETPAGE"
 check "note libre du set" "Intro slide" "$SETPAGE"
 check "ajout set : formulaire recherche par complétion" 'class="set-add-song-form"' "$SETPAGE"
-check "ajout set : script de complétion v65" '/assets/set-song-picker.js?v=65' "$SETPAGE"
+check "ajout set : script de complétion v66" '/assets/set-song-picker.js?v=66' "$SETPAGE"
 check "ajout set : aide saisie titre/auteur" 'la liste se filtre en direct' "$SETPAGE"
 check "ajout set : repli select sans JS" '<select name="song_uuid" required>' "$SETPAGE"
 check "ajout set : partie inchangée" '<select name="part_id">' "$SETPAGE"
@@ -1856,7 +1856,7 @@ SUITE=$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=$IC")
 check "ajout : morceau confirmé" "» ajouté à Set 2." "$SUITE"
 check "ajout : même partie proposée ensuite" "<option value=\"$O2\" selected>" "$SUITE"
 check_absent "ajout : morceau d'un autre set non annoncé" "set-added" "$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=1")"
-check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=65' "$SUITE"
+check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=66' "$SUITE"
 check "set édition : flèches de secours sans JavaScript" 'class="inline set-move"' "$SUITE"
 revision() { sql "SELECT revision FROM partitions_sets WHERE id=$S_ORD"; }
 ordre_set() { php -r '$p=require "tests/base_test.php"; foreach($p->query("SELECT part_id,id FROM partitions_set_items WHERE set_id=".(int)$argv[1]." ORDER BY part_id,position,id") as $r) echo $r["part_id"],":",$r["id"]," ";' $S_ORD; }
@@ -2258,9 +2258,33 @@ TOKEN=$(echo "$CHOIX" | grep -o 'name="csrf" value="[a-f0-9]*"' | head -1 | sed 
 curl -s -b $JAR2 -o /dev/null -d "csrf=$TOKEN&choice=cancel" $BASE/deposits/confirm
 check "photo : choix annulé, plus rien en attente" "/deposits" "$(curl -s -D - -o /dev/null -b $JAR2 $BASE/deposits/confirm | grep -i '^location')"
 
+# --- Lecture des photos : du navigateur au brouillon ---
+check "lecture : mots, accords et photos du PDF" "Lecture des photos : tout est vert" "$(php tests/test_photo_reading.php)"
+RELIRE=$BASE/deposits/$ID_PHOTO
+PAGE_LECTURE=$(curl -s -b $JAR $RELIRE/relecture)
+check "lecture : proposée pour un dépôt par photo" 'id="photo-read" data-url="/deposits/'$ID_PHOTO'" data-pages="2"' "$PAGE_LECTURE"
+check "lecture : photos rendues dans l'ordre" "$(sha256sum < tests/fixtures/photo-b.jpg)" "$(curl -s -b $JAR $RELIRE/photos/1 | sha256sum)"
+check "lecture : photo absente" "404" "$(curl -s -o /dev/null -w '%{http_code}' -b $JAR $RELIRE/photos/3)"
+check "lecture : photos réservées à l'administrateur" "403" "$(curl -s -o /dev/null -w '%{http_code}' -b $JAR2 $RELIRE/photos/1)"
+TOKEN=$(csrf $JAR /deposits/$ID_PHOTO/relecture)
+REV=$(echo "$PAGE_LECTURE" | grep -o 'name="revision" value="[0-9]*"' | grep -o '[0-9]*')
+MOTS='{"width":1800,"height":2500,"lines":[{"y":300,"h":45,"words":[{"t":"Cc","c":80,"x0":150,"x1":190}]},{"y":360,"h":45,"words":[{"t":"Bonjour","c":95,"x0":150,"x1":300},{"t":"<b>port","c":95,"x0":320,"x1":450}]}]}'
+lecture() { curl -s -b "$1" -H "X-CSRF-Token: $2" -H 'Content-Type: application/json' -d "$3" $RELIRE/lecture; }
+check "lecture : jeton CSRF exigé" "Jeton CSRF invalide" "$(lecture $JAR faux "{\"revision\":$REV,\"pages\":[$MOTS,$MOTS]}")"
+check_absent "lecture : refusée au déposant" "location" "$(lecture $JAR2 "$(csrf $JAR2 /deposits/new)" "{\"revision\":$REV,\"pages\":[$MOTS,$MOTS]}")"
+check "lecture : page manquante refusée" "incomplète" "$(lecture $JAR $TOKEN "{\"revision\":$REV,\"pages\":[$MOTS]}")"
+check "lecture : brouillon changé entre-temps" "a changé pendant la lecture" "$(lecture $JAR $TOKEN "{\"revision\":99,\"pages\":[$MOTS,$MOTS]}")"
+check "lecture : brouillon rempli" "/relecture" "$(lecture $JAR $TOKEN "{\"revision\":$REV,\"pages\":[$MOTS,$MOTS]}")"
+PAGE_LECTURE=$(curl -s -b $JAR $RELIRE/relecture)
+check "lecture : accord posé, texte échappé" '[C]Bonjour &lt;b&gt;port' "$PAGE_LECTURE"
+check_absent "lecture : pas relancée une fois faite" 'id="photo-read"' "$PAGE_LECTURE"
+check "lecture : correction signalée" "compris C" "$PAGE_LECTURE"
+curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&action=analyse" $RELIRE/relecture
+check "lecture : relancée à la demande" 'id="photo-read"' "$(curl -s -b $JAR $RELIRE/relecture)"
+
 # Service worker hors-ligne servi
 SW=$(curl -s $BASE/sw.js)
-check "service worker présent" "var VERSION = '65'" "$SW"
+check "service worker présent" "var VERSION = '66'" "$SW"
 check "service worker : même version que les pages" "sw.js?v=$(echo "$SW" | grep -o "var VERSION = '[0-9]*'" | grep -o '[0-9]*')" "$(curl -s $BASE/login)"
 check "hors-ligne : scénarios du service worker" "Service worker : tout est vert" "$(node tests/test_service_worker.js 2>&1)"
 # En-tête de compte : posé pour un membre connecté, jamais sans session
@@ -2287,8 +2311,11 @@ if node -e "require('playwright')" 2>/dev/null; then
   PHOTO_NAV=$(node tests/test_deposit_photo_browser.js 2>&1)
   echo "$PHOTO_NAV"
   check "dépôt par photo : vrai navigateur" "Dépôt par photo navigateur : tout est vert" "$PHOTO_NAV"
+  LIRE_NAV=$(node tests/test_photo_reading_browser.js 2>&1)
+  echo "$LIRE_NAV"
+  check "lecture des photos : vrai navigateur" "Lecture des photos navigateur : tout est vert" "$LIRE_NAV"
 else
-  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, répertoire du set et dépôt par photo : vrai navigateur (Playwright absent)"
+  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, répertoire du set, dépôt et lecture par photo : vrai navigateur (Playwright absent)"
 fi
 
 echo

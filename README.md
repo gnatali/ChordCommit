@@ -52,7 +52,9 @@ données restent chez vous.
 - **Dépôt par photo** depuis le téléphone : une photo par page (12 au
   plus), feuille repérée et redressée, ordre modifiable, le tout réuni
   en un PDF. Les pages non envoyées restent sur l'appareil jusqu'à
-  l'envoi ou la déconnexion. Le texte des photos n'est pas encore lu.
+  l'envoi ou la déconnexion. À la relecture, Tesseract (hébergé sur le
+  site, `public/assets/tesseract-7.0.0/`) lit les photos dans le
+  navigateur : paroles et accords imprimés remplissent le brouillon.
 - **Relecture des dépôts sur le site**, sans programme extérieur :
   chaque PDF ou DOCX est analysé au dépôt (accords, sections, tablature),
   l'administrateur corrige le brouillon à côté de l'original, puis publie,
@@ -179,13 +181,14 @@ public/              racine web (seul dossier exposé)
   index.php          point d'entrée : charge src/, puis essaie les routes
   assets/            style.css, play.js (métronome, défilement),
                      set-offline.js (préparation d'un set),
-                     deposit-photo.js (dépôt par photo), favicon.svg
+                     deposit-photo.js (dépôt par photo),
+                     photo-read.js (lecture des photos), tesseract-7.0.0/, favicon.svg
   sw.js              service worker hors-ligne
 src/bootstrap.php    config, PDO, session, CSRF, journal, e-mails, rendu
 src/routes/          une page ou action par bloc, un fichier par domaine
                      (auth, songs, sets, deposits, admin, api…)
 src/page.php         gabarit HTML commun et réponses JSON
-src/songs.php, sets.php, set_print.php, deposits.php, deposit_photos.php, deposit_review.php, members.php, avatars.php,
+src/songs.php, sets.php, set_print.php, deposits.php, deposit_photos.php, photo_reading.php, deposit_review.php, members.php, avatars.php,
     variants.php, sync.php, passkey_pages.php, editor_page.php
                      fonctions de chaque domaine, utilisées par les routes
 src/editor.php       modèle d'édition sans perte des accords/paroles
