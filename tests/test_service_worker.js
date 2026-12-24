@@ -164,6 +164,14 @@ const scenarios = {
     assert.equal(await visiter(sw, SET, lent(300, page('avec le morceau'))), 'avec le morceau');
     assert.equal(await visiter(sw, SET, lent(300, page('plus tard'))), 'avec le morceau');
   },
+  async 'taille du texte réglée : le morceau suivant n’attend pas un réseau faible'() {
+    const { sw } = await neuf();
+    await visiter(sw, JOUER, page('paroles'));
+    await pause(2);
+    await sw.demander('/profile/play-text-size', POST);
+    await pause(2);
+    assert.equal(await visiter(sw, JOUER, lent(300, page('plus tard'))), 'paroles');
+  },
   async 'déconnexion : plus aucune page, même reçue en retard'() {
     const { caches, sw } = await neuf();
     await visiter(sw, JOUER, page('paroles'));

@@ -7,6 +7,48 @@ declare(strict_types=1);
 const KNOWN_INSTRUMENTS = ['Guitare', 'Chant', 'Basse', 'Batterie', 'Percussions',
                            'Clavier', 'Harmonica', 'Slide', '12 cordes'];
 
+// Taille du texte en mode Jouer, en pourcentage de la taille d'origine.
+const PLAY_TEXT_SIZE_MIN = 70;
+const PLAY_TEXT_SIZE_MAX = 200;
+const PLAY_TEXT_SIZE_STEP = 10;
+
+/** Taille envoyée par le navigateur, ou null si ce n'est pas un cran du réglage. */
+function play_text_size_from_post(mixed $value): ?int
+{
+    $size = filter_var($value, FILTER_VALIDATE_INT,
+        ['options' => ['min_range' => PLAY_TEXT_SIZE_MIN, 'max_range' => PLAY_TEXT_SIZE_MAX]]);
+    return $size !== false && $size % PLAY_TEXT_SIZE_STEP === 0 ? $size : null;
+}
+
+function save_play_text_size(int $memberId, int $size): void
+{
+    db()->prepare('UPDATE partitions_members SET play_text_size = ? WHERE id = ?')->execute([$size, $memberId]);
+}
+
+/** Curseur de taille, commun au mode Jouer et à Mon profil. */
+function play_text_size_range(int $size, string $attributes): string
+{
+    return '<input type="range" min="' . PLAY_TEXT_SIZE_MIN . '" max="' . PLAY_TEXT_SIZE_MAX
+        . '" step="' . PLAY_TEXT_SIZE_STEP . '" value="' . $size . '" ' . $attributes . '>';
+}
+
+/** Champ de Mon profil, avec un exemple à la taille choisie. */
+function play_text_size_field(int $size): string
+{
+    return '<fieldset class="instruments"><legend>Mode Jouer '
+        . hint_html('Mode Jouer',
+            'Taille des paroles et des accords, sur tous vos appareils. 100 % est la taille normale. Se règle aussi pendant le mode Jouer.')
+        . '</legend><label for="play-text-size">Taille du texte des partitions : <output id="play-text-size-value" for="play-text-size">'
+        . $size . ' %</output></label>'
+        . play_text_size_range($size, 'id="play-text-size" name="play_text_size"')
+        . '<div class="sheet play-sample" id="play-sample" style="--text-size:' . $size / 100 . '" aria-hidden="true">'
+        . render_lyrics('[G]Au clair de la [D]lune') . '</div></fieldset>'
+        . '<script>(function(){var r=document.getElementById("play-text-size");'
+        . 'r.addEventListener("input",function(){'
+        . 'document.getElementById("play-text-size-value").textContent=r.value+" %";'
+        . 'document.getElementById("play-sample").style.setProperty("--text-size",r.value/100);});})();</script>';
+}
+
 /** Cases à cocher instruments + champ libre, pré-cochées depuis la valeur stockée. */
 function instruments_fields(?string $current): string
 {

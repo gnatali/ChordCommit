@@ -257,7 +257,7 @@ check "blocs : script dépliage" 'closest(".block-toggle")' "$FICHE"
 # Formulaires v51/v52 : grilles esprit POC, champs courts en ligne, alignés en bas
 check "formulaires : grille annotations" 'class="form-grid"' "$FICHE"
 check_before "formulaires : années avant commentaires (POC)" "Année d’ajout" "Commentaires du groupe" "$FICHE"
-check "formulaires : assets v67" 'style.css?v=67' "$FICHE"
+check "formulaires : assets v68" 'style.css?v=68' "$FICHE"
 CSS=$(curl -s $BASE/assets/style.css)
 check "formulaires v52 : champs alignés en bas" 'align-content: space-between' "$CSS"
 check "formulaires v52 : grille étirée" 'align-items: stretch' "$CSS"
@@ -394,7 +394,7 @@ check_absent "set : plus de surcharge percussion" "Surcharge percussion" "$SETPA
 check "tonalité transposée dans le set" ">A<" "$SETPAGE"
 check "note libre du set" "Intro slide" "$SETPAGE"
 check "ajout set : formulaire recherche par complétion" 'class="set-add-song-form"' "$SETPAGE"
-check "ajout set : script de complétion v67" '/assets/set-song-picker.js?v=67' "$SETPAGE"
+check "ajout set : script de complétion v68" '/assets/set-song-picker.js?v=68' "$SETPAGE"
 check "ajout set : aide saisie titre/auteur" 'la liste se filtre en direct' "$SETPAGE"
 check "ajout set : repli select sans JS" '<select name="song_uuid" required>' "$SETPAGE"
 check "ajout set : partie inchangée" '<select name="part_id">' "$SETPAGE"
@@ -599,6 +599,24 @@ curl -s -b $JAR2 -o /dev/null --data-urlencode "csrf=$TOKEN" --data-urlencode "d
 check "profil : instruments modifiés" "Chant" "$(curl -s -b $JAR2 $BASE/profile)"
 check "profil : variantes cochées enregistrées" "value=\"$SHAKE_ID\" checked" "$(curl -s -b $JAR2 $BASE/profile)"
 check "profil : section variantes" "Variantes de jeu par morceau" "$(curl -s -b $JAR2 $BASE/profile)"
+# Taille du texte en mode Jouer : profil, bornes, mode Jouer
+check "taille du texte : 100 % par défaut" 'name="play_text_size"' "$(curl -s -b $JAR2 $BASE/profile)"
+check "taille du texte : mode Jouer à 100 %" 'data-size="100"' "$(curl -s -b $JAR2 $BASE/songs/$UUID/play)"
+TOKEN=$(csrf $JAR2 /profile)
+check "taille du texte : réglage enregistré" '{"size":150,"time":' "$(curl -s -b $JAR2 -d "csrf=$TOKEN&size=150" $BASE/profile/play-text-size)"
+JOUER=$(curl -s -b $JAR2 $BASE/songs/$UUID/play)
+check "taille du texte : appliquée dès le serveur" 'class="sheet play-sheet" style="--text-size:1.5"' "$JOUER"
+check "taille du texte : rattachée au compte" 'data-size="150"' "$JOUER"
+for T in 60 210 125 abc '' '150;x'; do
+  check "taille du texte : « $T » refusée" "422" "$(curl -s -o /dev/null -w '%{http_code}' -b $JAR2 --data-urlencode "csrf=$TOKEN" --data-urlencode "size=$T" $BASE/profile/play-text-size)"
+done
+check "taille du texte : jeton CSRF exigé" "419" "$(curl -s -o /dev/null -w '%{http_code}' -b $JAR2 -d "size=90" $BASE/profile/play-text-size)"
+check "taille du texte : connexion exigée" "302" "$(curl -s -o /dev/null -w '%{http_code}' -d "size=90" $BASE/profile/play-text-size)"
+check "taille du texte : refus sans effet" 'data-size="150"' "$(curl -s -b $JAR2 $BASE/songs/$UUID/play)"
+check "taille du texte : propre à chaque membre" 'data-size="100"' "$(curl -s -b $JAR $BASE/songs/$UUID/play)"
+curl -s -b $JAR2 -o /dev/null --data-urlencode "csrf=$TOKEN" --data-urlencode "display_name=Laurent" \
+  -d "instruments[]=Basse&instruments[]=Chant&variants[]=$SHAKE_ID&play_text_size=80" $BASE/profile
+check "taille du texte : réglée depuis Mon profil" 'data-size="80"' "$(curl -s -b $JAR2 $BASE/songs/$UUID/play)"
 check "profil : rôle non modifiable soi-même" "Réservé" "$(curl -s -b $JAR2 $BASE/admin)"
 TOKEN=$(csrf $JAR /admin/members/2/edit)
 curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN" $BASE/admin/members/2/avatar/delete
@@ -1856,7 +1874,7 @@ SUITE=$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=$IC")
 check "ajout : morceau confirmé" "» ajouté à Set 2." "$SUITE"
 check "ajout : même partie proposée ensuite" "<option value=\"$O2\" selected>" "$SUITE"
 check_absent "ajout : morceau d'un autre set non annoncé" "set-added" "$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=1")"
-check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=67' "$SUITE"
+check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=68' "$SUITE"
 check "set édition : flèches de secours sans JavaScript" 'class="inline set-move"' "$SUITE"
 revision() { sql "SELECT revision FROM partitions_sets WHERE id=$S_ORD"; }
 ordre_set() { php -r '$p=require "tests/base_test.php"; foreach($p->query("SELECT part_id,id FROM partitions_set_items WHERE set_id=".(int)$argv[1]." ORDER BY part_id,position,id") as $r) echo $r["part_id"],":",$r["id"]," ";' $S_ORD; }
@@ -2331,7 +2349,7 @@ check "lecture : relancée à la demande" 'id="photo-read"' "$(curl -s -b $JAR $
 
 # Service worker hors-ligne servi
 SW=$(curl -s $BASE/sw.js)
-check "service worker présent" "var VERSION = '67'" "$SW"
+check "service worker présent" "var VERSION = '68'" "$SW"
 check "service worker : même version que les pages" "sw.js?v=$(echo "$SW" | grep -o "var VERSION = '[0-9]*'" | grep -o '[0-9]*')" "$(curl -s $BASE/login)"
 check "hors-ligne : scénarios du service worker" "Service worker : tout est vert" "$(node tests/test_service_worker.js 2>&1)"
 # En-tête de compte : posé pour un membre connecté, jamais sans session
@@ -2352,6 +2370,9 @@ if node -e "require('playwright')" 2>/dev/null; then
   JOUER_NAV=$(node tests/test_set_play_browser.js 2>&1)
   echo "$JOUER_NAV"
   check "mode Jouer du set : vrai navigateur" "Mode Jouer du set navigateur : tout est vert" "$JOUER_NAV"
+  TAILLE_NAV=$(node tests/test_play_text_size_browser.js 2>&1)
+  echo "$TAILLE_NAV"
+  check "taille du texte : vrai navigateur" "Taille du texte navigateur : tout est vert" "$TAILLE_NAV"
   REP_NAV=$(node tests/test_set_songs_browser.js 2>&1)
   echo "$REP_NAV"
   check "répertoire du set : vrai navigateur" "Répertoire du set navigateur : tout est vert" "$REP_NAV"
@@ -2365,7 +2386,7 @@ if node -e "require('playwright')" 2>/dev/null; then
   echo "$TEXTE_NAV"
   check "mode texte : vrai navigateur" "Mode texte navigateur : tout est vert" "$TEXTE_NAV"
 else
-  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, répertoire du set, dépôt et lecture par photo, mode texte : vrai navigateur (Playwright absent)"
+  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, taille du texte, répertoire du set, dépôt et lecture par photo, mode texte : vrai navigateur (Playwright absent)"
 fi
 
 echo
