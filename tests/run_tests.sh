@@ -257,7 +257,7 @@ check "blocs : script dépliage" 'closest(".block-toggle")' "$FICHE"
 # Formulaires v51/v52 : grilles esprit POC, champs courts en ligne, alignés en bas
 check "formulaires : grille annotations" 'class="form-grid"' "$FICHE"
 check_before "formulaires : années avant commentaires (POC)" "Année d’ajout" "Commentaires du groupe" "$FICHE"
-check "formulaires : assets v66" 'style.css?v=66' "$FICHE"
+check "formulaires : assets v67" 'style.css?v=67' "$FICHE"
 CSS=$(curl -s $BASE/assets/style.css)
 check "formulaires v52 : champs alignés en bas" 'align-content: space-between' "$CSS"
 check "formulaires v52 : grille étirée" 'align-items: stretch' "$CSS"
@@ -394,7 +394,7 @@ check_absent "set : plus de surcharge percussion" "Surcharge percussion" "$SETPA
 check "tonalité transposée dans le set" ">A<" "$SETPAGE"
 check "note libre du set" "Intro slide" "$SETPAGE"
 check "ajout set : formulaire recherche par complétion" 'class="set-add-song-form"' "$SETPAGE"
-check "ajout set : script de complétion v66" '/assets/set-song-picker.js?v=66' "$SETPAGE"
+check "ajout set : script de complétion v67" '/assets/set-song-picker.js?v=67' "$SETPAGE"
 check "ajout set : aide saisie titre/auteur" 'la liste se filtre en direct' "$SETPAGE"
 check "ajout set : repli select sans JS" '<select name="song_uuid" required>' "$SETPAGE"
 check "ajout set : partie inchangée" '<select name="part_id">' "$SETPAGE"
@@ -1856,7 +1856,7 @@ SUITE=$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=$IC")
 check "ajout : morceau confirmé" "» ajouté à Set 2." "$SUITE"
 check "ajout : même partie proposée ensuite" "<option value=\"$O2\" selected>" "$SUITE"
 check_absent "ajout : morceau d'un autre set non annoncé" "set-added" "$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=1")"
-check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=66' "$SUITE"
+check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=67' "$SUITE"
 check "set édition : flèches de secours sans JavaScript" 'class="inline set-move"' "$SUITE"
 revision() { sql "SELECT revision FROM partitions_sets WHERE id=$S_ORD"; }
 ordre_set() { php -r '$p=require "tests/base_test.php"; foreach($p->query("SELECT part_id,id FROM partitions_set_items WHERE set_id=".(int)$argv[1]." ORDER BY part_id,position,id") as $r) echo $r["part_id"],":",$r["id"]," ";' $S_ORD; }
@@ -1985,6 +1985,53 @@ php -r '$c=array_fill(0,1200,""); $c[1150]="G"; echo "csrf=$argv[1]&title=Long&a
 check "texte long : envoi JSON accepté" "302" "$(code -b $JAR --data @/tmp/long-json.txt $BASE/songs/$LONG_UUID/edit)"
 check "texte long : accord au 1151e mot enregistré" "1" "$(sql "SELECT lyrics LIKE '%[G]un%' FROM partitions_songs WHERE uuid='$LONG_UUID'")"
 check "éditeur : accords JSON illisibles refusés" "422" "$(code -b $JAR -d "csrf=$TOKEN&title=Long&chords_json=x" $BASE/songs/$LONG_UUID/edit)"
+
+# Mode texte : saisie des paroles entières, passage d'un mode à l'autre
+TEXTE_UUID=aaaaaaaa-0000-4000-8000-000000000003
+api_create_song "{\"uuid\":\"$TEXTE_UUID\",\"title\":\"Mode texte\",\"author\":\"Test\",\"lyrics\":\"## Intro\\n[G] | [C]\\n[G]Le vent [C]souffle\",\"tablature\":\"e|--3--|\\nB|--0--|\"}" > /dev/null
+texte_paroles() { sql "SELECT lyrics FROM partitions_songs WHERE uuid='$TEXTE_UUID'"; }
+texte_versions() { sql "SELECT COUNT(*) FROM partitions_song_versions WHERE song_uuid='$TEXTE_UUID'"; }
+TEXTE_HASH=$(base_hash $TEXTE_UUID)
+texte_envoi() { # texte_envoi "paroles" [champs en plus…] : réponse et code
+  local paroles=$1; shift
+  curl -s -b $JAR -w 'code=%{http_code}' -d "csrf=$TOKEN&title=Mode texte&author=Test" --data-urlencode "base_hash=$TEXTE_HASH" \
+    --data-urlencode "$(printf 'tablature=e|--3--|\r\nB|--0--|')" --data-urlencode "lyrics=$paroles" -d mode=text "$@" $BASE/songs/$TEXTE_UUID/edit
+}
+PAGE=$(curl -s -b $JAR $BASE/songs/$TEXTE_UUID/edit)
+check "mode texte : mot à mot par défaut" 'id="edit-sheet"' "$PAGE"
+check "mode texte : proposé" 'name="switch" value="text"' "$PAGE"
+check_absent "mode texte : zone de texte absente par défaut" 'id="edit-text"' "$PAGE"
+PAGE=$(curl -s -b $JAR -d "csrf=$TOKEN&title=Titre en cours&author=Test&base_hash=$TEXTE_HASH&switch=text&chords[3]=Am" $BASE/songs/$TEXTE_UUID/edit)
+check "mode texte : accord en cours transmis" "[G]Le [Am]vent [C]souffle</textarea>" "$PAGE"
+check "mode texte : titre en cours transmis" 'value="Titre en cours"' "$PAGE"
+check "mode texte : changer de mode n'enregistre rien" "[G]Le vent [C]souffle" "$(texte_paroles)"
+check "mode texte : sans changement" "code=302" "$(texte_envoi "$(printf '## Intro\r\n[G] | [C]\r\n[G]Le vent [C]souffle')")"
+check "mode texte : sans changement, aucune version" "0" "$(texte_versions)"
+PAGE=$(texte_envoi "$(printf '## Intro\r\n[Refrain]\r\n<b>vent')")
+check "mode texte : accord inconnu refusé" "Ligne 2 : accord non reconnu « Refrain »" "$PAGE"
+check "mode texte : saisie refusée conservée et échappée" "&lt;b&gt;vent</textarea>" "$PAGE"
+check "mode texte : refus en 422" "code=422" "$PAGE"
+PAGE=$(texte_envoi "$(printf '## Refrain\r\n[D]Nouveau vers')" -d switch=words)
+check "mode texte : vers le mot à mot, rendu de la saisie" '<span class="wd">Nouveau</span>' "$PAGE"
+check "mode texte : vers le mot à mot, saisie gardée" 'name="draft_lyrics" value="## Refrain' "$PAGE"
+check "mode texte : vers le mot à mot, rien d'enregistré" "[G]Le vent" "$(texte_paroles)"
+check "mode texte : séparer refusé avant l'enregistrement" "pas encore enregistrées" \
+  "$(curl -s -b $JAR -H 'X-Requested-With: fetch' -d "csrf=$TOKEN&name=C%20G&base_hash=brouillon" $BASE/songs/$TEXTE_UUID/chord-split)"
+check "mode texte : renommer refusé avant l'enregistrement" "pas encore enregistrées" \
+  "$(curl -s -b $JAR -H 'X-Requested-With: fetch' -d "csrf=$TOKEN&original_name=G&name=E&rename_lyrics=1&fingering=022100&base_fret=1&base_hash=brouillon" $BASE/songs/$TEXTE_UUID/chord-fingering)"
+check "mode texte : enregistré depuis le mot à mot" "302" "$(code -b $JAR -d "csrf=$TOKEN&title=Mode texte&author=Test&base_hash=$TEXTE_HASH&chords[1]=Em" \
+  --data-urlencode "$(printf 'draft_lyrics=## Refrain\r\n[D]Nouveau vers')" $BASE/songs/$TEXTE_UUID/edit)"
+check "mode texte : paroles et accords enregistrés" "$(printf '## Refrain\n[D]Nouveau [Em]vers')" "$(texte_paroles)"
+check "mode texte : version d'avant conservée" "1" "$(texte_versions)"
+check "mode texte : liste des accords à jour" "D Em" "$(sql "SELECT chords FROM partitions_songs WHERE uuid='$TEXTE_UUID'")"
+PAGE=$(texte_envoi "[A]Saisie d’un onglet périmé")
+check "mode texte : onglet périmé refusé" "code=409" "$PAGE"
+check "mode texte : onglet périmé, saisie rendue" "[A]Saisie d’un onglet périmé</textarea>" "$PAGE"
+check "mode texte : onglet périmé, second envoi encore refusé" "value=\"$TEXTE_HASH\"" "$PAGE"
+check "mode texte : onglet périmé, paroles intactes" "[D]Nouveau [Em]vers" "$(texte_paroles)"
+TEXTE_HASH=$(base_hash $TEXTE_UUID)
+check "mode texte : enregistrement direct" "code=302" "$(texte_envoi "$(printf '## Refrain\r\n[D]Vers corrigé')")"
+check "mode texte : fins de ligne simples" "$(printf '## Refrain\n[D]Vers corrigé')" "$(texte_paroles)"
 
 # Transactions : la dernière écriture (journal) échoue, rien ne doit rester
 # Une requête par valeur : la concaténation || de SQLite est un OU logique sur MySQL
@@ -2284,7 +2331,7 @@ check "lecture : relancée à la demande" 'id="photo-read"' "$(curl -s -b $JAR $
 
 # Service worker hors-ligne servi
 SW=$(curl -s $BASE/sw.js)
-check "service worker présent" "var VERSION = '66'" "$SW"
+check "service worker présent" "var VERSION = '67'" "$SW"
 check "service worker : même version que les pages" "sw.js?v=$(echo "$SW" | grep -o "var VERSION = '[0-9]*'" | grep -o '[0-9]*')" "$(curl -s $BASE/login)"
 check "hors-ligne : scénarios du service worker" "Service worker : tout est vert" "$(node tests/test_service_worker.js 2>&1)"
 # En-tête de compte : posé pour un membre connecté, jamais sans session
@@ -2314,8 +2361,11 @@ if node -e "require('playwright')" 2>/dev/null; then
   LIRE_NAV=$(node tests/test_photo_reading_browser.js 2>&1)
   echo "$LIRE_NAV"
   check "lecture des photos : vrai navigateur" "Lecture des photos navigateur : tout est vert" "$LIRE_NAV"
+  TEXTE_NAV=$(node tests/test_edit_text_browser.js 2>&1)
+  echo "$TEXTE_NAV"
+  check "mode texte : vrai navigateur" "Mode texte navigateur : tout est vert" "$TEXTE_NAV"
 else
-  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, répertoire du set, dépôt et lecture par photo : vrai navigateur (Playwright absent)"
+  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, répertoire du set, dépôt et lecture par photo, mode texte : vrai navigateur (Playwright absent)"
 fi
 
 echo

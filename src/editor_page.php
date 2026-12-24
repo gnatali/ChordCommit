@@ -3,10 +3,100 @@ declare(strict_types=1);
 
 // Écran d'édition d'une partition (modèle sans perte : editor.php).
 
+/**
+ * Affiche l'éditeur, mot à mot ou en texte ($text).
+ * $draft : paroles pas encore enregistrées, transmises d'un mode à l'autre
+ * (null : celles de la fiche). $baseHash : empreinte à conserver après un
+ * conflit, pour qu'un second envoi n'écrase pas la version de l'autre.
+ */
 function editor_render_page(array $song, array $user, array $values,
-                            array $chordOverrides, ?string $error): void
+                            array $chordOverrides, ?string $error,
+                            ?string $draft = null, bool $text = false,
+                            ?string $baseHash = null): void
 {
-    $parsed = editor_parse_lyrics((string)($song['lyrics'] ?? ''));
+    $stored = (string)($song['lyrics'] ?? '');
+    $lyrics = $draft ?? $stored;
+    $unsaved = $lyrics !== $stored;
+    $dirty = $unsaved || $chordOverrides !== [] || $values !== editor_values_from_song($song);
+    $v = fn(string $k): string => e((string)($values[$k] ?? ''));
+    $body = '<h1>Éditer : ' . e($song['title']) . '</h1>'
+        . '<p><span class="badge">Édition réservée au propriétaire et à l’admin</span> '
+        . song_visibility_badge($song, $user) . '</p>'
+        . ($error ? '<p class="flash flash-error" role="alert">' . e($error) . '</p>' : '')
+        . '<form method="post" action="/songs/' . e($song['uuid']) . '/edit" id="editor-form">'
+        // La touche Entrée active le premier bouton du formulaire : sans
+        // celui-ci, elle changerait de mode au lieu d'enregistrer.
+        . '<button class="edit-default" tabindex="-1" aria-hidden="true">Enregistrer</button>'
+        . csrf_field()
+        . '<input type="hidden" name="base_hash" value="'
+        . e($baseHash ?? editor_base_hash($stored)) . '">'
+        . '<section class="annot-section"><h3>Informations du morceau '
+        . hint_html('Informations du morceau',
+            'Chaque enregistrement conserve la version d’avant dans '
+            . 'l’historique : on peut revenir en arrière.')
+        . '</h3>'
+        . '<div class="edit-fields">'
+        . '<label class="edit-half">Titre <input name="title" required value="' . $v('title') . '"></label>'
+        . '<label class="edit-half">Auteur <input name="author" value="' . $v('author') . '"></label>'
+        . '<label>Tonalité <input name="song_key" placeholder="ex. G, Em" value="' . $v('song_key') . '"></label>'
+        . '<label>Capo <input name="capo" inputmode="numeric" placeholder="vide = aucun" value="' . $v('capo') . '"></label>'
+        . '<label>Tempo (bpm) <input name="tempo" inputmode="numeric" value="' . $v('tempo') . '"></label>'
+        . '<label>Durée <input name="duration" placeholder="m:ss, ex. 3:30" value="' . $v('duration') . '"></label>'
+        . '<label class="field-wide">Vidéo (adresse) <input name="video_url" inputmode="url" placeholder="https://…" value="' . $v('video_url') . '"></label>'
+        . '</div></section>'
+        . editor_mode_html($song['uuid'], $text)
+        . ($text ? editor_text_html($lyrics)
+            : ($unsaved ? '<input type="hidden" name="draft_lyrics" value="' . e($lyrics) . '">' : '')
+              . editor_words_html($song, $user, $lyrics, $chordOverrides))
+        . (!empty($song['tablature'])
+            ? '<section class="annot-section"><h3>Tablature</h3>'
+              . '<label>Tablature (texte simple) <textarea name="tablature" rows="8" '
+              . 'class="edit-tab">' . "\n" . $v('tablature') . '</textarea></label></section>'
+            : '')
+        . '<p class="actions"><button class="primary">Enregistrer</button> '
+        . '<a class="button" href="/songs/' . e($song['uuid']) . '" id="edit-cancel">Annuler</a> '
+        . '<a class="button" href="/songs/' . e($song['uuid']) . '/versions">Historique des versions</a></p>'
+        . '</form>'
+        // Feuille d'édition du doigté hors du formulaire de la partition :
+        // son enregistrement part en arrière-plan, sans navigation, donc
+        // sans perdre les modifications en cours de l'éditeur B.
+        . ($text ? '' : chord_editor_html($song['uuid'], $user['role'] === 'admin'))
+        . editor_unsaved_js($dirty)
+        . ($text ? '' : editor_words_js());
+    layout('Éditer ' . $song['title'], $body, $user);
+}
+
+/** Choix du mode. Changer de mode transmet la saisie en cours, sans l'enregistrer. */
+function editor_mode_html(string $uuid, bool $text): string
+{
+    $button = fn(string $mode, string $label, bool $on): string => $on
+        ? '<button type="button" class="on" aria-pressed="true">' . $label . '</button>'
+        : '<button name="switch" value="' . $mode . '" formnovalidate aria-pressed="false" formaction="/songs/'
+          . e($uuid) . '/edit#edit-mode">' . $label . '</button>';
+    return '<div class="edit-mode" id="edit-mode" role="group" aria-label="Mode d’édition">'
+        . $button('words', 'Mot à mot', !$text) . $button('text', 'Texte', $text) . '</div>';
+}
+
+/** Mode texte : paroles et accords entre crochets, tels qu'enregistrés. */
+function editor_text_html(string $lyrics): string
+{
+    return '<input type="hidden" name="mode" value="text">'
+        . '<section class="annot-section"><h3>Paroles et accords, en texte '
+        . hint_html('Paroles et accords, en texte',
+            'Chaque accord s’écrit entre crochets, collé à la lettre au-dessus de laquelle il tombe : '
+            . '[G]matin, re[D]tourne. Un titre de section commence par « ## ». '
+            . 'Repassez en « Mot à mot » pour voir le rendu : votre saisie est conservée.')
+        . '</h3><p class="muted">Exemple : <code>[G]Le vent re[D]tourne</code>, <code>## Refrain</code></p>'
+        // Le navigateur ignore le premier saut de ligne d'un textarea.
+        . '<textarea name="lyrics" id="edit-text" class="edit-text" rows="24" spellcheck="false"'
+        . ' autocapitalize="off" autocorrect="off" aria-label="Paroles et accords">' . "\n" . e($lyrics)
+        . '</textarea></section>';
+}
+
+/** Mode mot à mot : cadre des accords, partition touchable et palette. */
+function editor_words_html(array $song, array $user, string $lyrics, array $chordOverrides): string
+{
+    $parsed = editor_parse_lyrics($lyrics);
     $sheet = '';
     foreach ($parsed['lines'] as $line) {
         if ($line['type'] === 'blank') {
@@ -83,7 +173,7 @@ function editor_render_page(array $song, array $user, array $values,
         }
     }
     $currentChords = editor_expand_chord_names($placedNames);
-    $splitInfo = editor_chord_split_info((string)($song['lyrics'] ?? ''));
+    $splitInfo = editor_chord_split_info($lyrics);
     $definedUnused = defined_unused_chords($song['uuid'], $currentChords);
     $paletteNames = defined_song_chords($song['uuid'], $currentChords);
     $palette = '';
@@ -92,30 +182,7 @@ function editor_render_page(array $song, array $user, array $values,
     }
     $chordsBoxLyrics = implode(' ', array_map(
         fn($c) => '[' . $c . ']', $currentChords));
-    $v = fn(string $k): string => e((string)($values[$k] ?? ''));
-    $body = '<h1>Éditer : ' . e($song['title']) . '</h1>'
-        . '<p><span class="badge">Édition réservée au propriétaire et à l’admin</span> '
-        . song_visibility_badge($song, $user) . '</p>'
-        . ($error ? '<p class="flash flash-error">' . e($error) . '</p>' : '')
-        . '<form method="post" action="/songs/' . e($song['uuid']) . '/edit" id="editor-form">'
-        . csrf_field()
-        . '<input type="hidden" name="base_hash" value="'
-        . editor_base_hash($song['lyrics']) . '">'
-        . '<section class="annot-section"><h3>Informations du morceau '
-        . hint_html('Informations du morceau',
-            'Chaque enregistrement conserve la version d’avant dans '
-            . 'l’historique : on peut revenir en arrière.')
-        . '</h3>'
-        . '<div class="edit-fields">'
-        . '<label class="edit-half">Titre <input name="title" required value="' . $v('title') . '"></label>'
-        . '<label class="edit-half">Auteur <input name="author" value="' . $v('author') . '"></label>'
-        . '<label>Tonalité <input name="song_key" placeholder="ex. G, Em" value="' . $v('song_key') . '"></label>'
-        . '<label>Capo <input name="capo" inputmode="numeric" placeholder="vide = aucun" value="' . $v('capo') . '"></label>'
-        . '<label>Tempo (bpm) <input name="tempo" inputmode="numeric" value="' . $v('tempo') . '"></label>'
-        . '<label>Durée <input name="duration" placeholder="m:ss, ex. 3:30" value="' . $v('duration') . '"></label>'
-        . '<label class="field-wide">Vidéo (adresse) <input name="video_url" inputmode="url" placeholder="https://…" value="' . $v('video_url') . '"></label>'
-        . '</div></section>'
-        . chords_box_html($chordsBoxLyrics, $song['uuid'], true,
+    return chords_box_html($chordsBoxLyrics, $song['uuid'], true,
             $user['role'] === 'admin', 0, true, $definedUnused,
             $splitInfo, $splitChords)
         . '<p class="muted" id="chord-save-status" aria-live="polite"></p>'
@@ -143,28 +210,33 @@ function editor_render_page(array $song, array $user, array $values,
         . '<div class="edit-palette" id="edit-palette">' . $palette . '</div>'
         . '<div class="edit-custom">'
         . '<button type="button" id="edit-remove">Retirer l’accord</button></div>'
-        . '</div></section>'
-        . (!empty($song['tablature'])
-            ? '<section class="annot-section"><h3>Tablature</h3>'
-              . '<label>Tablature (texte simple) <textarea name="tablature" rows="8" '
-              . 'class="edit-tab">' . $v('tablature') . '</textarea></label></section>'
-            : '')
-        . '<p class="actions"><button class="primary">Enregistrer</button> '
-        . '<a class="button" href="/songs/' . e($song['uuid']) . '" id="edit-cancel">Annuler</a> '
-        . '<a class="button" href="/songs/' . e($song['uuid']) . '/versions">Historique des versions</a></p>'
-        . '</form>'
-        // Feuille d'édition du doigté hors du formulaire de la partition :
-        // son enregistrement part en arrière-plan, sans navigation, donc
-        // sans perdre les modifications en cours de l'éditeur B.
-        . chord_editor_html($song['uuid'], $user['role'] === 'admin')
-        . '<script>(function(){'
-        . 'var form=document.getElementById("editor-form"),sel=null,dirty=false;'
+        . '</div></section>';
+}
+
+/** Alerte avant de quitter la page avec une saisie non enregistrée. */
+function editor_unsaved_js(bool $dirty): string
+{
+    return '<script>(function(){'
+        . 'var form=document.getElementById("editor-form"),dirty=' . ($dirty ? 'true' : 'false') . ';'
+        . 'window.editorMarkDirty=function(){dirty=true;};'
+        . 'form.addEventListener("input",window.editorMarkDirty);'
+        . 'window.addEventListener("beforeunload",function(ev){'
+        . '  if(dirty){ev.preventDefault();ev.returnValue="";}});'
+        . 'form.addEventListener("submit",function(){dirty=false;});'
+        . 'document.getElementById("edit-cancel").addEventListener("click",function(ev){'
+        . '  if(dirty&&!confirm("Des modifications ne sont pas enregistrées. Quitter sans enregistrer ?"))'
+        . '    ev.preventDefault();});'
+        . '})();</script>';
+}
+
+function editor_words_js(): string
+{
+    return '<script>(function(){'
+        . 'var form=document.getElementById("editor-form"),sel=null;'
         . 'var info=document.getElementById("edit-sel");'
         . 'var paletteBar=document.getElementById("edit-palette-bar");'
         . 'var sequenceEl=document.getElementById("edit-sequence");'
         . 'function hidden(id){return form.querySelector("input[name=\'chords["+id+"]\']");}'
-        . 'function markDirty(){dirty=true;}'
-        . 'form.addEventListener("input",markDirty);'
         . 'function escHtml(v){return String(v).replace(/[&<>"\']/g,function(c){'
         . '  return{"&":"&amp;","<":"&lt;",">":"&gt;",\'"\':"&quot;","\'":"&#39;"}[c];});}'
         . 'function sequenceOf(value){'
@@ -266,7 +338,7 @@ function editor_render_page(array $song, array $user, array $values,
         . 'function setSequence(parts){'
         . '  if(!sel){info.textContent="Touchez d’abord un mot dans la partition.";return;}'
         . '  hidden(sel.dataset.anchor).value=parts.join("|");'
-        . '  markDirty();'
+        . '  window.editorMarkDirty();'
         . '  displayAnchor(sel,parts);'
         . '  renderSelection();'
         . '  if(window.refreshEditorChordCards)'
@@ -300,14 +372,7 @@ function editor_render_page(array $song, array $user, array $values,
         . '  setSequence(parts);});'
         . 'document.getElementById("edit-remove").addEventListener("click",function(){'
         . '  setSequence([]);});'
-        . 'window.addEventListener("beforeunload",function(ev){'
-        . '  if(dirty){ev.preventDefault();ev.returnValue="";}});'
-        . 'form.addEventListener("submit",function(){dirty=false;});'
-        . 'document.getElementById("edit-cancel").addEventListener("click",function(ev){'
-        . '  if(dirty&&!confirm("Des modifications ne sont pas enregistrées. Quitter sans enregistrer ?"))'
-        . '    ev.preventDefault();});'
         . '})();</script>';
-    layout('Éditer ' . $song['title'], $body, $user);
 }
 
 /**
@@ -323,6 +388,15 @@ function editor_base_unchanged(array $song): bool
 const EDITOR_BASE_CHANGED = 'Les paroles de cette partition ont changé depuis '
     . 'l’ouverture de la page (autre onglet ou autre personne). '
     . 'Rien n’a été enregistré : rechargez la page, puis recommencez.';
+
+/** Pourquoi renommer ou séparer un accord dans toute la partition est refusé. */
+function editor_base_error(): string
+{
+    return ($_POST['base_hash'] ?? '') === 'brouillon'
+        ? 'Des paroles modifiées en mode texte ne sont pas encore enregistrées : '
+          . 'enregistrez la partition, puis recommencez.'
+        : EDITOR_BASE_CHANGED;
+}
 
 function editor_values_from_song(array $song): array
 {
