@@ -49,6 +49,10 @@ données restent chez vous.
 - **Dépôts de partitions** PDF/DOCX par les membres, privés par défaut,
   détection de doublons et de mises à jour, relecture par
   l'administrateur via l'API de republication unitaire (voir plus bas).
+- **Dépôt par photo** depuis le téléphone : une photo par page (12 au
+  plus), feuille repérée et redressée, ordre modifiable, le tout réuni
+  en un PDF. Les pages non envoyées restent sur l'appareil jusqu'à
+  l'envoi ou la déconnexion. Le texte des photos n'est pas encore lu.
 - **Relecture des dépôts sur le site**, sans programme extérieur :
   chaque PDF ou DOCX est analysé au dépôt (accords, sections, tablature),
   l'administrateur corrige le brouillon à côté de l'original, puis publie,
@@ -174,13 +178,14 @@ config.example.php   modèle de configuration (copier en config.php)
 public/              racine web (seul dossier exposé)
   index.php          point d'entrée : charge src/, puis essaie les routes
   assets/            style.css, play.js (métronome, défilement),
-                     set-offline.js (préparation d'un set), favicon.svg
+                     set-offline.js (préparation d'un set),
+                     deposit-photo.js (dépôt par photo), favicon.svg
   sw.js              service worker hors-ligne
 src/bootstrap.php    config, PDO, session, CSRF, journal, e-mails, rendu
 src/routes/          une page ou action par bloc, un fichier par domaine
                      (auth, songs, sets, deposits, admin, api…)
 src/page.php         gabarit HTML commun et réponses JSON
-src/songs.php, sets.php, set_print.php, deposits.php, deposit_review.php, members.php, avatars.php,
+src/songs.php, sets.php, set_print.php, deposits.php, deposit_photos.php, deposit_review.php, members.php, avatars.php,
     variants.php, sync.php, passkey_pages.php, editor_page.php
                      fonctions de chaque domaine, utilisées par les routes
 src/editor.php       modèle d'édition sans perte des accords/paroles

@@ -1,0 +1,147 @@
+<?php
+declare(strict_types=1);
+
+// Dépôt par photo : contrôle des pages reçues et assemblage en un seul PDF,
+// relu, téléchargé et publié ensuite comme n'importe quel PDF déposé.
+
+const DEPOSIT_PHOTOS_MAX = 12;
+
+/**
+ * Limites d'envoi réelles du serveur : réglage du site et réglages PHP.
+ *
+ * @return array{pages: int, page_bytes: int, total_bytes: int}
+ */
+function photo_limits(): array
+{
+    $ini = fn(string $name): int => ini_parse_quantity((string)ini_get($name));
+    $total = (int)config()['max_upload_bytes'];
+    if ($ini('post_max_size') > 0) {
+        // Marge pour les champs du formulaire et les en-têtes de chaque page.
+        $total = min($total, (int)($ini('post_max_size') * 0.95));
+    }
+    $page = $ini('upload_max_filesize') > 0 ? min($total, $ini('upload_max_filesize')) : $total;
+    return ['pages' => max(1, min(DEPOSIT_PHOTOS_MAX, $ini('max_file_uploads'))),
+            'page_bytes' => $page, 'total_bytes' => $total];
+}
+
+/**
+ * Contrôle les photos reçues (champ « photos[] »), dans l'ordre d'envoi.
+ * Seul le JPEG est accepté : l'écran de photo convertit tout avant l'envoi.
+ *
+ * @return array{0: list<array{width: int, height: int, gray: bool, data: string}>, 1: ?string}
+ */
+function photos_read(mixed $files): array
+{
+    if (!is_array($files) || !is_array($files['tmp_name'] ?? null) || $files['tmp_name'] === []) {
+        return [[], 'Aucune photo reçue : ajoutez au moins une page.'];
+    }
+    $limits = photo_limits();
+    if (count($files['tmp_name']) > $limits['pages']) {
+        return [[], $limits['pages'] . ' pages au plus par partition.'];
+    }
+    if (array_sum(array_map('intval', $files['size'])) > $limits['total_bytes']) {
+        return [[], 'Photos trop lourdes : retirez une page ou déposez la partition en plusieurs fois.'];
+    }
+    $photos = [];
+    foreach (array_values($files['tmp_name']) as $i => $tmp) {
+        $page = 'Page ' . ($i + 1) . ' : ';
+        if (array_values($files['error'])[$i] !== UPLOAD_ERR_OK || !is_uploaded_file((string)$tmp)) {
+            return [[], $page . 'photo trop lourde ou envoi interrompu.'];
+        }
+        $photo = photo_check((string)file_get_contents($tmp));
+        if ($photo === null) {
+            return [[], $page . 'cette photo n’est pas lisible. Reprenez-la.'];
+        }
+        $photos[] = $photo;
+    }
+    return [$photos, null];
+}
+
+/** Vérifie une photo JPEG et la décrit, ou null si elle ne convient pas. */
+function photo_check(string $data): ?array
+{
+    $info = @getimagesizefromstring($data);
+    if (!$info || $info[2] !== IMAGETYPE_JPEG || ($info['bits'] ?? 0) !== 8
+        || !in_array($info['channels'] ?? 0, [1, 3], true)
+        || min($info[0], $info[1]) < 50 || max($info[0], $info[1]) > 6000) {
+        return null;
+    }
+    return ['width' => $info[0], 'height' => $info[1], 'gray' => $info['channels'] === 1, 'data' => $data];
+}
+
+/** PDF d'une photo par page. Les JPEG y sont copiés tels quels, sans perte. */
+function photos_pdf(array $photos): string
+{
+    $count = count($photos);
+    $objects = [
+        '<< /Type /Catalog /Pages 2 0 R >>',
+        '<< /Type /Pages /Count ' . $count . ' /Kids ['
+            . implode(' ', array_map(fn($i) => (3 + 3 * $i) . ' 0 R', array_keys($photos))) . '] >>',
+    ];
+    foreach ($photos as $i => $p) {
+        // Plus petit côté à la largeur d'un A4 (595 points), proportions gardées.
+        $scale = 595 / min($p['width'], $p['height']);
+        $size = sprintf('%.2F %.2F', $p['width'] * $scale, $p['height'] * $scale);
+        [$w, $h] = explode(' ', $size);
+        $draw = "q $w 0 0 $h 0 0 cm /P Do Q";
+        $objects[] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $size] /Resources << /XObject << /P "
+            . (5 + 3 * $i) . ' 0 R >> >> /Contents ' . (4 + 3 * $i) . ' 0 R >>';
+        $objects[] = '<< /Length ' . strlen($draw) . " >>\nstream\n$draw\nendstream";
+        $objects[] = "<< /Type /XObject /Subtype /Image /Width {$p['width']} /Height {$p['height']}"
+            . ' /ColorSpace /' . ($p['gray'] ? 'DeviceGray' : 'DeviceRGB')
+            . ' /BitsPerComponent 8 /Filter /DCTDecode /Length ' . strlen($p['data'])
+            . " >>\nstream\n" . $p['data'] . "\nendstream";
+    }
+    $pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
+    $offsets = '';
+    foreach ($objects as $i => $object) {
+        $offsets .= sprintf("%010d 00000 n \n", strlen($pdf));
+        $pdf .= ($i + 1) . " 0 obj\n$object\nendobj\n";
+    }
+    $total = count($objects) + 1;
+    return $pdf . "xref\n0 $total\n0000000000 65535 f \n" . $offsets
+        . "trailer\n<< /Size $total /Root 1 0 R >>\nstartxref\n" . (strlen($pdf)) . "\n%%EOF\n";
+}
+
+/** Nom du fichier assemblé, d'après le titre saisi. */
+function photos_filename(string $title): string
+{
+    $name = trim(mb_substr(preg_replace('/[^\p{L}\p{N}’\'_-]+/u', ' ', $title) ?? '', 0, 80));
+    return ($name === '' ? 'partition' : $name) . '.pdf';
+}
+
+/** Écran de photo ; public/assets/deposit-photo.js gère les pages. */
+function photo_deposit_html(array $user): string
+{
+    $limits = photo_limits();
+    return '<p><a href="/deposits">← Dépôts</a></p><h1>Photographier une partition</h1>'
+        . '<noscript><p class="note">Cet écran a besoin de JavaScript. '
+        . '<a href="/deposits/new">Déposer un PDF ou un DOCX</a></p></noscript>'
+        . '<form id="photo-form" data-account="' . e(offline_account_key($user)) . '"'
+        . ' data-pages="' . $limits['pages'] . '" data-page-bytes="' . $limits['page_bytes'] . '"'
+        . ' data-total-bytes="' . $limits['total_bytes'] . '">' . csrf_field()
+        . '<p class="muted">Une photo par page, feuille à plat et bien éclairée. '
+        . $limits['pages'] . ' pages au plus.</p>'
+        . '<ol class="photo-pages" id="photo-pages"></ol>'
+        . '<p class="actions">'
+        . '<label class="button primary photo-pick"><span id="photo-camera-label">Prendre une photo</span>'
+        . '<input type="file" id="photo-camera" accept="image/*" capture="environment"></label>'
+        . '<label class="button photo-pick"><span>Choisir dans mes photos</span>'
+        . '<input type="file" id="photo-gallery" accept="image/*" multiple></label></p>'
+        . '<p id="photo-status" class="photo-status" role="status" aria-live="polite"></p>'
+        . '<div class="form-grid">' . deposit_common_fields() . '</div>' . deposit_visibility_field()
+        . '<button class="primary" id="photo-send" disabled>Déposer</button></form>'
+        . '<dialog class="variant-dialog photo-dialog" id="photo-dialog" aria-labelledby="photo-dialog-title">'
+        . '<h3 id="photo-dialog-title">Cadrer la page</h3>'
+        . '<p class="muted">Placez les quatre coins sur ceux de la feuille.</p>'
+        . '<div class="photo-crop" id="photo-crop"><canvas role="img" aria-label="Photo à cadrer"></canvas>'
+        . '<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon/></svg>'
+        . implode('', array_map(fn($n) => '<button type="button" class="photo-corner" aria-label="Coin '
+            . $n . ' : glisser, ou flèches du clavier"></button>',
+            ['haut gauche', 'haut droit', 'bas droit', 'bas gauche']))
+        . '</div><p class="actions"><button type="button" id="photo-rotate">Tourner</button>'
+        . '<button type="button" id="photo-full">Photo entière</button></p>'
+        . '<div class="variant-dialog-actions"><button type="button" id="photo-cancel">Annuler</button>'
+        . '<button type="button" class="primary" id="photo-ok">Valider la page</button></div></dialog>'
+        . '<script src="/assets/deposit-photo.js?v=64" defer></script>';
+}
