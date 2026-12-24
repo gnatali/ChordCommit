@@ -13,7 +13,7 @@
 // Pages : réseau d'abord ; si la page complète n'est pas là au bout de
 // 3 secondes, la copie locale est affichée et mise à jour en arrière-plan.
 // Les POST ne sont jamais mis en cache.
-var VERSION = '63'; // à augmenter avec les ?v= de index.php
+var VERSION = '64'; // à augmenter avec les ?v= de index.php
 var DELAI_RESEAU = 3000;
 var ASSETS = 'partitions-assets';
 var PAGES = 'partitions-pages-';
@@ -286,6 +286,8 @@ self.addEventListener('fetch', function (e) {
       // connecté : ne pas perdre les partitions du concert.
       e.respondWith(fetch(e.request).then(function (res) {
         if (res.type !== 'opaqueredirect') return res;
+        // Photos de partition pas encore envoyées (assets/deposit-photo.js).
+        if (self.indexedDB) self.indexedDB.deleteDatabase('depot-photos');
         return apresSortie().catch(function () {}).then(function () { return res; });
       }).catch(function () {
         return reponseHorsLigne('Déconnexion impossible sans réseau : vous êtes toujours connecté, '

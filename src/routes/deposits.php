@@ -145,7 +145,8 @@ if ($path === '/deposits' && $method === 'GET') {
         : 'Aucun dépôt.';
     layout($isAdmin ? 'Dépôts du groupe' : 'Mes dépôts',
         '<h1>' . ($isAdmin ? 'Dépôts du groupe' : 'Mes dépôts') . '</h1>'
-        . '<p><a class="button primary" href="/deposits/new">Déposer une partition (PDF ou DOCX)</a>'
+        . '<p class="actions"><a class="button primary" href="/deposits/new">Déposer une partition (PDF ou DOCX)</a>'
+        . ' <a class="button primary" href="/deposits/photo">Photographier une partition</a>'
         . ($isAdmin ? ' <a class="button" href="/deposits/texte">Analyser un texte collé</a>' : '') . '</p>'
         . $filter
         . '<ul class="songs">' . ($rows ?: '<li class="muted">' . $empty . '</li>') . '</ul>', $user);
@@ -280,32 +281,12 @@ if (preg_match('#^/deposits/(\d+)/dismiss$#', $path, $m) && $method === 'POST') 
 if ($path === '/deposits/new') {
     $user = require_login();
     if ($method === 'GET') {
-        $variantSelect = '<option value="">— aucune —</option>' . implode('', array_map(
-            fn($o) => '<option value="' . e($o['label']) . '">' . e($o['label']) . '</option>',
-            variant_catalogue()));
         layout('Déposer une partition', '<h1>Déposer une partition</h1>'
+            . '<p>Partition sur papier ? <a href="/deposits/photo">Photographiez-la</a>.</p>'
             . '<form method="post" action="/deposits/new" enctype="multipart/form-data">' . csrf_field()
             . '<div class="form-grid">'
             . '<label class="field-wide">Fichier PDF ou DOCX <input type="file" name="file" accept=".pdf,.docx" required id="deposit-file"></label>'
-            . '<label>Titre (obligatoire) <input name="title" required id="deposit-title"></label>'
-            . '<label>Auteur (obligatoire) <input name="author" required></label>'
-            . '<label>Durée (optionnel) <input name="duration" placeholder="m:ss, ex. 3:30"></label>'
-            . '<label>Variante de jeu (optionnel) '
-            . hint_html('Variante de jeu',
-                'Votre façon de jouer ce morceau, parmi la liste du groupe — guitare, Cajon, Shake…')
-            . ' <select name="config_label">' . $variantSelect . '</select></label>'
-            . '<label class="field-wide">Commentaires (optionnel) <textarea name="comments" rows="2"></textarea></label>'
-            . '</div>'
-            . '<fieldset><legend>Visibilité après publication '
-            . hint_html('Visibilité après publication',
-                'Privée par défaut : seul vous (et l’administrateur qui relit) '
-                . 'verrez la partition. Vous pourrez la rendre publique ensuite depuis sa fiche.')
-            . '</legend>'
-            . '<label class="check"><input type="radio" name="visibility" value="private" checked> '
-            . 'Privée (moi seul)</label>'
-            . '<label class="check"><input type="radio" name="visibility" value="public"> '
-            . 'Publique (tout le groupe)</label>'
-            . '</fieldset>'
+            . deposit_common_fields() . '</div>' . deposit_visibility_field()
             . '<button class="primary">Déposer</button></form>'
             . '<script>document.getElementById("deposit-file").addEventListener("change",function(){'
             . 'var t=document.getElementById("deposit-title");'
@@ -314,9 +295,8 @@ if ($path === '/deposits/new') {
         exit;
     }
     csrf_check();
-    $title = trim($_POST['title'] ?? '');
-    $author = trim($_POST['author'] ?? '');
-    if ($title === '' || $author === '' || empty($_FILES['file']['tmp_name'])) {
+    $pending = deposit_fields($_POST);
+    if ($pending['title'] === '' || $pending['author'] === '' || empty($_FILES['file']['tmp_name'])) {
         flash('Titre, auteur et fichier sont obligatoires.');
         redirect('/deposits/new');
     }
@@ -326,75 +306,64 @@ if ($path === '/deposits/new') {
         flash($uploadError);
         redirect('/deposits/new');
     }
-    $pending = [
-        'filename' => basename($file['name']), 'ext' => $ext,
-        'size' => (int)$file['size'], 'title' => $title, 'author' => $author,
-        'duration_seconds' => parse_duration($_POST['duration'] ?? ''),
-        'comments' => trim($_POST['comments'] ?? ''),
-        'config_label' => in_array(trim($_POST['config_label'] ?? ''),
-            array_column(variant_catalogue(), 'label'), true)
-            ? trim($_POST['config_label']) : '',
-        'visibility' => ($_POST['visibility'] ?? 'private') === 'public' ? 'public' : 'private',
-    ];
-    // Doublons/mises à jour (plan du 20/12/2026) : si un similaire existe
-    // (bibliothèque publiée ou dépôt en attente/en relecture), écran de
-    // choix avant enregistrement — jamais bloquant définitivement.
-    $similars = find_similar_partitions($title, null, (int)$user['member_id'], $user['role'] === 'admin');
-    cleanup_pending_deposits();
-    $stored = bin2hex(random_bytes(16)) . '.' . $ext;
-    if ($similars !== []) {
-        $dir = config()['storage_dir'] . '/pending';
-        if (!is_dir($dir)) {
-            mkdir($dir, 0775, true);
-        }
-        if (!move_uploaded_file($file['tmp_name'], $dir . '/' . $stored)) {
-            flash('Échec de l’enregistrement du fichier.');
-            redirect('/deposits/new');
-        }
-        $pending['stored_path'] = 'pending/' . $stored;
-        start_session();
-        $_SESSION['pending_deposit'] = $pending;
-        $items = '';
-        foreach ($similars as $s) {
-            $origin = $s['origin'] === 'song'
-                ? 'déjà dans la bibliothèque du groupe'
-                : 'dépôt en attente de relecture'
-                  . (!empty($s['depositor']) ? ' par ' . e($s['depositor']) : '');
-            $value = $s['origin'] === 'song'
-                ? 'song:' . $s['uuid'] : 'deposit:' . $s['deposit_id'];
-            $items .= '<li class="deposit-row"><div class="deposit-head">'
-                . '<span class="deposit-title">' . e($s['title'])
-                . ($s['author'] !== '' ? ' — ' . e($s['author']) : '') . '</span></div>'
-                . '<div class="deposit-meta"><span class="muted">' . $origin . '</span></div>'
-                . '<form method="post" action="/deposits/confirm">' . csrf_field()
-                . '<button class="primary" name="choice" value="' . e($value) . '">'
-                . 'C’est une mise à jour de cette partition</button></form></li>';
-        }
-        layout('Partition similaire détectée',
-            '<h1>Une partition similaire existe déjà</h1>'
-            . '<p>Vous déposez « ' . e($title) . ' » de ' . e($author) . '. '
-            . 'Est-ce une mise à jour d’une partition existante, ou une autre version ?</p>'
-            . '<ul class="songs">' . $items . '</ul>'
-            . '<form method="post" action="/deposits/confirm">' . csrf_field()
-            . '<button class="primary" name="choice" value="independent">'
-            . 'C’est une autre version / un autre morceau</button></form>'
-            . '<form method="post" action="/deposits/confirm">' . csrf_field()
-            . '<button name="choice" value="cancel">Annuler le dépôt</button></form>',
-            $user);
-        exit;
-    }
-    $dir = config()['storage_dir'] . '/deposits';
-    if (!is_dir($dir)) {
-        mkdir($dir, 0775, true);
-    }
-    if (!move_uploaded_file($file['tmp_name'], $dir . '/' . $stored)) {
+    $pending += ['filename' => basename($file['name']), 'ext' => $ext, 'size' => (int)$file['size']];
+    $similars = deposit_receive($user, $pending, fn(string $to): bool => move_uploaded_file($file['tmp_name'], $to));
+    if ($similars === null) {
         flash('Échec de l’enregistrement du fichier.');
         redirect('/deposits/new');
     }
-    $pending['stored_path'] = 'deposits/' . $stored;
-    finalize_deposit($user, $pending, null);
+    if ($similars !== []) {
+        layout('Partition similaire détectée', deposit_similar_html($pending, $similars), $user);
+        exit;
+    }
     flash('Dépôt enregistré, statut : à relire. Merci !');
     redirect('/deposits');
+}
+// Dépôt par photo : l'écran prépare les pages dans le navigateur, puis les
+// envoie ensemble ; la réponse JSON indique la page suivante.
+if ($path === '/deposits/photo' && in_array($method, ['GET', 'POST'], true)) {
+    $user = require_login();
+    if ($method === 'GET') {
+        // Vignettes : images créées par la page elle-même (adresses blob:).
+        header(str_replace("img-src 'self' data:", "img-src 'self' data: blob:",
+            'Content-Security-Policy: ' . security_headers(config())['Content-Security-Policy']));
+        header('Cache-Control: no-store');
+        layout('Photographier une partition', photo_deposit_html($user), $user);
+        exit;
+    }
+    json_csrf_check([]);
+    $pending = deposit_fields($_POST);
+    [$photos, $error] = photos_read($_FILES['photos'] ?? null);
+    if ($error === null && ($pending['title'] === '' || $pending['author'] === '')) {
+        $error = 'Titre et auteur sont obligatoires.';
+    }
+    if ($error !== null) {
+        json_out(['error' => $error], 422);
+    }
+    $pdf = photos_pdf($photos);
+    $pending += ['filename' => photos_filename($pending['title']), 'ext' => 'pdf', 'size' => strlen($pdf)];
+    unset($photos);
+    $similars = deposit_receive($user, $pending,
+        fn(string $to): bool => file_put_contents($to, $pdf) === strlen($pdf));
+    if ($similars === null) {
+        json_out(['error' => 'Échec de l’enregistrement. Vos photos sont toujours ici : réessayez.'], 500);
+    }
+    if ($similars === []) {
+        flash('Dépôt enregistré, statut : à relire. Merci !');
+    }
+    json_out(['location' => $similars === [] ? '/deposits' : '/deposits/confirm']);
+}
+// Choix à faire après un dépôt par photo ressemblant à une partition existante.
+if ($path === '/deposits/confirm' && $method === 'GET') {
+    $user = require_login();
+    start_session();
+    $pending = $_SESSION['pending_deposit'] ?? null;
+    if (!$pending) {
+        redirect('/deposits');
+    }
+    layout('Partition similaire détectée', deposit_similar_html($pending,
+        find_similar_partitions($pending['title'], null, (int)$user['member_id'], $user['role'] === 'admin')), $user);
+    exit;
 }
 // Confirmation après l'écran « partition similaire » : mise à jour déclarée,
 // autre version indépendante, ou annulation (fichier en attente supprimé).

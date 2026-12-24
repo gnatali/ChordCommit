@@ -30,7 +30,7 @@ class FauxCache {
   async addAll(rs) { for (const r of rs) await this.put(r, new Response('asset ' + this.url(r))); }
 }
 class FauxCaches {
-  constructor() { this.m = new Map(); }
+  constructor() { this.m = new Map(); this.basesEffacees = []; }
   async open(n) { if (!this.m.has(n)) this.m.set(n, new FauxCache()); return this.m.get(n); }
   async keys() { return [...this.m.keys()]; }
   async delete(n) { return this.m.delete(n); }
@@ -49,6 +49,7 @@ function demarrer(caches, source = SOURCE) {
     fetch: (r) => sw.reseau(r),
   };
   contexte.self = {
+    indexedDB: { deleteDatabase: (nom) => { caches.basesEffacees.push(nom); } },
     addEventListener: (t, f) => { ecouteurs[t] = f; },
     skipWaiting() {}, clients: { claim: async () => {} },
   };
@@ -173,15 +174,17 @@ const scenarios = {
     await sw.demander('/logout', { requete: { method: 'POST', mode: 'navigate' } });
     assert.equal((await caches.keys()).filter((n) => n.startsWith('partitions-pages-')).length, 0);
     await enRoute; await sw.fini();
+    assert.deepEqual(caches.basesEffacees, ['depot-photos']);
     for (const c of [JOUER, SET]) assert.match(await visiter(sw, c, coupe), /pas été mise en cache/);
     assert.match(await visiter(demarrer(caches), JOUER, coupe), /pas été mise en cache/);
   },
   async 'déconnexion sans réseau : partitions conservées'() {
-    const { sw } = await neuf();
+    const { caches, sw } = await neuf();
     await visiter(sw, JOUER, page('paroles'));
     sw.reseau = coupe;
     const r = await sw.demander('/logout', { requete: { method: 'POST', mode: 'navigate' } });
     assert.match(await r.text(), /toujours connecté/);
+    assert.deepEqual(caches.basesEffacees, []); // photos non envoyées conservées
     assert.equal(await visiter(sw, JOUER, coupe), 'paroles');
   },
   async 'message de la page de connexion : pages effacées'() {

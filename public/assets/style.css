@@ -742,3 +742,29 @@ dialog.play-list::backdrop { background: rgba(0,0,0,.5); }
   .review-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; align-items: start; }
   .review-original { display: block; width: 100%; height: calc(100dvh - 120px); border: 1px solid #4a5060; border-radius: 8px; background: #fff; }
 }
+
+/* Dépôt par photo (v64) : pages numérotées, puis cadrage par quatre coins. */
+.photo-pages { list-style: none; margin: 0; padding: 0; }
+.photo-pages li { display: flex; gap: 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid #2a2e37; }
+.photo-pages img { flex: 0 0 90px; width: 90px; height: 126px; object-fit: contain; background: #1d2026; border-radius: 6px; }
+.photo-pages .actions { margin-top: 8px; }
+.photo-pages button:disabled, #photo-send:disabled { opacity: .45; cursor: not-allowed; }
+form label.photo-pick { display: inline-block; position: relative; margin: 0; }
+.photo-pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.photo-pick:has(input:disabled) { opacity: .45; }
+.photo-pick:focus-within { outline: 3px solid #ffd479; outline-offset: 2px; }
+.photo-status { min-height: 1.45em; }
+.photo-status.error { color: #ff9c8f; }
+dialog.photo-dialog { width: min(96vw, 760px); max-height: 98dvh; padding: 16px; }
+dialog.photo-dialog h3 { margin-bottom: 4px; }
+dialog.photo-dialog .muted { margin: 0 0 18px; }
+dialog.photo-dialog .actions { margin: 20px 0 0; }
+.photo-crop { position: relative; margin: 0 auto; width: min(100% - 36px, 56dvh * var(--ratio, .7)); }
+.photo-crop canvas { display: block; width: 100%; height: auto; }
+.photo-crop svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.photo-crop polygon { fill: rgba(255,212,121,.15); stroke: #ff9d00; stroke-width: 3; vector-effect: non-scaling-stroke; }
+.photo-crop.invalid polygon { fill: rgba(255,80,60,.3); stroke: #ff503c; }
+button.photo-corner { position: absolute; width: 48px; height: 48px; margin: -24px 0 0 -24px; padding: 0;
+  border: 0; background: none; touch-action: none; cursor: grab; }
+button.photo-corner::after { content: ""; position: absolute; inset: 11px; border: 4px solid #ff9d00;
+  border-radius: 50%; background: rgba(0,0,0,.25); }

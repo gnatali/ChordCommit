@@ -257,7 +257,7 @@ check "blocs : script dépliage" 'closest(".block-toggle")' "$FICHE"
 # Formulaires v51/v52 : grilles esprit POC, champs courts en ligne, alignés en bas
 check "formulaires : grille annotations" 'class="form-grid"' "$FICHE"
 check_before "formulaires : années avant commentaires (POC)" "Année d’ajout" "Commentaires du groupe" "$FICHE"
-check "formulaires : assets v63" 'style.css?v=63' "$FICHE"
+check "formulaires : assets v64" 'style.css?v=64' "$FICHE"
 CSS=$(curl -s $BASE/assets/style.css)
 check "formulaires v52 : champs alignés en bas" 'align-content: space-between' "$CSS"
 check "formulaires v52 : grille étirée" 'align-items: stretch' "$CSS"
@@ -394,7 +394,7 @@ check_absent "set : plus de surcharge percussion" "Surcharge percussion" "$SETPA
 check "tonalité transposée dans le set" ">A<" "$SETPAGE"
 check "note libre du set" "Intro slide" "$SETPAGE"
 check "ajout set : formulaire recherche par complétion" 'class="set-add-song-form"' "$SETPAGE"
-check "ajout set : script de complétion v63" '/assets/set-song-picker.js?v=63' "$SETPAGE"
+check "ajout set : script de complétion v64" '/assets/set-song-picker.js?v=64' "$SETPAGE"
 check "ajout set : aide saisie titre/auteur" 'la liste se filtre en direct' "$SETPAGE"
 check "ajout set : repli select sans JS" '<select name="song_uuid" required>' "$SETPAGE"
 check "ajout set : partie inchangée" '<select name="part_id">' "$SETPAGE"
@@ -1856,7 +1856,7 @@ SUITE=$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=$IC")
 check "ajout : morceau confirmé" "» ajouté à Set 2." "$SUITE"
 check "ajout : même partie proposée ensuite" "<option value=\"$O2\" selected>" "$SUITE"
 check_absent "ajout : morceau d'un autre set non annoncé" "set-added" "$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=1")"
-check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=63' "$SUITE"
+check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=64' "$SUITE"
 check "set édition : flèches de secours sans JavaScript" 'class="inline set-move"' "$SUITE"
 revision() { sql "SELECT revision FROM partitions_sets WHERE id=$S_ORD"; }
 ordre_set() { php -r '$p=require "tests/base_test.php"; foreach($p->query("SELECT part_id,id FROM partitions_set_items WHERE set_id=".(int)$argv[1]." ORDER BY part_id,position,id") as $r) echo $r["part_id"],":",$r["id"]," ";' $S_ORD; }
@@ -2229,9 +2229,38 @@ check "adresse inconnue : 404" "404" "$(curl -s -o /tmp/inconnue.out -w '%{http_
 check "adresse inconnue : page du site" "Page introuvable" "$(cat /tmp/inconnue.out)"
 check "API : route inconnue" "route API inconnue" "$(curl -s -H 'X-Sync-Token: jeton-de-test-local' $BASE/api/inconnue)"
 
+# --- Dépôt par photo : plusieurs pages réunies en un PDF ---
+check "photo : contrôles et PDF assemblé" "Dépôt par photo : tout est vert" "$(php tests/test_deposit_photos.php)"
+check "photo : bouton sur la page des dépôts" 'href="/deposits/photo"' "$(curl -s -b $JAR2 $BASE/deposits)"
+check "photo : connexion exigée" "/login" "$(curl -s -D - -o /dev/null $BASE/deposits/photo)"
+PAGE_PHOTO=$(curl -s -D - -b $JAR2 $BASE/deposits/photo)
+check "photo : vignettes permises par la CSP" "img-src 'self' data: blob:" "$PAGE_PHOTO"
+check "photo : CSP stricte sur les autres pages" "img-src 'self' data:;" "$(curl -s -D - -o /dev/null -b $JAR2 $BASE/deposits)"
+check "photo : appareil photo du téléphone" 'capture="environment"' "$PAGE_PHOTO"
+TOKEN=$(csrf $JAR2 /deposits/photo)
+photo() { curl -s -b $JAR2 -H "X-CSRF-Token: $TOKEN" "$@" $BASE/deposits/photo; }
+PA='photos[]=@tests/fixtures/photo-a.jpg;type=image/jpeg'
+PB='photos[]=@tests/fixtures/photo-b.jpg;type=image/jpeg'
+check "photo : jeton CSRF exigé" "Jeton CSRF invalide" "$(curl -s -b $JAR2 -F "$PA" -F title=x -F author=y $BASE/deposits/photo)"
+check "photo : titre obligatoire" "obligatoires" "$(photo -F "$PA" -F author=y)"
+check "photo : au moins une page" "Aucune photo" "$(photo -F title=x -F author=y)"
+check "photo : faux JPEG refusé" "Page 2 : " "$(photo -F "$PA" -F 'photos[]=@README.md;type=image/jpeg;filename=p.jpg' -F title=x -F author=y)"
+check "photo : dépôt enregistré" '"location":"/deposits"' "$(photo -F "$PB" -F "$PA" -F "title=Quai des Brumes Inventées" -F "author=Les Photographes" | sed 's#\\/#/#g')"
+ID_PHOTO=$(curl -s -b $JAR2 $BASE/deposits | grep -o '/deposits/[0-9]*/download">[^<]*Quai\|/deposits/[0-9]*/download' | grep -o '[0-9]\+' | sort -n | tail -1)
+curl -s -b $JAR2 -o /tmp/photo.pdf $BASE/deposits/$ID_PHOTO/download
+check "photo : PDF de deux pages" "/Type /Pages /Count 2" "$(head -c 300 /tmp/photo.pdf | tr -d '\0')"
+check_absent "photo : dépôt invisible des autres membres" "/Type /Pages" "$(curl -s -b $JAR3 $BASE/deposits/$ID_PHOTO/download | tr -d '\0')"
+check "photo : partition similaire, choix demandé" '"location":"/deposits/confirm"' "$(photo -F "$PA" -F "title=quai des brumes inventées" -F "author=Les Photographes" | sed 's#\\/#/#g')"
+CHOIX=$(curl -s -b $JAR2 $BASE/deposits/confirm)
+check "photo : écran de choix" "Une partition similaire existe déjà" "$CHOIX"
+check "photo : écran de choix propre au déposant" "/deposits" "$(curl -s -D - -o /dev/null -b $JAR3 $BASE/deposits/confirm | grep -i '^location')"
+TOKEN=$(echo "$CHOIX" | grep -o 'name="csrf" value="[a-f0-9]*"' | head -1 | sed 's/.*value="//;s/"//')
+curl -s -b $JAR2 -o /dev/null -d "csrf=$TOKEN&choice=cancel" $BASE/deposits/confirm
+check "photo : choix annulé, plus rien en attente" "/deposits" "$(curl -s -D - -o /dev/null -b $JAR2 $BASE/deposits/confirm | grep -i '^location')"
+
 # Service worker hors-ligne servi
 SW=$(curl -s $BASE/sw.js)
-check "service worker présent" "var VERSION = '63'" "$SW"
+check "service worker présent" "var VERSION = '64'" "$SW"
 check "service worker : même version que les pages" "sw.js?v=$(echo "$SW" | grep -o "var VERSION = '[0-9]*'" | grep -o '[0-9]*')" "$(curl -s $BASE/login)"
 check "hors-ligne : scénarios du service worker" "Service worker : tout est vert" "$(node tests/test_service_worker.js 2>&1)"
 # En-tête de compte : posé pour un membre connecté, jamais sans session
@@ -2255,8 +2284,11 @@ if node -e "require('playwright')" 2>/dev/null; then
   REP_NAV=$(node tests/test_set_songs_browser.js 2>&1)
   echo "$REP_NAV"
   check "répertoire du set : vrai navigateur" "Répertoire du set navigateur : tout est vert" "$REP_NAV"
+  PHOTO_NAV=$(node tests/test_deposit_photo_browser.js 2>&1)
+  echo "$PHOTO_NAV"
+  check "dépôt par photo : vrai navigateur" "Dépôt par photo navigateur : tout est vert" "$PHOTO_NAV"
 else
-  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer et répertoire du set : vrai navigateur (Playwright absent)"
+  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, répertoire du set et dépôt par photo : vrai navigateur (Playwright absent)"
 fi
 
 echo

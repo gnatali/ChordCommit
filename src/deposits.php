@@ -53,6 +53,114 @@ function owns_deposit(array $d, array $user): bool
     return $user['id'] !== null && (int)($d['user_id'] ?? 0) === (int)$user['id'];
 }
 
+/** Champs communs aux deux formulaires de dépôt (fichier et photo). */
+function deposit_common_fields(): string
+{
+    $variantSelect = '<option value="">— aucune —</option>' . implode('', array_map(
+        fn($o) => '<option value="' . e($o['label']) . '">' . e($o['label']) . '</option>',
+        variant_catalogue()));
+    return '<label>Titre (obligatoire) <input name="title" required id="deposit-title"></label>'
+        . '<label>Auteur (obligatoire) <input name="author" required></label>'
+        . '<label>Durée (optionnel) <input name="duration" placeholder="m:ss, ex. 3:30"></label>'
+        . '<label>Variante de jeu (optionnel) '
+        . hint_html('Variante de jeu',
+            'Votre façon de jouer ce morceau, parmi la liste du groupe — guitare, Cajon, Shake…')
+        . ' <select name="config_label">' . $variantSelect . '</select></label>'
+        . '<label class="field-wide">Commentaires (optionnel) <textarea name="comments" rows="2"></textarea></label>';
+}
+
+function deposit_visibility_field(): string
+{
+    return '<fieldset><legend>Visibilité après publication '
+        . hint_html('Visibilité après publication',
+            'Privée par défaut : seul vous (et l’administrateur qui relit) '
+            . 'verrez la partition. Vous pourrez la rendre publique ensuite depuis sa fiche.')
+        . '</legend>'
+        . '<label class="check"><input type="radio" name="visibility" value="private" checked> '
+        . 'Privée (moi seul)</label>'
+        . '<label class="check"><input type="radio" name="visibility" value="public"> '
+        . 'Publique (tout le groupe)</label>'
+        . '</fieldset>';
+}
+
+/** Saisie des formulaires de dépôt, sans le fichier. */
+function deposit_fields(array $post): array
+{
+    $text = fn(string $name): string => is_string($post[$name] ?? null) ? trim($post[$name]) : '';
+    return [
+        'title' => $text('title'), 'author' => $text('author'),
+        'duration_seconds' => parse_duration($text('duration')),
+        'comments' => $text('comments'),
+        'config_label' => in_array($text('config_label'), array_column(variant_catalogue(), 'label'), true)
+            ? $text('config_label') : '',
+        'visibility' => $text('visibility') === 'public' ? 'public' : 'private',
+    ];
+}
+
+/**
+ * Reçoit un dépôt contrôlé. $write enregistre le fichier au chemin donné.
+ * Doublons/mises à jour (plan du 20/12/2026) : si un similaire existe
+ * (bibliothèque publiée ou dépôt en attente/en relecture), le dépôt attend le
+ * choix du déposant dans la session, jamais bloquant définitivement.
+ *
+ * @return ?array similaires trouvés, [] si le dépôt est enregistré, null si l'écriture échoue
+ */
+function deposit_receive(array $user, array $pending, callable $write): ?array
+{
+    $similars = find_similar_partitions($pending['title'], null, (int)$user['member_id'], $user['role'] === 'admin');
+    cleanup_pending_deposits();
+    $folder = $similars === [] ? 'deposits' : 'pending';
+    $dir = config()['storage_dir'] . '/' . $folder;
+    if (!is_dir($dir)) {
+        mkdir($dir, 0775, true);
+    }
+    $stored = bin2hex(random_bytes(16)) . '.' . $pending['ext'];
+    if (!$write($dir . '/' . $stored)) {
+        if (is_file($dir . '/' . $stored)) {
+            unlink($dir . '/' . $stored); // écriture partielle (disque plein)
+        }
+        return null;
+    }
+    $pending['stored_path'] = $folder . '/' . $stored;
+    if ($similars === []) {
+        finalize_deposit($user, $pending, null);
+    } else {
+        start_session();
+        $_SESSION['pending_deposit'] = $pending;
+    }
+    return $similars;
+}
+
+/** Écran de choix : mise à jour d'une partition similaire, ou autre version. */
+function deposit_similar_html(array $pending, array $similars): string
+{
+    $items = '';
+    foreach ($similars as $s) {
+        $origin = $s['origin'] === 'song'
+            ? 'déjà dans la bibliothèque du groupe'
+            : 'dépôt en attente de relecture'
+              . (!empty($s['depositor']) ? ' par ' . e($s['depositor']) : '');
+        $value = $s['origin'] === 'song'
+            ? 'song:' . $s['uuid'] : 'deposit:' . $s['deposit_id'];
+        $items .= '<li class="deposit-row"><div class="deposit-head">'
+            . '<span class="deposit-title">' . e($s['title'])
+            . ($s['author'] !== '' ? ' — ' . e($s['author']) : '') . '</span></div>'
+            . '<div class="deposit-meta"><span class="muted">' . $origin . '</span></div>'
+            . '<form method="post" action="/deposits/confirm">' . csrf_field()
+            . '<button class="primary" name="choice" value="' . e($value) . '">'
+            . 'C’est une mise à jour de cette partition</button></form></li>';
+    }
+    return '<h1>Une partition similaire existe déjà</h1>'
+        . '<p>Vous déposez « ' . e($pending['title']) . ' » de ' . e($pending['author']) . '. '
+        . 'Est-ce une mise à jour d’une partition existante, ou une autre version ?</p>'
+        . '<ul class="songs">' . $items . '</ul>'
+        . '<form method="post" action="/deposits/confirm">' . csrf_field()
+        . '<button class="primary" name="choice" value="independent">'
+        . 'C’est une autre version / un autre morceau</button></form>'
+        . '<form method="post" action="/deposits/confirm">' . csrf_field()
+        . '<button name="choice" value="cancel">Annuler le dépôt</button></form>';
+}
+
 /**
  * Enregistre un dépôt finalisé (fichier déjà stocké sous storage/).
  * $updateTarget : similaire visé si mise à jour déclarée, sinon null.
