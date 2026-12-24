@@ -35,8 +35,8 @@ données restent chez vous.
 - **Mode « Jouer »** : plein écran, défilement automatique à vitesse réglable
   ou selon la durée du morceau (choix gardé dans le profil),
   première et dernière ligne au milieu de l'écran,
-  taille du texte réglable et gardée dans le profil, métronome, Wake Lock (l'écran ne s'éteint pas en concert), liste du
-  set par-dessus la partition et titre suivant annoncé.
+  taille du texte réglable et gardée dans le profil, métronome, écran
+  gardé allumé en plein écran ou non (Wake Lock), liste du set par-dessus la partition et titre suivant annoncé.
 - **Hors-ligne en concert** : bouton « Préparer le set hors-ligne » sur
   chaque set, pages visitées gardées aussi. Réseau d'abord, copie locale
   au bout de 3 secondes si le réseau est faible. Les copies survivent
@@ -156,7 +156,8 @@ morceaux d'un set à la souris, au doigt et au clavier),
 morceau suivant et précédent sans quitter le plein écran),
 `tests/test_play_text_size_browser.js` (taille du texte en mode Jouer),
 `tests/test_play_scroll_mode_browser.js` (défilement à vitesse réglable ou selon la durée),
-`tests/test_play_center_browser.js` (première et dernière ligne au milieu) et
+`tests/test_play_center_browser.js` (première et dernière ligne au milieu),
+`tests/test_play_wake_lock_browser.js` (pas de mise en veille) et
 `tests/test_set_songs_browser.js` (répertoire à côté du set).
 
 À chaque changement de `public/assets/` ou de `public/sw.js`, augmenter

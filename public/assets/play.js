@@ -3,9 +3,9 @@
 // durée du morceau), métronome
 // sur une ligne (1er temps accentué, 4 points). Plein écran : API native
 // du navigateur (site ouvert dans Chrome, masque la barre d'adresse) avec
-// repli automatique sur la surcouche interne si elle est refusée/absente,
-// et Wake Lock écran pour empêcher la mise en veille pendant le plein
-// écran. Rien ne démarre sans action.
+// repli automatique sur la surcouche interne si elle est refusée/absente.
+// Wake Lock écran pour empêcher la mise en veille dès l'ouverture. Ni
+// défilement ni métronome ne démarrent sans action.
 (function () {
   var sheet = document.getElementById('sheet');
   var controls = document.getElementById('play-controls');
@@ -208,9 +208,8 @@
   document.addEventListener('visibilitychange', function () {
     last = null;
     // Le navigateur relâche le Wake Lock quand l'onglet passe en
-    // arrière-plan : le reprendre au retour visible, si toujours en
-    // plein écran.
-    if (document.visibilityState === 'visible' && immersive) acquireWakeLock();
+    // arrière-plan : le reprendre au retour visible.
+    if (document.visibilityState === 'visible') acquireWakeLock();
   });
 
   // Métronome : une ligne, indépendant du défilement, arrêté à la fermeture
@@ -275,20 +274,16 @@
     refreshFloat();
   }
   function showControls(show) { controlsShown = show; applyLayout(); }
-  // Wake Lock écran : pas de mise en veille pendant le plein écran
-  // (natif ou repli interne). API absente ou refusée : silencieux, le
-  // plein écran fonctionne comme avant.
+  // Wake Lock écran : pas de mise en veille tant que le mode Jouer est
+  // affiché, en plein écran ou non. API absente ou refusée (économie
+  // d'énergie, par exemple) : silencieux, nouvel essai au toucher suivant.
   function acquireWakeLock() {
-    if (!immersive || wakeLock || wakeLockPending) return;
+    if (wakeLock || wakeLockPending) return;
     if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
     wakeLockPending = true;
     try {
       navigator.wakeLock.request('screen').then(function (lock) {
         wakeLockPending = false;
-        if (!immersive) { // sorti du plein écran entre-temps
-          if (lock.release) lock.release().catch(function () {});
-          return;
-        }
         wakeLock = lock;
         lock.addEventListener('release', function () {
           if (wakeLock === lock) wakeLock = null;
@@ -307,9 +302,13 @@
     wakeLock = null;
     if (lock && lock.release) lock.release().catch(function () {});
   }
+  acquireWakeLock();
+  document.addEventListener('pointerup', acquireWakeLock);
+  // Retour sur la page gardée en mémoire par le navigateur (bouton Précédent).
+  window.addEventListener('pageshow', acquireWakeLock);
+
   function enterImmersive() {
     immersive = true; controlsShown = false; applyLayout();
-    acquireWakeLock();
     // Vrai plein écran par-dessus la surcouche interne : si l'API est
     // absente ou refusée, la surcouche reste, rien ne casse.
     var el = document.documentElement;
@@ -329,7 +328,6 @@
   }
   function exitImmersive() {
     immersive = false; controlsShown = true; applyLayout();
-    releaseWakeLock();
     if (document.fullscreenElement || document.webkitFullscreenElement) {
       var exit = document.exitFullscreen || document.webkitExitFullscreen;
       if (exit) { var r = exit.call(document); if (r && r.catch) r.catch(function () {}); }
@@ -455,7 +453,6 @@
       nativeFs = false;
       if (immersive) {
         immersive = false; controlsShown = true; applyLayout();
-        releaseWakeLock();
       }
     }
   }
