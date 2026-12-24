@@ -87,6 +87,10 @@ check "config e-mail : smtp_from dissocié de smtp_user" "Config e-mail : tout e
 check "structure : index.php, src/ et routes" "Structure : tout est vert" "$(php tests/test_structure.php 2>&1)"
 check "recherche morceau set : filtre accents/auteur" "Recherche morceau set : tout est vert" "$(node tests/test_set_song_picker.js 2>&1)"
 
+ANALYSE=$(php tests/test_sheet_analysis.php 2>&1)
+check "analyse des PDF déposés" "Analyse des partitions : tout est vert" "$ANALYSE"
+grep -v '^OK' <<<"$ANALYSE" | grep -v 'tout est vert'
+
 php bin/create-admin.php "Admin" admin@example.fr 'motdepasse-admin' > /tmp/admin.out 2>&1
 check "création admin" "Administrateur créé" "$(cat /tmp/admin.out)"
 
@@ -2034,6 +2038,23 @@ check "oubli : de nouveau possible après une heure" "302" "$(oubli laurent@exam
 check "oubli : anciennes demandes effacées" "=1=" "=$(sql "SELECT COUNT(*) FROM partitions_reset_requests")="
 for i in $(seq 1 19); do oubli "ip$i@example.fr" > /dev/null; done
 check "oubli : limite par adresse IP" "429" "$(oubli ip20@example.fr)"
+
+# --- Analyse d'un dépôt PDF : aperçu réservé à l'administrateur ---
+TOKEN=$(csrf $JAR2 /deposits/new)
+curl -s -b $JAR2 -o /dev/null -F "csrf=$TOKEN" -F "file=@tests/fixtures/partition-navigateur.pdf;type=application/pdf" \
+  -F "title=Rivière analysée" -F "author=Auteur Inventé" $BASE/deposits/new
+LISTE=$(curl -s -b $JAR $BASE/deposits)
+ANALYSE_URL=$(echo "$LISTE" | grep -o '/deposits/[0-9]*/analyse' | sort -t/ -k3 -n | tail -1)
+check "analyse : lien pour l'administrateur" "/analyse" "$ANALYSE_URL"
+check_absent "analyse : pas de lien pour le déposant" "/analyse" "$(curl -s -b $JAR2 $BASE/deposits)"
+check "analyse : refusée au déposant" "Réservé à l’administrateur" "$(curl -s -b $JAR2 "$BASE$ANALYSE_URL")"
+APERCU=$(curl -s -b $JAR "$BASE$ANALYSE_URL")
+check "analyse : accord au milieu d'un mot" "Hardco[D]re ou tranquille" "$APERCU"
+check "analyse : section affichée" '<div class="section">Couplet 1</div>' "$APERCU"
+check "analyse : auteur retrouvé" "Auteur lu : <strong>Auteur Inventé</strong>" "$APERCU"
+check "analyse : rien n'est récupéré ni publié" "En attente de récupération" "$(curl -s -b $JAR2 $BASE/deposits | grep -A3 'Rivière analysée')"
+check "analyse : PDF sans texte expliqué" "ne contient pas de texte" "$(curl -s -b $JAR $BASE/deposits/3/analyse)"
+check "analyse : dépôt annulé introuvable" "404" "$(curl -s -o /dev/null -w '%{http_code}' -b $JAR $BASE/deposits/2/analyse)"
 
 # En-têtes de sécurité : pages, erreurs et API
 for cible in /login /reset?token=x /api/sync/deposits; do

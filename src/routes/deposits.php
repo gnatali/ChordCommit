@@ -113,6 +113,8 @@ if ($path === '/deposits' && $method === 'GET') {
                       . e($fmtFr($d['dismissed_at'], false)) . '</span>' : '')
                . ($d['status'] === 'integre' && $d['song_uuid']
                     ? ' · <a href="/songs/' . e($d['song_uuid']) . '">Voir la fiche</a>' : '')
+               . ($isAdmin && $canDownload && $d['file_type'] === 'pdf'
+                    ? ' · <a href="/deposits/' . (int)$d['id'] . '/analyse">Analyser</a>' : '')
                . '</div>'
                . ($d['status'] === 'refuse' && $d['refusal_reason']
                     ? '<div class="note">' . e($d['refusal_reason']) . '</div>' : '')
@@ -169,6 +171,34 @@ if (preg_match('#^/deposits/(\d+)/download$#', $path, $m) && $method === 'GET') 
     header('Content-Length: ' . filesize($full));
     session_write_close(); // ne bloque pas les autres pages de l'utilisateur
     readfile($full);
+    exit;
+}
+// Analyse d'un dépôt PDF : aperçu du brouillon, recalculé à chaque ouverture.
+// Rien n'est enregistré ni publié, l'état du dépôt ne change pas.
+if (preg_match('#^/deposits/(\d+)/analyse$#', $path, $m) && $method === 'GET') {
+    $user = require_admin();
+    $st = db()->prepare('SELECT * FROM partitions_deposits WHERE id = ?');
+    $st->execute([(int)$m[1]]);
+    $d = $st->fetch();
+    $full = config()['storage_dir'] . '/' . ($d['storage_path'] ?? '');
+    if (!$d || $d['status'] === 'annule' || !is_file($full)) {
+        http_response_code(404);
+        exit('Dépôt introuvable.');
+    }
+    session_write_close(); // ne bloque pas les autres pages pendant l'analyse
+    try {
+        if ($d['file_type'] !== 'pdf') {
+            throw new PdfUnreadable('Seuls les PDF sont analysés pour l’instant.');
+        }
+        $content = deposit_analysis_html(
+            analyse_pdf((string)file_get_contents($full), $d['title'], $d['author']));
+    } catch (PdfUnreadable $e) {
+        $content = '<p class="note">' . e($e->getMessage()) . '</p>';
+    }
+    layout('Analyse du dépôt',
+        '<p><a href="/deposits">← Dépôts</a></p><h1>' . e($d['title']) . ' — ' . e($d['author']) . '</h1>'
+        . '<p class="muted">Aperçu de l’analyse automatique : rien n’est enregistré ni publié. Comparez avec '
+        . '<a href="/deposits/' . (int)$d['id'] . '/download">le fichier déposé</a>.</p>' . $content, $user);
     exit;
 }
 // Annulation d'un dépôt pas encore récupéré par Muse (déposant ou admin).
