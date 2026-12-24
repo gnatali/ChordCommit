@@ -33,6 +33,7 @@ données restent chez vous.
   morceau, barrés déduits automatiquement du doigté.
 - **Transposition**, tonalité, capo, tempo, tablature, lien vidéo.
 - **Mode « Jouer »** : plein écran, défilement automatique réglable,
+  première et dernière ligne au milieu de l'écran,
   taille du texte réglable et gardée dans le profil, métronome, Wake Lock (l'écran ne s'éteint pas en concert), liste du
   set par-dessus la partition et titre suivant annoncé.
 - **Hors-ligne en concert** : bouton « Préparer le set hors-ligne » sur
@@ -152,7 +153,8 @@ morceaux d'un set à la souris, au doigt et au clavier),
 `tests/test_set_print_browser.js` (pages imprimées),
 `tests/test_set_play_browser.js` (liste du set en mode Jouer,
 morceau suivant et précédent sans quitter le plein écran),
-`tests/test_play_text_size_browser.js` (taille du texte en mode Jouer) et
+`tests/test_play_text_size_browser.js` (taille du texte en mode Jouer),
+`tests/test_play_center_browser.js` (première et dernière ligne au milieu) et
 `tests/test_set_songs_browser.js` (répertoire à côté du set).
 
 À chaque changement de `public/assets/` ou de `public/sw.js`, augmenter

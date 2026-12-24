@@ -38,9 +38,10 @@
   } catch (e) { /* rien de lisible : taille de la page */ }
 
   // ---------- Affichage ----------
+  // Sans les demi-hauteurs vides du début et de la fin, qui ne grandissent pas.
   function textHeight() {
     var last = sheet.lastElementChild;
-    return last ? last.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top + sheet.scrollTop : 0;
+    return last ? last.getBoundingClientRect().bottom - sheet.firstElementChild.getBoundingClientRect().top : 0;
   }
   // Un texte agrandi est plus haut : play.js défile d'autant plus vite, pour
   // que le morceau dure autant qu'à la taille normale.
@@ -60,25 +61,26 @@
       b.disabled = Number(b.dataset.step) < 0 ? size <= MIN : size >= MAX;
     });
   }
-  // Première ligne visible, gardée en place quand le texte change de taille.
-  function firstVisible() {
-    var top = sheet.getBoundingClientRect().top;
+  function middle() { return sheet.getBoundingClientRect().top + sheet.clientHeight / 2; }
+  // Ligne au milieu, gardée en place quand le texte change de taille.
+  function middleLine() {
+    var y = middle();
     for (var i = 0; i < sheet.children.length; i++) {
       var r = sheet.children[i].getBoundingClientRect();
-      if (r.height && r.bottom > top + 1) return { line: sheet.children[i], part: (top - r.top) / r.height };
+      if (r.height && r.bottom > y) return { line: sheet.children[i], part: (y - r.top) / r.height };
     }
     return null;
   }
   function change(value) {
     value = Math.min(MAX, Math.max(MIN, value));
     if (value === size) return;
-    var mark = sheet.scrollTop > 0 ? firstVisible() : null;
+    var mark = sheet.scrollTop > 0 ? middleLine() : null;
     size = value;
     apply();
     show();
     if (mark) {
       var r = mark.line.getBoundingClientRect();
-      sheet.scrollTop += r.top + mark.part * r.height - sheet.getBoundingClientRect().top;
+      sheet.scrollTop += r.top + mark.part * r.height - middle();
     }
     pending = true;
     remember();

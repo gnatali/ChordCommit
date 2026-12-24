@@ -46,7 +46,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . e($song['title']) . ' — Jouer</title>'
-       . '<link rel="stylesheet" href="/assets/style.css?v=69">'
+       . '<link rel="stylesheet" href="/assets/style.css?v=70">'
        . '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"></head><body class="play">'
        . '<header class="play-head"><div class="play-title"><strong>' . e($song['title']) . '</strong> '
        . '<span class="muted">' . e($song['author'] ?? '') . '</span></div>'
@@ -97,7 +97,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<button id="fs-btn" class="play-icon-btn" type="button" aria-label="Plein écran, masquer les contrôles" title="Plein écran">⛶</button>'
        . '</div>'
        . '</footer>' . $setList
-       . '<script src="/assets/play-text-size.js?v=69"></script>'
-       . '<script src="/assets/play.js?v=69"></script></body></html>';
+       . '<script src="/assets/play-text-size.js?v=70"></script>'
+       . '<script src="/assets/play.js?v=70"></script></body></html>';
     exit;
 }

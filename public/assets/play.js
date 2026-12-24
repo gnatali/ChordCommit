@@ -200,16 +200,15 @@
 
   // Plein écran : vrai fullscreen natif si le navigateur l'accorde (barre
   // d'adresse masquée), sinon surcouche interne plein viewport. Dans les
-  // deux cas partition seule pleine hauteur, contrôles masqués. La ligne
-  // lue reste stable : on compense le déplacement du haut de la zone.
+  // deux cas partition seule pleine hauteur, contrôles masqués. Avec une
+  // demi-hauteur vide avant la partition (style.css), scrollTop désigne la
+  // ligne au milieu : le garder tel quel la laisse au milieu.
   function applyLayout() {
-    var topBefore = sheet.getBoundingClientRect().top;
     var scrollBefore = sheet.scrollTop;
     document.body.classList.toggle('play-immersive', immersive);
     controls.classList.toggle('play-overlay', immersive);
     controls.classList.toggle('play-hidden', immersive && !controlsShown);
-    var topAfter = sheet.getBoundingClientRect().top;
-    sheet.scrollTop = Math.max(0, scrollBefore + (topAfter - topBefore));
+    sheet.scrollTop = scrollBefore;
     if (scrolling) syncManual();
     refreshFloat();
   }

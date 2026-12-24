@@ -27,9 +27,9 @@ avecSite('Taille du texte navigateur', Number(process.env.CHORDCOMMIT_PORT || 88
       return !r.width || (r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight);
     });
   });
-  const premiere = () => page.evaluate(() => {
-    const s = document.getElementById('sheet'), haut = s.getBoundingClientRect().top;
-    return [...s.children].find((e) => { const r = e.getBoundingClientRect(); return r.height && r.bottom > haut + 1; }).textContent;
+  const auMilieu = () => page.evaluate(() => {
+    const s = document.getElementById('sheet'), r0 = s.getBoundingClientRect(), y = r0.top + r0.height / 2;
+    return [...s.children].find((e) => { const r = e.getBoundingClientRect(); return r.height && r.bottom > y; }).textContent;
   });
   const plus = '#text-size [data-step="10"]', moins = '#text-size [data-step="-10"]';
 
@@ -47,10 +47,10 @@ avecSite('Taille du texte navigateur', Number(process.env.CHORDCOMMIT_PORT || 88
   let envois = 0;
   page.on('request', (r) => { if (r.url().endsWith('/profile/play-text-size')) envois++; });
   await page.locator('#sheet').evaluate((s) => { s.scrollTop = 900; });
-  const lue = await premiere();
+  const lue = await auMilieu();
   for (let i = 0; i < 3; i++) await page.click(plus);
   verifier('130 % : paroles et accords', [await police('#sheet'), await police('#sheet .ch')], [28.6, 22.1]);
-  verifier('la ligne lue reste en haut', await premiere(), lue);
+  verifier('la ligne au milieu y reste', await auMilieu(), lue);
   verifier('enregistré dans le profil', await attendreProfil(130), 130);
   await page.waitForTimeout(600); // un envoi de trop aurait le temps de partir
   verifier('trois touchers, un seul envoi', envois, 1);
