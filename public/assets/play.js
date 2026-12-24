@@ -13,7 +13,6 @@
   var floatPause = document.getElementById('float-pause');
   var speedInput = document.getElementById('scroll-speed');
   var speedLabel = document.getElementById('speed-label');
-  var fsBtn = document.getElementById('fs-btn');
   var reduceBtn = document.getElementById('reduce-btn');
   var scrolling = false, raf = null, last = null, pos = 0;
   // Défilement manuel pendant l'auto : pendant le geste (et l'inertie qui
@@ -216,9 +215,35 @@
   // (la page se ferme, le timer meurt avec elle).
   var metroBtn = document.getElementById('metro-btn');
   var tempoInput = document.getElementById('metro-tempo');
+  var tempoRange = document.getElementById('metro-range');
+  var metroGroup = document.getElementById('metro');
+  var metroOpen = document.getElementById('metro-open');
+  var metroWord = document.getElementById('metro-word');
+  var openTempo = document.getElementById('metro-open-tempo');
+  var sizeOpen = document.getElementById('text-size-btn');
   var dots = document.getElementById('metro-dots');
   var audio = null, timer = null, beat = 0;
   function tempo() { return Math.min(240, Math.max(30, parseInt(tempoInput.value, 10) || 80)); }
+  function showTempo() {
+    var v = tempo();
+    openTempo.textContent = v;
+    metroOpen.setAttribute('aria-label', 'Métronome, ' + v + ' bpm' + (timer ? ', en marche' : ''));
+    metroOpen.classList.toggle('running', !!timer);
+    metroWord.textContent = timer ? 'Arrêter' : 'Lancer';
+    tempoRange.value = v;
+    tempoRange.style.setProperty('--speed-fill', ((v - 30) / 210 * 100).toFixed(3) + '%');
+  }
+  // Sur téléphone, une seule rangée ouverte à la fois : tempo ou taille du
+  // texte (play-text-size.js, chargé avant, a déjà basculé la sienne).
+  function sizeIsOpen() { return sizeOpen.getAttribute('aria-expanded') === 'true'; }
+  metroOpen.addEventListener('click', function () {
+    var open = metroGroup.classList.toggle('open');
+    metroOpen.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open && sizeIsOpen()) sizeOpen.click();
+  });
+  sizeOpen.addEventListener('click', function () {
+    if (sizeIsOpen() && metroGroup.classList.contains('open')) metroOpen.click();
+  });
   function click(accent) {
     var osc = audio.createOscillator(), gain = audio.createGain();
     osc.frequency.value = accent ? 1568 : 1046;
@@ -242,19 +267,27 @@
     metroBtn.classList.add('active');
     metroBtn.setAttribute('aria-pressed', 'true');
     metroBtn.setAttribute('aria-label', 'Arrêter le métronome');
+    showTempo();
   }
   function stopMetro() {
     clearInterval(timer); timer = null;
     dots.classList.remove('on');
     metroBtn.classList.remove('active');
     metroBtn.setAttribute('aria-pressed', 'false');
-    metroBtn.setAttribute('aria-label', 'Démarrer le métronome');
+    metroBtn.setAttribute('aria-label', 'Lancer le métronome');
+    showTempo();
   }
   metroBtn.addEventListener('click', function () { timer ? stopMetro() : startMetro(); });
   function setTempo(v) {
     tempoInput.value = Math.min(240, Math.max(30, v));
     if (timer) { stopMetro(); startMetro(); }
+    showTempo();
   }
+  // Pendant le glissement, seul l'affichage suit ; le battement repart au lâcher.
+  tempoRange.addEventListener('input', function () { tempoInput.value = tempoRange.value; showTempo(); });
+  tempoRange.addEventListener('change', function () { setTempo(tempo()); });
+  window.addEventListener('play-song-change', showTempo);
+  showTempo();
   tempoInput.addEventListener('change', function () { setTempo(tempo()); });
   document.getElementById('tempo-down').addEventListener('click', function () { setTempo(tempo() - 1); });
   document.getElementById('tempo-up').addEventListener('click', function () { setTempo(tempo() + 1); });
@@ -333,7 +366,10 @@
       if (exit) { var r = exit.call(document); if (r && r.catch) r.catch(function () {}); }
     }
   }
-  fsBtn.addEventListener('click', enterImmersive);
+  // Dans l'en-tête, remplacé à chaque morceau du set : écouter la page entière.
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('#fs-btn')) enterImmersive();
+  });
   reduceBtn.addEventListener('click', exitImmersive);
 
   // Liste du set, absente quand le morceau est ouvert depuis sa fiche.
@@ -388,6 +424,10 @@
       // Entre l'en-tête et la partition : annotations et accords, facultatifs.
       while (to[0].nextElementSibling !== sheet) to[0].nextElementSibling.remove();
       while (from[0].nextElementSibling !== from[1]) sheet.before(from[0].nextElementSibling);
+      // Page gardée hors-ligne avant que ce bouton passe dans l'en-tête.
+      if (!from[0].querySelector('#fs-btn')) {
+        from[0].lastElementChild.before(document.getElementById('fs-btn'));
+      }
       to[0].replaceWith(from[0]);
       sheet.replaceChildren.apply(sheet, Array.from(from[1].childNodes));
       sheet.dataset.duration = from[1].dataset.duration || '';
@@ -402,7 +442,7 @@
       bindSetList();
       refreshNav();
       refreshFloat();
-      window.dispatchEvent(new Event('play-song-change')); // showMode, play-text-size.js
+      window.dispatchEvent(new Event('play-song-change')); // showMode, showTempo, play-text-size.js
       say(document.getElementById('set-list-btn').textContent.replace('☰', '').trim()
         + ' · ' + document.querySelector('.play-title strong').textContent);
     }

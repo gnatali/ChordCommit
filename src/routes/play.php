@@ -49,14 +49,15 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . e($song['title']) . ' — Jouer</title>'
-       . '<link rel="stylesheet" href="/assets/style.css?v=72">'
+       . '<link rel="stylesheet" href="/assets/style.css?v=73">'
        . '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"></head><body class="play">'
        . '<header class="play-head"><div class="play-title"><strong>' . e($song['title']) . '</strong> '
        . '<span class="muted">' . e($song['author'] ?? '') . '</span></div>'
        . '<div class="play-badges">'
        . ($song['song_key'] ? '<span class="badge">' . e(transpose_chord($song['song_key'], $transpose)) . '</span>' : '')
        . ($capo !== null ? '<span class="badge">Capo ' . (int)$capo . '</span>' : '')
-       . '<span class="badge">' . $tempo . ' bpm</span></div>'
+       . '<span class="badge tempo-badge">' . $tempo . ' bpm</span></div>'
+       . '<button id="fs-btn" class="play-icon-btn" type="button" aria-label="Plein écran, masquer les contrôles" title="Plein écran">⛶</button>'
        . '<a class="button play-icon-btn" href="' . e($close) . '" aria-label="Fermer le mode Jouer" title="Fermer">✕</a></header>'
        . (!empty($user['impersonating'])
             ? '<p class="impersonation-banner" role="status">Vous naviguez en tant que '
@@ -86,6 +87,8 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<button id="scroll-mode" type="button" data-mode="' . e(play_scroll_mode($member)) . '"><small id="scroll-mode-name">Vitesse</small>'
        . '<span id="speed-label" aria-live="polite">3/10</span><span id="duration-label" hidden></span></button>'
        . '<button id="text-size-btn" class="play-icon-btn" type="button" aria-expanded="false" aria-controls="text-size" aria-label="Taille du texte" title="Taille du texte">Aa</button>'
+       . '<button id="metro-open" class="play-icon-btn" type="button" aria-expanded="false" aria-controls="metro" title="Métronome">'
+       . '<small aria-hidden="true">♩</small><span id="metro-open-tempo">' . $tempo . '</span></button>'
        . '</div>'
        // Sur téléphone, ce groupe s'ouvre avec le bouton « Aa » ; ailleurs, A− et A+ restent visibles.
        . '<div class="play-group" id="text-size" role="group" aria-label="Taille du texte" data-size="' . $textSize . '">'
@@ -95,17 +98,19 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<button class="play-icon-btn" type="button" data-step="' . PLAY_TEXT_SIZE_STEP . '" aria-label="Agrandir le texte" title="Agrandir le texte">A+</button>'
        . '<button id="text-size-reset" type="button" aria-label="Revenir à la taille normale">Normal</button>'
        . '</div>'
-       . '<div class="play-group play-metro">'
-       . '<button id="metro-btn" class="play-icon-btn" type="button" aria-label="Démarrer le métronome" title="Métronome" aria-pressed="false">♩</button>'
+       // Même modèle que la taille du texte : rangée ouverte par ♩ sur téléphone, visible ailleurs.
+       . '<div class="play-group" id="metro" role="group" aria-label="Métronome">'
+       . '<button id="metro-btn" class="play-icon-btn" type="button" aria-label="Lancer le métronome" title="Métronome" aria-pressed="false">'
+       . '<span class="metro-note">♩</span><span id="metro-word">Lancer</span></button>'
        . '<button id="tempo-down" class="play-icon-btn" type="button" aria-label="Tempo du métronome plus lent" title="Tempo −">−</button>'
-       . '<input id="metro-tempo" type="number" value="' . $tempo . '" min="30" max="240" aria-label="Tempo du métronome en bpm">'
+       . '<input id="metro-range" type="range" value="' . $tempo . '" min="30" max="240" aria-label="Tempo du métronome">'
+       . '<span class="tempo-value"><input id="metro-tempo" type="number" value="' . $tempo . '" min="30" max="240" aria-label="Tempo du métronome en bpm">'
+       . '<span class="play-unit">bpm</span></span>'
        . '<button id="tempo-up" class="play-icon-btn" type="button" aria-label="Tempo du métronome plus rapide" title="Tempo +">+</button>'
-       . '<span class="play-unit">bpm</span>'
-       . '<button id="fs-btn" class="play-icon-btn" type="button" aria-label="Plein écran, masquer les contrôles" title="Plein écran">⛶</button>'
        . '</div>'
        . '</footer>' . $setList
-       . '<script src="/assets/play-setting.js?v=72"></script>'
-       . '<script src="/assets/play-text-size.js?v=72"></script>'
-       . '<script src="/assets/play.js?v=72"></script></body></html>';
+       . '<script src="/assets/play-setting.js?v=73"></script>'
+       . '<script src="/assets/play-text-size.js?v=73"></script>'
+       . '<script src="/assets/play.js?v=73"></script></body></html>';
     exit;
 }

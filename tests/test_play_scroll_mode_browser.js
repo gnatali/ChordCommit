@@ -22,7 +22,7 @@ avecSite('Défilement selon la durée navigateur', Number(process.env.CHORDCOMMI
   const attendreProfil = async (m) => { for (let i = 0; i < 40 && profil() !== m; i++) await page.waitForTimeout(100); return profil(); };
   // Texte du bouton, réglages de vitesse visibles, curseur de position visible.
   const etat = async () => [(await page.locator('#scroll-mode').innerText()).replace(/\s+/g, ' '),
-    await page.locator('#scroll-speed').isVisible(), await page.locator('#scroll-position').isVisible()];
+    await page.locator('#speed-up').isVisible(), await page.locator('#scroll-position').isVisible()];
   const tient = () => page.evaluate(() => {
     const c = document.getElementById('play-controls');
     return document.documentElement.scrollWidth <= innerWidth && [...c.querySelectorAll('button, input, a')].every((e) => {
