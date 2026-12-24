@@ -49,11 +49,11 @@ données restent chez vous.
 - **Dépôts de partitions** PDF/DOCX par les membres, privés par défaut,
   détection de doublons et de mises à jour, relecture par
   l'administrateur via l'API de republication unitaire (voir plus bas).
-- **Analyse des dépôts PDF et DOCX, ou d'un texte collé**
-  (administrateur) : aperçu des paroles, des
-  accords placés à la lettre près, des sections, de la tablature et des
-  métadonnées, sans service extérieur. Un scan n'est pas lu ; rien n'est
-  enregistré ni publié depuis cet aperçu.
+- **Relecture des dépôts sur le site**, sans programme extérieur :
+  chaque PDF ou DOCX est analysé au dépôt (accords, sections, tablature),
+  l'administrateur corrige le brouillon à côté de l'original, puis publie,
+  remplace la fiche existante, garde les deux ou refuse avec un motif.
+  Un texte collé s'analyse de la même façon.
 - **Membres sans compte** : un musicien sans e-mail ni compétences
   numériques figure dans l'annuaire, les annotations et les sets ;
   une invitation ultérieure se rattache à sa fiche.
@@ -180,7 +180,7 @@ src/bootstrap.php    config, PDO, session, CSRF, journal, e-mails, rendu
 src/routes/          une page ou action par bloc, un fichier par domaine
                      (auth, songs, sets, deposits, admin, api…)
 src/page.php         gabarit HTML commun et réponses JSON
-src/songs.php, sets.php, set_print.php, deposits.php, members.php, avatars.php,
+src/songs.php, sets.php, set_print.php, deposits.php, deposit_review.php, members.php, avatars.php,
     variants.php, sync.php, passkey_pages.php, editor_page.php
                      fonctions de chaque domaine, utilisées par les routes
 src/editor.php       modèle d'édition sans perte des accords/paroles
@@ -200,9 +200,12 @@ tests/               suite d'intégration et tests unitaires
 
 ## API de relecture des dépôts
 
-Les dépôts PDF/DOCX des membres sont relus hors du site, puis
-republiés **fiche par fiche** : aucune réécriture globale n'est
-possible. L'API est authentifiée par un jeton secret
+Les dépôts se relisent désormais sur le site (`/deposits/{id}/relecture`) :
+chaque fichier est analysé au dépôt, l'administrateur corrige le brouillon
+à côté de l'original, puis publie, remplace, garde les deux ou refuse.
+L'API ci-dessous sert à l'ancien circuit de relecture hors du site, encore
+actif le temps de la transition. Elle republie **fiche par fiche** : aucune
+réécriture globale n'est possible. L'API est authentifiée par un jeton secret
 (en-tête `X-Sync-Token`, défini dans `config.php`) :
 
 - `GET /api/sync/deposits` — dépôts en attente de relecture ;

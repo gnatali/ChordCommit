@@ -733,3 +733,12 @@ dialog.play-list::backdrop { background: rgba(0,0,0,.5); }
   .set-dragging .set-songs li { cursor: grabbing; }
   .set-order-blocked .set-songs button { visibility: hidden; }
 }
+
+/* Relecture d'un dépôt (v63) : original à gauche, brouillon à droite. */
+.review-text { font-family: ui-monospace, monospace; font-size: 15px; overflow-x: auto; }
+.review-original { display: none; }
+@media (min-width: 1000px) {
+  main:has(.review) { max-width: 1500px; }
+  .review-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; align-items: start; }
+  .review-original { display: block; width: 100%; height: calc(100dvh - 120px); border: 1px solid #4a5060; border-radius: 8px; background: #fff; }
+}

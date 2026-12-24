@@ -206,21 +206,9 @@ if ($path === '/songs/new') {
         $capo = $tempo = $durationSeconds = null;
         if ($values['title'] === '' || $values['author'] === '') {
             $error = 'Titre et auteur sont obligatoires.';
-        } elseif ($values['song_key'] !== '' && !editor_valid_chord($values['song_key'])) {
-            $error = 'Tonalité non reconnue : « ' . $values['song_key'] . ' » (ex. G, Em, F#).';
-        } elseif ($values['capo'] !== ''
-            && (!ctype_digit($values['capo']) || (int)$values['capo'] > 12)) {
-            $error = 'Capo : un nombre de 0 à 12, ou vide pour aucun capo.';
-        } elseif ($values['tempo'] !== ''
-            && (!ctype_digit($values['tempo'])
-                || (int)$values['tempo'] < 20 || (int)$values['tempo'] > 300)) {
-            $error = 'Tempo : un nombre de 20 à 300 bpm, ou vide.';
-        } elseif ($values['video_url'] !== ''
-            && !preg_match('#^https?://#i', $values['video_url'])) {
-            $error = 'Vidéo : une adresse commençant par http:// ou https://, ou vide.';
-        } elseif ($values['duration'] !== ''
-            && ($durationSeconds = parse_duration($values['duration'])) === null) {
-            $error = 'Durée : minutes:secondes (ex. 3:30), ou vide.';
+        } else {
+            $error = song_fields_error($values);
+            $durationSeconds = parse_duration($values['duration']);
         }
         if ($error === null) {
             $capo = $values['capo'] !== '' ? (int)$values['capo'] : null;

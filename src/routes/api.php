@@ -374,6 +374,7 @@ if (str_starts_with($path, '/api/')) {
                        processed_at = ? WHERE id = ?')
             ->execute([$status, $json['song_uuid'] ?? null, $json['refusal_reason'] ?? null,
                        now(), $d['id']]);
+        draft_delete((int)$d['id']);
         journal(null, 'deposit.' . $status, 'deposit', $d['id'], ['title' => $d['title']]);
         if (!empty($d['email'])) send_mail($d['email'],
             $status === 'integre' ? 'Votre partition est en ligne' : 'Votre dépôt de partition',

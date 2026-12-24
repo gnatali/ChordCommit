@@ -91,7 +91,10 @@ function finalize_deposit(array $user, array $p, ?array $updateTarget): int
             ? "Déclaré comme mise à jour de « {$updateTarget['title']} ».\n" : '')
         . 'Visibilité demandée : '
         . ((($p['visibility'] ?? 'private') === 'public') ? 'publique' : 'privée') . ".\n" 
-        . "Statut : à relire dans l'espace Muse.\n");
+        . 'À relire sur le site : ' . rtrim(config()['base_url'], '/') . '/deposits/' . $id . "/relecture\n");
+    // En dernier : quoi qu'il arrive à l'analyse, le dépôt est enregistré.
+    draft_analyse(['id' => $id, 'storage_path' => $p['stored_path'], 'file_type' => $p['ext'],
+                   'title' => $p['title'], 'author' => $p['author'], 'duration_seconds' => $p['duration_seconds']]);
     return $id;
 }
 
@@ -134,4 +137,19 @@ function sheet_draft_html(array $draft): string
         . ($draft['tablature'] !== '' ? '<h2>Tablature</h2><pre>' . e($draft['tablature']) . '</pre>' : '')
         . '<details><summary>Texte du brouillon, à copier</summary>'
         . '<textarea readonly rows="16" aria-label="Texte du brouillon">' . e($draft['lyrics']) . '</textarea></details>';
+}
+
+/** Création d'une partition depuis un texte analysé, par l'écran de création habituel. */
+function text_draft_form(array $draft, string $title, string $author): string
+{
+    $key = $draft['song_key'] !== null && editor_valid_chord($draft['song_key']) ? $draft['song_key'] : '';
+    $hidden = '';
+    foreach (['title' => $title ?: $draft['title'], 'author' => $author ?: $draft['author'], 'song_key' => $key,
+              'capo' => $draft['capo'], 'tempo' => $draft['tempo'], 'lyrics' => $draft['lyrics']] as $name => $value) {
+        $hidden .= '<input type="hidden" name="' . $name . '" value="' . e((string)$value) . '">';
+    }
+    return '<form method="post" action="/songs/new">' . csrf_field() . $hidden
+        . '<button class="primary">Créer la partition avec ce brouillon</button></form>'
+        . '<p class="muted">Elle sera privée, à votre nom.'
+        . ($draft['tablature'] !== '' ? ' La tablature n’est pas reprise : copiez-la ensuite dans l’éditeur.' : '') . '</p>';
 }

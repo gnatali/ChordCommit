@@ -154,6 +154,25 @@ function can_edit_song(array $song, array $user): bool
             && (int)$song['owner_member_id'] === (int)$user['member_id']);
 }
 
+/** Erreur de saisie des informations d'une partition (texte brut), ou null. */
+function song_fields_error(array $values): ?string
+{
+    return match (true) {
+        $values['song_key'] !== '' && !editor_valid_chord($values['song_key'])
+            => 'Tonalité non reconnue : « ' . $values['song_key'] . ' » (ex. G, Em, F#).',
+        $values['capo'] !== '' && (!ctype_digit($values['capo']) || (int)$values['capo'] > 12)
+            => 'Capo : un nombre de 0 à 12, ou vide pour aucun capo.',
+        $values['tempo'] !== '' && (!ctype_digit($values['tempo'])
+            || (int)$values['tempo'] < 20 || (int)$values['tempo'] > 300)
+            => 'Tempo : un nombre de 20 à 300 bpm, ou vide.',
+        ($values['video_url'] ?? '') !== '' && !preg_match('#^https?://#i', $values['video_url'])
+            => 'Vidéo : une adresse commençant par http:// ou https://, ou vide.',
+        $values['duration'] !== '' && parse_duration($values['duration']) === null
+            => 'Durée : minutes:secondes (ex. 3:30), ou vide.',
+        default => null,
+    };
+}
+
 function new_song_uuid(): string
 {
     $b = random_bytes(16);
