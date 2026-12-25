@@ -173,6 +173,16 @@ function song_fields_error(array $values): ?string
     };
 }
 
+/**
+ * Verrouille la fiche jusqu'à la fin de la transaction en cours. Une
+ * écriture sans effet, première requête de la transaction, vaut aussi bien
+ * sous MySQL (verrou de ligne) que sous SQLite (verrou d'écriture).
+ */
+function lock_song(string $uuid): void
+{
+    db()->prepare('UPDATE partitions_songs SET uuid = uuid WHERE uuid = ?')->execute([$uuid]);
+}
+
 function new_song_uuid(): string
 {
     $b = random_bytes(16);

@@ -257,7 +257,7 @@ check "blocs : script dépliage" 'closest(".block-toggle")' "$FICHE"
 # Formulaires v51/v52 : grilles esprit POC, champs courts en ligne, alignés en bas
 check "formulaires : grille annotations" 'class="form-grid"' "$FICHE"
 check_before "formulaires : années avant commentaires (POC)" "Année d’ajout" "Commentaires du groupe" "$FICHE"
-check "formulaires : assets v73" 'style.css?v=73' "$FICHE"
+check "formulaires : assets v74" 'style.css?v=74' "$FICHE"
 CSS=$(curl -s $BASE/assets/style.css)
 check "formulaires v52 : champs alignés en bas" 'align-content: space-between' "$CSS"
 check "formulaires v52 : grille étirée" 'align-items: stretch' "$CSS"
@@ -394,7 +394,7 @@ check_absent "set : plus de surcharge percussion" "Surcharge percussion" "$SETPA
 check "tonalité transposée dans le set" ">A<" "$SETPAGE"
 check "note libre du set" "Intro slide" "$SETPAGE"
 check "ajout set : formulaire recherche par complétion" 'class="set-add-song-form"' "$SETPAGE"
-check "ajout set : script de complétion v73" '/assets/set-song-picker.js?v=73' "$SETPAGE"
+check "ajout set : script de complétion v74" '/assets/set-song-picker.js?v=74' "$SETPAGE"
 check "ajout set : aide saisie titre/auteur" 'la liste se filtre en direct' "$SETPAGE"
 check "ajout set : repli select sans JS" '<select name="song_uuid" required>' "$SETPAGE"
 check "ajout set : partie inchangée" '<select name="part_id">' "$SETPAGE"
@@ -1899,7 +1899,7 @@ SUITE=$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=$IC")
 check "ajout : morceau confirmé" "» ajouté à Set 2." "$SUITE"
 check "ajout : même partie proposée ensuite" "<option value=\"$O2\" selected>" "$SUITE"
 check_absent "ajout : morceau d'un autre set non annoncé" "set-added" "$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=1")"
-check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=73' "$SUITE"
+check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=74' "$SUITE"
 check "set édition : flèches de secours sans JavaScript" 'class="inline set-move"' "$SUITE"
 revision() { sql "SELECT revision FROM partitions_sets WHERE id=$S_ORD"; }
 ordre_set() { php -r '$p=require "tests/base_test.php"; foreach($p->query("SELECT part_id,id FROM partitions_set_items WHERE set_id=".(int)$argv[1]." ORDER BY part_id,position,id") as $r) echo $r["part_id"],":",$r["id"]," ";' $S_ORD; }
@@ -2372,9 +2372,11 @@ check "lecture : correction signalée" "compris C" "$PAGE_LECTURE"
 curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&action=analyse" $RELIRE/relecture
 check "lecture : relancée à la demande" 'id="photo-read"' "$(curl -s -b $JAR $RELIRE/relecture)"
 
+. tests/corbeille_edition_capo_notes.sh
+
 # Service worker hors-ligne servi
 SW=$(curl -s $BASE/sw.js)
-check "service worker présent" "var VERSION = '73'" "$SW"
+check "service worker présent" "var VERSION = '74'" "$SW"
 check "service worker : même version que les pages" "sw.js?v=$(echo "$SW" | grep -o "var VERSION = '[0-9]*'" | grep -o '[0-9]*')" "$(curl -s $BASE/login)"
 check "hors-ligne : scénarios du service worker" "Service worker : tout est vert" "$(node tests/test_service_worker.js 2>&1)"
 # En-tête de compte : posé pour un membre connecté, jamais sans session
@@ -2422,8 +2424,11 @@ if node -e "require('playwright')" 2>/dev/null; then
   TEXTE_NAV=$(node tests/test_edit_text_browser.js 2>&1)
   echo "$TEXTE_NAV"
   check "mode texte : vrai navigateur" "Mode texte navigateur : tout est vert" "$TEXTE_NAV"
+  CAPO_NAV=$(node tests/test_play_capo_notes_browser.js 2>&1)
+  echo "$CAPO_NAV"
+  check "capo et notes personnels : vrai navigateur" "Capo et notes navigateur : tout est vert" "$CAPO_NAV"
 else
-  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, taille du texte, défilement selon la durée, écran allumé, métronome, répertoire du set, dépôt et lecture par photo, mode texte : vrai navigateur (Playwright absent)"
+  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, taille du texte, défilement selon la durée, écran allumé, métronome, capo et notes, répertoire du set, dépôt et lecture par photo, mode texte : vrai navigateur (Playwright absent)"
 fi
 
 echo

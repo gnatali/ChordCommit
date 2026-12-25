@@ -891,3 +891,55 @@ button.photo-corner::after { content: ""; position: absolute; inset: 11px; borde
   body.play details.chords-box { min-height: 0; overflow-y: auto; }
   .play-head, .play-controls { flex-shrink: 0; }
 }
+
+/* Champ modifié par deux personnes à la fois : choix de la valeur à garder. */
+.conflicts { border: 2px solid #c98a12; border-radius: 12px; padding: 4px 16px 16px; margin: 0 0 18px; }
+.conflicts fieldset { border: 0; margin: 14px 0 0; padding: 0; }
+.conflicts legend { padding: 0; font-weight: 700; }
+.conflicts label { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; margin: 0; padding: 10px 0; }
+.conflicts input[type="radio"] { flex: 0 0 auto; width: 22px; height: 22px; margin: 0; }
+.conflict-value { font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Capo personnel : le badge de l'en-tête ouvre la liste des choix. */
+.play-badges { align-items: center; }
+button#capo-btn { min-height: 44px; margin: 0; padding: 3px 12px; font-size: 16px; white-space: nowrap; }
+.play-badges button.mine { background: #ffd479; border-color: #c98a12; }
+#capo-dialog li > button { width: 100%; margin: 0; border: 1px solid transparent; background: none; color: #f2f2f2;
+  text-align: left; font-weight: 400; }
+#capo-dialog li > button[aria-current] { background: #8a5a00; font-weight: 700; }
+#capo-dialog li > button:is(:hover, :focus-visible) { border-color: #c98a12; }
+#capo-dialog .capo-fret { flex: 0 0 48px; font-weight: 700; font-size: 20px; color: #ffd479; }
+#capo-dialog [aria-current] .capo-fret { color: #fff; }
+#capo-dialog small.badge { margin-right: 6px; padding: 1px 8px; font-size: 13px; font-weight: 400; white-space: nowrap; }
+#capo-dialog small.capo-easy { background: #274d2c; border-color: #5c9a63; color: #dff5e0; }
+#capo-dialog form[aria-busy] { opacity: .6; }
+
+/* Notes personnelles en mode Jouer : au-dessus de la ligne, d'une autre couleur
+   que les paroles, les accords et les titres. */
+.my-note { margin: 6px 0 2px; padding: 3px 10px; border-left: 4px solid #1a5fb4; border-radius: 4px; background: #dfeafa;
+  color: #123f7a; font-size: .8em; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.my-note span { white-space: pre-wrap; }
+.my-note small { display: block; font-weight: 400; }
+.my-note.lost { border-left-style: dashed; }
+body.notes-hidden .my-note { display: none; }
+button#notes-btn { min-height: 44px; margin: 0; padding: 3px 12px; font-size: 16px; white-space: nowrap; }
+.play-badges button#notes-btn[aria-expanded="true"] { background: #1a5fb4; border-color: #1a5fb4; color: #fff; }
+body.notes-edit #sheet :is([data-line], .my-note) { cursor: pointer; border-radius: 6px; }
+body.notes-edit #sheet [data-line] { outline: 1px dashed #9db6d6; outline-offset: 1px; }
+body.notes-edit #sheet :is([data-line], .my-note):is(:hover, :focus-visible) { outline: 2px solid #1a5fb4; }
+#notes-bar { position: fixed; z-index: 26; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  justify-content: flex-end; padding: 10px 12px; background: #1d2026; border-top: 2px solid #1a5fb4; }
+#notes-bar[hidden] { display: none; }
+#notes-bar p { flex: 1 1 260px; margin: 0; }
+#notes-bar button { margin: 0; min-height: 44px; }
+#note-dialog textarea { width: 100%; font-size: 18px; }
+#note-dialog #note-line { overflow-wrap: anywhere; }
+#note-dialog .variant-dialog-actions { flex-wrap: wrap; }
+#note-dialog .variant-dialog-actions button { margin: 0; min-height: 44px; }
+@media (max-width: 560px) {
+  /* Titre sur toute la largeur, puis tonalité, capo et notes dessous. */
+  .play-head { flex-wrap: wrap; }
+  .play-title { flex-basis: 0; }
+  .play-badges { order: 1; flex: 1 1 100%; }
+  .play-badges button#notes-btn { margin-left: auto; }
+}

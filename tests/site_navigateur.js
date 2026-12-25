@@ -38,7 +38,7 @@ async function avecSite(nom, port, semis, essai) {
     serveur = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', 'public', 'public/index.php'], { cwd: site, stdio: 'ignore' });
     for (let i = 0; i < 50; i++) { try { await fetch(base + '/login'); break; } catch { await new Promise((ok) => setTimeout(ok, 100)); } }
     navigateur = await chromium.launch();
-    const contexte = await navigateur.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR',
+    const contexte = await navigateur.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: Number(process.env.ECHELLE || 1), locale: 'fr-FR',
       hasTouch: true, serviceWorkers: 'block' });
     const page = await contexte.newPage();
     const erreurs = [];

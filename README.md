@@ -23,12 +23,19 @@ données restent chez vous.
   ascenseur par lettre, filtres.
 - **Partitions publiques ou privées** par musicien : chacun voit les
   partitions du groupe plus les siennes ; l'administrateur voit tout.
+- **Corbeille** : une partition supprimée par son propriétaire ou
+  l'administrateur se restaure avec son historique, ses fichiers et sa
+  place dans les sets. Suppression refusée si un set partagé à venir ou
+  sans date la contient ; suppression définitive par l'administrateur.
 - **Éditeur visuel mot à mot** : toucher un mot (ou un fragment de mot)
   pour y poser un accord, suites d'accords sur un même mot, historique
   des versions restaurable, édition réservée au propriétaire et à
   l'administrateur. Un **mode texte** corrige aussi les paroles et les
   sections, accords entre crochets ; passer d'un mode à l'autre garde la
   saisie en cours.
+- **Modifications simultanées** : quand deux personnes modifient la même
+  partition ou ses annotations, les champs différents sont réunis ; si
+  elles ont changé le même, la seconde choisit la valeur à garder.
 - **Diagrammes d'accords** générés en SVG, doigtés éditables par
   morceau, barrés déduits automatiquement du doigté.
 - **Transposition**, tonalité, capo, tempo, tablature, lien vidéo.
@@ -38,6 +45,13 @@ données restent chez vous.
   taille du texte réglable et gardée dans le profil, métronome (bouton ♩
   avec le tempo sur téléphone, réglages visibles ailleurs), écran
   gardé allumé en plein écran ou non (Wake Lock), liste du set par-dessus la partition et titre suivant annoncé.
+- **Capo personnel** en mode Jouer : chaque musicien choisit son capo, ses
+  accords changent pour sonner comme le groupe, et les choix qui donnent
+  le plus d'accords à vide sont signalés. Choix gardé par morceau, ou par
+  morceau d'un set. Fiche et impressions gardent les accords du groupe.
+- **Notes personnelles** en mode Jouer, sur une ligne ou en haut de la
+  partition, visibles de leur seul auteur. Elles suivent leur ligne quand
+  la partition change ; ligne réécrite, elles attendent en haut.
 - **Hors-ligne en concert** : bouton « Préparer le set hors-ligne » sur
   chaque set, pages visitées gardées aussi. Réseau d'abord, copie locale
   au bout de 3 secondes si le réseau est faible. Les copies survivent
@@ -190,6 +204,7 @@ config.example.php   modèle de configuration (copier en config.php)
 public/              racine web (seul dossier exposé)
   index.php          point d'entrée : charge src/, puis essaie les routes
   assets/            style.css, play.js (métronome, défilement),
+                     play-capo.js, play-notes.js (capo et notes personnels),
                      set-offline.js (préparation d'un set),
                      deposit-photo.js (dépôt par photo),
                      photo-read.js (lecture des photos), tesseract-7.0.0/, favicon.svg
@@ -199,7 +214,8 @@ src/routes/          une page ou action par bloc, un fichier par domaine
                      (auth, songs, sets, deposits, admin, api…)
 src/page.php         gabarit HTML commun et réponses JSON
 src/songs.php, sets.php, set_print.php, deposits.php, deposit_photos.php, photo_reading.php, deposit_review.php, members.php, avatars.php,
-    variants.php, sync.php, passkey_pages.php, editor_page.php
+    variants.php, sync.php, passkey_pages.php, editor_page.php,
+    song_trash.php, concurrent_edit.php, capo.php, member_notes.php
                      fonctions de chaque domaine, utilisées par les routes
 src/editor.php       modèle d'édition sans perte des accords/paroles
 src/chord_editor.php éditeur visuel de diagrammes d'accords

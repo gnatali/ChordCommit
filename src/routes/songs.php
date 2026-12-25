@@ -168,7 +168,7 @@ if ($path === '/songs' && $method === 'GET') {
             'Crée une fiche vide, privée par défaut, puis ouvre l’éditeur '
             . 'pour saisir les paroles et placer les accords mot à mot. '
             . 'Pour partir d’un PDF ou DOCX, utilisez plutôt les dépôts.')
-        . '</p>'
+        . ' <a class="button" href="/songs/trash">Corbeille</a></p>'
         . '<form method="get" action="/songs" class="filters' . ($alphaIndex !== '' ? ' filters-indexed' : '') . '">' 
         . '<input name="q" placeholder="Titre ou auteur" value="' . e($q) . '">'
         . '<input name="year" placeholder="Année" size="5" value="' . e($year) . '">'
@@ -383,7 +383,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})$#', $path, $m) && $method === 'GET') {
     }
     $body = '<h1>' . e($song['title']) . '</h1><p class="muted">' . e($song['author'] ?? '') . '</p>'
         . '<p>' . song_visibility_badge($song, $user)
-        . ($song['song_key'] ? '<span class="badge">Tonalité ' . e(transpose_chord($song['song_key'], $transpose)) . '</span> ' : '')
+        . ($song['song_key'] ? '<span class="badge">Tonalité ' . e(transpose_chord($song['song_key'], $transpose, $song['song_key'])) . '</span> ' : '')
         . ($song['capo'] !== null ? '<span class="badge">Capo ' . (int)$song['capo'] . '</span> ' : '')
         . ($song['tempo'] ? '<span class="badge">' . (int)$song['tempo'] . ' bpm</span> ' : '')
         . ($group['duration_seconds'] !== null ? '<span class="badge">Durée ' . fmt_duration((int)$group['duration_seconds']) . '</span>' : '') . '</p>'
@@ -392,15 +392,16 @@ if (preg_match('#^/songs/([0-9a-f-]{36})$#', $path, $m) && $method === 'GET') {
         . ($canToggle
             ? ' <a class="button" href="/songs/' . e($song['uuid']) . '/edit">Éditer</a>'
               . ' <a class="button" href="/songs/' . e($song['uuid']) . '/versions">Historique</a>'
+              . ' <a class="button" href="/songs/' . e($song['uuid']) . '/trash">Supprimer</a>'
             : '')
         . ($song['video_url'] ? ' <a class="button" href="' . e($song['video_url']) . '" target="_blank" rel="noopener">Vidéo</a>' : '')
         . '</p>'
         . '<form method="get" class="transpose"><label for="transpose">Transposer</label>'
         . '<input id="transpose" type="number" name="transpose" value="' . $transpose . '" min="-11" max="11">'
         . '<button>Appliquer</button></form>'
-        . chords_box_html(transpose_lyrics($song['lyrics'] ?? '', $transpose),
+        . chords_box_html(transpose_lyrics($song['lyrics'] ?? '', $transpose, $song['song_key']),
             $song['uuid'], false, false, $transpose)
-        . '<div class="sheet">' . render_lyrics(transpose_lyrics($song['lyrics'] ?? '', $transpose)) . '</div>'
+        . '<div class="sheet">' . render_lyrics(transpose_lyrics($song['lyrics'] ?? '', $transpose, $song['song_key'])) . '</div>'
         . ($song['tablature'] ? '<h2>Tablature</h2><pre>' . e($song['tablature']) . '</pre>' : '')
         . ($fileLinks ? '<h2>Fichiers joints</h2><ul>' . $fileLinks . '</ul>' : '')
         . ($canToggle
@@ -463,6 +464,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})$#', $path, $m) && $method === 'GET') {
         . '</ul></div>'
         . '<div class="collapsible-fields" id="champs-morceau-groupe" hidden>'
         . '<form method="post" action="/songs/' . e($song['uuid']) . '/annotations">' . csrf_field()
+        . edit_merge_html(edit_base(annotation_values($song['uuid'])))
         . '<div class="form-grid">'
         . '<label class="field-wide">Durée de référence '
         . hint_html('Durée de référence',
@@ -594,24 +596,50 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/(annotations|config)$#', $path, $m) && 
     csrf_check();
     $song = song_or_404($m[1], $user);
     if ($m[2] === 'annotations') {
-        $duration = parse_duration($_POST['duration'] ?? '');
-        $upsert = is_sqlite()
-            ? 'INSERT INTO partitions_song_group (song_uuid, duration_seconds, comments, added_year, updated_at)
-               VALUES (?,?,?,?,?) ON CONFLICT(song_uuid) DO UPDATE SET duration_seconds=excluded.duration_seconds,
-               comments=excluded.comments, added_year=excluded.added_year, updated_at=excluded.updated_at'
-            : 'INSERT INTO partitions_song_group (song_uuid, duration_seconds, comments, added_year, updated_at)
-               VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE duration_seconds=VALUES(duration_seconds),
-               comments=VALUES(comments), added_year=VALUES(added_year), updated_at=VALUES(updated_at)';
-        preg_match_all('/(?<!\d)\d{4}(?!\d)/', (string)($_POST['years'] ?? ''), $years);
-        db()->beginTransaction();
-        db()->prepare($upsert)->execute([$song['uuid'], $duration, trim($_POST['comments'] ?? ''),
-            ($_POST['added_year'] ?? '') !== '' ? (int)$_POST['added_year'] : null, now()]);
-        db()->prepare('DELETE FROM partitions_song_years WHERE song_uuid = ?')->execute([$song['uuid']]);
-        foreach (array_unique($years[0]) as $y) {
-            db()->prepare('INSERT INTO partitions_song_years (song_uuid, year) VALUES (?,?)')
-                ->execute([$song['uuid'], (int)$y]);
+        $mine = [];
+        foreach (['duration', 'added_year', 'years', 'comments'] as $field) {
+            $mine[$field] = is_string($_POST[$field] ?? null) ? trim($_POST[$field]) : '';
         }
-        db()->commit();
+        $duration = null;
+        $merge = in_transaction(function () use ($song, $mine, &$duration): array {
+            lock_song($song['uuid']);
+            $merge = edit_merge($mine, annotation_values($song['uuid']), $_POST);
+            if ($merge['conflicts'] !== []) {
+                return $merge;
+            }
+            $values = $merge['values'];
+            $duration = parse_duration($values['duration']);
+            $upsert = is_sqlite()
+                ? 'INSERT INTO partitions_song_group (song_uuid, duration_seconds, comments, added_year, updated_at)
+                   VALUES (?,?,?,?,?) ON CONFLICT(song_uuid) DO UPDATE SET duration_seconds=excluded.duration_seconds,
+                   comments=excluded.comments, added_year=excluded.added_year, updated_at=excluded.updated_at'
+                : 'INSERT INTO partitions_song_group (song_uuid, duration_seconds, comments, added_year, updated_at)
+                   VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE duration_seconds=VALUES(duration_seconds),
+                   comments=VALUES(comments), added_year=VALUES(added_year), updated_at=VALUES(updated_at)';
+            db()->prepare($upsert)->execute([$song['uuid'], $duration, $values['comments'],
+                $values['added_year'] !== '' ? (int)$values['added_year'] : null, now()]);
+            preg_match_all('/(?<!\d)\d{4}(?!\d)/', $values['years'], $years);
+            db()->prepare('DELETE FROM partitions_song_years WHERE song_uuid = ?')->execute([$song['uuid']]);
+            foreach (array_unique($years[0]) as $y) {
+                db()->prepare('INSERT INTO partitions_song_years (song_uuid, year) VALUES (?,?)')
+                    ->execute([$song['uuid'], (int)$y]);
+            }
+            return $merge;
+        });
+        if ($merge['conflicts'] !== []) {
+            // Même annotation changée des deux côtés : la personne choisit.
+            http_response_code(409);
+            $hidden = '';
+            foreach ($merge['values'] as $field => $value) {
+                $hidden .= '<input type="hidden" name="' . $field . '" value="' . e($value) . '">';
+            }
+            layout('Annotations de ' . $song['title'], '<h1>Annotations : ' . e($song['title']) . '</h1>'
+                . '<form method="post" action="/songs/' . e($song['uuid']) . '/annotations">' . csrf_field() . $hidden
+                . edit_merge_html($merge['base'], $merge['conflicts'], $merge['values'])
+                . '<p class="actions"><button class="primary">Enregistrer</button> '
+                . '<a class="button" href="/songs/' . e($song['uuid']) . '">Annuler</a></p></form>', $user);
+            exit;
+        }
         journal((int)$user['id'], 'annotation.update', 'song', $song['uuid'],
             ['duration' => $duration, 'title' => $song['title']]);
     } else {

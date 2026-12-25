@@ -46,7 +46,7 @@ function set_offline_html(array $set, array $items, array $user): string
         . e(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '" hidden>'
         . '<button type="button" id="set-offline-btn">Préparer le set hors-ligne</button> '
         . '<span class="muted" id="set-offline-msg" role="status"></span></div>'
-        . '<script src="/assets/set-offline.js?v=73" defer></script>';
+        . '<script src="/assets/set-offline.js?v=74" defer></script>';
 }
 
 function can_edit_set(array $set, array $user): bool
@@ -180,9 +180,10 @@ function set_duration_text(int $seconds, int $missing): string
     return implode(' + ', $parts);
 }
 
-/** @return array{0:int, 1:int} durée connue en secondes, morceaux sans durée */
+/** @return array{0:int, 1:int} durée connue en secondes, morceaux sans durée ; ceux de la corbeille ne comptent pas */
 function set_durations(array $items): array
 {
+    $items = set_playable($items);
     $known = array_filter(array_column($items, 'effective_duration'), fn($d) => $d !== null);
     return [(int)array_sum($known), count($items) - count($known)];
 }
@@ -308,7 +309,7 @@ function set_play_list_html(array $set, array $sections, array $current): string
         $html .= '<h3>' . e($s['label']) . '</h3><ol>';
         foreach ($s['items'] as $n => $it) {
             $text = '<span class="pos">' . ($n + 1) . '</span><span class="t">' . e($it['title']) . '</span><span class="set-key">'
-                . ($it['song_key'] ? e(transpose_chord($it['song_key'], (int)$it['transpose_semitones'])) : '') . '</span>';
+                . ($it['song_key'] ? e(transpose_chord($it['song_key'], (int)$it['transpose_semitones'], $it['song_key'])) : '') . '</span>';
             $html .= '<li>' . ($it['song_deleted_at'] !== null ? '<span class="muted">' . $text . '</span>'
                 : '<a href="' . e(set_play_url((int)$set['id'], $it)) . '"'
                   . ((int)$it['id'] === (int)$current['id'] ? ' aria-current="page"' : '') . '>' . $text . '</a>') . '</li>';
@@ -346,7 +347,7 @@ function set_infos_text(array $set, array $items): string
     return implode(' · ', array_filter([
         set_date_text($set['event_date']),
         (string)($set['place'] ?? ''),
-        set_count_text(count($items), $seconds, $missing),
+        set_count_text(count(set_playable($items)), $seconds, $missing),
         $set['visibility'] === 'shared' ? 'partagé' : 'privé',
         $set['status'] === 'final' ? 'figé' : 'brouillon',
     ], fn($x) => $x !== ''));
@@ -403,7 +404,7 @@ function set_item_html(array $set, array $it, int $number, array $user, bool $li
               ? fmt_duration((int)$it['effective_duration'])
                 . ($it['duration_override_seconds'] !== null ? ' (adaptée)' : '') : '') . '</span>'
         . '<span class="set-key">' . ($it['song_key']
-              ? e(transpose_chord($it['song_key'], (int)$it['transpose_semitones'])) : '') . '</span></div>'
+              ? e(transpose_chord($it['song_key'], (int)$it['transpose_semitones'], $it['song_key'])) : '') . '</span></div>'
         . ($badges !== [] ? '<div class="set-badges">' . implode(' ', $badges) . '</div>' : '')
         . ($it['note'] ? '<div class="note">' . e($it['note']) . '</div>' : '');
 }
@@ -650,7 +651,7 @@ function set_infos_from_post(array $post, ?array $set = null, ?array $user = nul
 }
 
 /**
- * Copie un set (parties, morceaux, annotations, surcharges) en brouillon,
+ * Copie un set (parties, morceaux, annotations, surcharges, capos personnels) en brouillon,
  * sous les informations données. Les partitions privées qui ne peuvent pas
  * figurer dans la copie sont laissées de côté.
  */
@@ -694,6 +695,9 @@ function duplicate_set(array $set, array $infos, array $user): int
             $newItem = (int)db()->lastInsertId();
             db()->prepare('INSERT INTO partitions_set_item_configs (set_item_id, member_id, config_option_id)
                            SELECT ?, member_id, config_option_id FROM partitions_set_item_configs WHERE set_item_id = ?')
+                ->execute([$newItem, $it['id']]);
+            db()->prepare('INSERT INTO partitions_member_capos (member_id, song_uuid, set_item_id, capo, updated_at)
+                           SELECT member_id, song_uuid, ?, capo, updated_at FROM partitions_member_capos WHERE set_item_id = ?')
                 ->execute([$newItem, $it['id']]);
         }
         journal((int)$user['id'], 'set.duplicate', 'set', $newId, ['from' => (int)$set['id']]);
