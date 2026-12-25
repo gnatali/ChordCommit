@@ -52,6 +52,8 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
     $capo = member_capo((int)$member['id'], $song['uuid'], $itemId) ?? $bandCapo;
     $shift = $sounding - $capo;
     $lyrics = transpose_lyrics($song['lyrics'] ?? '', $shift, $song['song_key']);
+    // Notes du musicien : jamais montrées à un administrateur « en tant que ».
+    $notes = empty($user['impersonating']) ? member_notes((int)$member['id'], $song['uuid']) : [];
     $textSize = (int)($member['play_text_size'] ?? 100);
     echo '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">'
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -64,7 +66,8 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<div class="play-badges">'
        . ($song['song_key'] ? '<span class="badge">' . e(transpose_chord($song['song_key'], $shift, $song['song_key'])) . '</span>' : '')
        . capo_button_html($song, $itemId, $sounding, $bandCapo, $capo)
-       . '<span class="badge tempo-badge">' . $tempo . ' bpm</span></div>'
+       . '<span class="badge tempo-badge">' . $tempo . ' bpm</span>'
+       . (empty($user['impersonating']) ? notes_button_html($song) : '') . '</div>'
        . '<button id="fs-btn" class="play-icon-btn" type="button" aria-label="Plein écran, masquer les contrôles" title="Plein écran">⛶</button>'
        . '<a class="button play-icon-btn" href="' . e($close) . '" aria-label="Fermer le mode Jouer" title="Fermer">✕</a></header>'
        . (!empty($user['impersonating'])
@@ -74,7 +77,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . $annotations
        . chords_box_html($lyrics, $song['uuid'], false, false, $shift)
        . '<div id="sheet" class="sheet play-sheet" style="--text-size:' . $textSize / 100 . '" data-duration="' . $duration . '">'
-       . render_lyrics($lyrics) . '</div>'
+       . play_sheet_html((string)$song['lyrics'], $shift, $song['song_key'], $notes) . '</div>'
        . '<div id="metro-dots" aria-hidden="true"><span></span><span></span><span></span><span></span></div>'
        . $setFloat
        . '<button id="float-pause" class="float-pause" type="button" aria-label="Faire défiler tout seul" title="Faire défiler tout seul" aria-pressed="false">▶</button>'
@@ -119,6 +122,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<script src="/assets/play-setting.js?v=74"></script>'
        . '<script src="/assets/play-text-size.js?v=74"></script>'
        . '<script src="/assets/play-capo.js?v=74"></script>'
+       . '<script src="/assets/play-notes.js?v=74"></script>'
        . '<script src="/assets/play.js?v=74"></script></body></html>';
     exit;
 }
@@ -152,4 +156,29 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/capo$#', $path, $m) && $method === 'POS
         save_member_capo($memberId, $song['uuid'], $itemId, (int)$capo);
     }
     redirect($back);
+}
+
+// Note personnelle sur une ligne, ou en haut de la partition.
+if (preg_match('#^/songs/([0-9a-f-]{36})/notes$#', $path, $m) && $method === 'POST') {
+    $user = require_login();
+    csrf_check();
+    $song = song_or_404($m[1], $user);
+    if (!empty($user['impersonating'])) {
+        json_out(['error' => 'Les notes d’un musicien ne sont accessibles qu’à lui.'], 403);
+    }
+    $key = is_string($_POST['line'] ?? null) ? $_POST['line'] : '';
+    $text = is_string($_POST['note'] ?? null) ? trim(str_replace(["\r\n", "\r"], "\n", $_POST['note'])) : '';
+    if (!mb_check_encoding($text, 'UTF-8') || mb_strlen($text) > NOTE_MAX) {
+        json_out(['error' => 'Note trop longue : ' . NOTE_MAX . ' caractères au plus.'], 422);
+    }
+    $id = (int)($_POST['id'] ?? 0);
+    $memberId = (int)$user['member_id'];
+    $lines = array_column(lyrics_line_keys((string)$song['lyrics']), 'text', 'key') + [NOTE_GENERAL => ''];
+    // Une note à replacer garde son ancien repère tant qu'on ne la déplace pas.
+    $lost = !isset($lines[$key]) ? member_notes($memberId, $song['uuid'])[$key] ?? null : null;
+    if (!isset($lines[$key]) && ($lost === null || (int)$lost['id'] !== $id)) {
+        json_out(['error' => 'Cette ligne vient d’être modifiée. Copiez votre note, puis rechargez la page.'], 409);
+    }
+    $note = save_member_note($memberId, $song['uuid'], $id, $key, $lines[$key] ?? $lost['line_text'], $text);
+    json_out(['html' => $note === null ? '' : member_note_html($note, $lost !== null), 'line' => $key]);
 }

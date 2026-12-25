@@ -2424,8 +2424,11 @@ if node -e "require('playwright')" 2>/dev/null; then
   TEXTE_NAV=$(node tests/test_edit_text_browser.js 2>&1)
   echo "$TEXTE_NAV"
   check "mode texte : vrai navigateur" "Mode texte navigateur : tout est vert" "$TEXTE_NAV"
+  CAPO_NAV=$(node tests/test_play_capo_notes_browser.js 2>&1)
+  echo "$CAPO_NAV"
+  check "capo et notes personnels : vrai navigateur" "Capo et notes navigateur : tout est vert" "$CAPO_NAV"
 else
-  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, taille du texte, défilement selon la durée, écran allumé, métronome, répertoire du set, dépôt et lecture par photo, mode texte : vrai navigateur (Playwright absent)"
+  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, taille du texte, défilement selon la durée, écran allumé, métronome, capo et notes, répertoire du set, dépôt et lecture par photo, mode texte : vrai navigateur (Playwright absent)"
 fi
 
 echo

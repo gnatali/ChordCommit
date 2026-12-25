@@ -20,7 +20,7 @@ var PAGES = 'partitions-pages-';
 var ETAT = 'partitions-etat';
 var CLE_COMPTE = '/__compte-hors-ligne';
 var EN_TETE_COMPTE = 'X-Hors-Ligne-Compte';
-var VERSIONNES = ['/assets/style.css', '/assets/play.js', '/assets/play-setting.js', '/assets/play-text-size.js', '/assets/play-capo.js', '/assets/set-song-picker.js', '/assets/set-offline.js', '/assets/set-order.js',
+var VERSIONNES = ['/assets/style.css', '/assets/play.js', '/assets/play-setting.js', '/assets/play-text-size.js', '/assets/play-capo.js', '/assets/play-notes.js', '/assets/set-song-picker.js', '/assets/set-offline.js', '/assets/set-order.js',
   '/assets/set-print.js', '/assets/set-print.css'];
 var CORE = VERSIONNES.map(function (p) { return p + '?v=' + VERSION; })
   .concat(['/assets/favicon.svg', '/manifest.webmanifest']);

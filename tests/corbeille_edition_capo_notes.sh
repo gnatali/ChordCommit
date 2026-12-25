@@ -177,3 +177,67 @@ check "capo : ligne d'un autre morceau refusée" "404" "$(poster $JAR2 /songs/$C
 check "capo : jeton CSRF exigé" "419" "$(code -b $JAR2 -d "capo=3&item=0" $BASE/songs/$CAPO/capo)"
 CPRIVE=$(nouveau_set $JAR3 "Set capo privé" private ""); CLP=$(ajouter_au_set $JAR3 $CPRIVE $CAPO)
 check "capo : set privé d'un autre refusé" "404" "$(poster $JAR2 /songs/$CAPO/capo -d "capo=3&item=$CLP")"
+
+# ---------- Notes personnelles ----------
+NOTES=cccccccc-0000-4000-8000-000000000004
+seed_fixture_song "{\"uuid\":\"$NOTES\",\"title\":\"Morceau Annoté\",\"author\":\"Test\",\"song_key\":\"G\",\"lyrics\":\"## Couplet\\n[G]Une première ligne\\n[C]Une ligne répétée\\n\\n[G] | [D]\\n[C]Une ligne répétée\",\"owner_member_id\":3}"
+notes_page() { page "$1" /songs/$NOTES/play; }
+reperes() { grep -o 'data-line="[0-9a-f]*"' <<<"$(notes_page $JAR2)" | cut -d'"' -f2 | sed -n "$1p"; }
+noter() { # noter JARRE LIGNE TEXTE [ID] : réponse, puis code
+  curl -s -b "$1" -w '~%{http_code}' --data-urlencode "csrf=$(csrf "$1" /sets/new)" -d "line=$2&id=${4:-}" --data-urlencode "note=$3" $BASE/songs/$NOTES/notes
+}
+note_id() { sql "SELECT id FROM partitions_member_notes WHERE song_uuid='$NOTES' AND note LIKE '$1%'"; }
+paroles() { sql_exec "UPDATE partitions_songs SET lyrics='$1' WHERE uuid='$NOTES'"; }
+check "notes : lignes repérées, sauf la vide" "5" "$(notes_page $JAR2 | grep -o 'data-line=' | grep -c .)"
+check "notes : lignes identiques distinguées" "5" "$(notes_page $JAR2 | grep -o 'data-line="[0-9a-f]*"' | sort -u | grep -c .)"
+L_DEUX=$(reperes 5)
+check "notes : enregistrée" "~200" "$(noter $JAR2 $L_DEUX "Attention <b>break</b>")"
+P=$(notes_page $JAR2)
+check "notes : texte échappé" "Attention &lt;b&gt;break&lt;/b&gt;" "$P"
+check "notes : juste au-dessus de sa ligne" "&lt;/b&gt;</span></div><div data-line=\"$L_DEUX\"" "$P"
+check_absent "notes : invisible pour un autre membre" "Attention" "$(notes_page $JAR3)"
+check_absent "notes : invisible pour l'administrateur" "Attention" "$(notes_page $JAR)"
+check_absent "notes : absente de la fiche" "Attention" "$(page $JAR2 /songs/$NOTES)"
+check "notes : note générale" "~200" "$(noter $JAR2 general "Guitare en open de sol")"
+check "notes : générale en haut" 'data-duration=""><div class="my-note"' "$(notes_page $JAR2)"
+L_UNE=$(reperes 2); noter $JAR2 $L_UNE "Doucement" > /dev/null
+poster $JAR2 /songs/$NOTES/capo -d "capo=3&item=0" > /dev/null
+check "notes : gardées avec un autre capo" "Doucement</span></div><div data-line=\"$L_UNE\"" "$(notes_page $JAR2)"
+NSET=$(nouveau_set $JAR2 "Set notes" shared ""); NLIGNE=$(ajouter_au_set $JAR2 $NSET $NOTES)
+check "notes : suivent le morceau dans les sets" "Doucement" "$(page $JAR2 "/songs/$NOTES/play?set=$NSET&item=$NLIGNE")"
+paroles "[C]Une ligne répétée
+Nouvelle ligne
+[Am]Une première [D]ligne
+[C]Une ligne répétée"
+P=$(notes_page $JAR2)
+check "notes : suit sa ligne déplacée, accords changés" "Doucement</span></div><div data-line=\"$L_UNE\"" "$P"
+check_absent "notes : rien à replacer" "À replacer" "$P"
+paroles "[G]Une ligne réécrite"
+P=$(notes_page $JAR2)
+check "notes : ligne réécrite, note à replacer" "À replacer, était sur « Une première ligne »" "$P"
+check "notes : aucune perdue" "3" "$(grep -o 'class="my-note' <<<"$P" | grep -c .)"
+check "notes : à replacer, texte modifiable sur place" "À replacer" "$(noter $JAR2 $L_UNE "Doucement ici" "$(note_id Doucement)")"
+L_NEUVE=$(reperes 1)
+check "notes : replacée" "~200" "$(noter $JAR2 $L_NEUVE "Doucement ici" "$(note_id Doucement)")"
+check "notes : replacée sur la nouvelle ligne" "Doucement ici</span></div><div data-line=\"$L_NEUVE\"" "$(notes_page $JAR2)"
+check "notes : ajoutée à celle de la ligne" 'Doucement ici\nAttention' "$(noter $JAR2 $L_NEUVE "Attention" "$(note_id Attention)")"
+check "notes : ligne disparue refusée" "~409" "$(noter $JAR2 $L_DEUX "Perdue")"
+check "notes : trop longue refusée" "~422" "$(noter $JAR2 general "$(printf 'x%.0s' {1..501})")"
+check "notes : 500 caractères accentués acceptés" "~200" "$(noter $JAR3 general "$(printf 'é%.0s' {1..500})")"
+NOTE_AUTRE=$(sql "SELECT id FROM partitions_member_notes WHERE member_id<>3 AND song_uuid='$NOTES'")
+noter $JAR2 general "" "$NOTE_AUTRE" > /dev/null
+check "notes : celle d'un autre intouchable" "=1=" "=$(sql "SELECT COUNT(*) FROM partitions_member_notes WHERE id=$NOTE_AUTRE")="
+noter $JAR2 general "" "$(note_id Guitare)" > /dev/null
+check_absent "notes : effacée" "Guitare en open" "$(notes_page $JAR2)"
+poster $JAR /admin/members/3/impersonate -c $JAR > /dev/null
+P=$(notes_page $JAR)
+check "notes : administrateur « en tant que »" "en tant que" "$P"
+check_absent "notes : cachées « en tant que »" "Doucement ici" "$P"
+check_absent "notes : pas de bouton « en tant que »" 'id="notes-btn"' "$P"
+check "notes : écriture refusée « en tant que »" "~403" "$(noter $JAR general "Intrus")"
+poster $JAR /logout -c $JAR > /dev/null
+check "notes : sans CSRF refusé" "419" "$(code -b $JAR2 -d "line=general&note=x" $BASE/songs/$NOTES/notes)"
+check "notes : connexion exigée" "302" "$(code -d "line=general&note=x" $BASE/songs/$NOTES/notes)"
+poster $JAR2 /sets/$NSET/items/$NLIGNE/remove > /dev/null
+poster $JAR2 /songs/$NOTES/trash > /dev/null; poster $JAR /songs/$NOTES/purge > /dev/null
+check "notes : effacées avec la partition" "=0=" "=$(sql "SELECT (SELECT COUNT(*) FROM partitions_member_notes WHERE song_uuid='$NOTES')+(SELECT COUNT(*) FROM partitions_member_capos WHERE song_uuid='$NOTES')")="
