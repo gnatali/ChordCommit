@@ -131,3 +131,49 @@ check "simultané : annotation, rien d'enregistré" "Durée 3:30" "$(page $JAR3 
 BASE_N=$(champs "$NOTE")
 check "simultané : annotation, choix" "~302" "$(annoter $JAR3 "comments=Finir fort" "duration=4:00" "choice[comments]=mine" "choice[duration]=mine")"
 check "simultané : annotation, saisie enregistrée" "Finir fort" "$(page $JAR3 /songs/$SIMU)"
+
+# ---------- Capo personnel ----------
+CAPO=cccccccc-0000-4000-8000-000000000003
+seed_fixture_song "{\"uuid\":\"$CAPO\",\"title\":\"Morceau Capo\",\"author\":\"Test\",\"song_key\":\"G\",\"capo\":2,\"tempo\":100,\"lyrics\":\"## Couplet\\n[G]Une ligne [D/F#]toute simple\\n[Em7] [C]\"}"
+capo_page() { page "$1" "/songs/$CAPO/play${2:-}"; }
+accords() { grep -o '<div id="sheet".*<div id="metro-dots"' <<<"$1" | grep -o '<span class="ch\(ord-only\)\?">[^<]\+' | sed 's/.*>//' | tr '\n' ' '; }
+choix() { grep -o "name=\"capo\" value=\"$2\".*" <<<"$1" | sed 's/<\/li>.*//'; }
+P=$(capo_page $JAR2)
+check "capo : sans choix, accords du groupe" "G D/F# Em7 C " "$(accords "$P")"
+check "capo : bouton du groupe" '>Capo 2 <' "$P"
+check "capo : hauteur entendue" "sonne en A" "$P"
+check "capo : capo du groupe repéré" "capo du groupe" "$(choix "$P" 2)"
+check "capo : accords montrés pour chaque choix" "F C/E Dm7 Bb" "$(choix "$P" 4)"
+check "capo : accords à vide signalés" "accords à vide" "$(choix "$P" 2)"
+check_absent "capo : barrés non signalés" "accords à vide" "$(choix "$P" 1)"
+check "capo : choix enregistré" "302" "$(poster $JAR2 /songs/$CAPO/capo -d "capo=5&item=0")"
+P=$(capo_page $JAR2)
+check "capo : accords suivent (capo 5 au lieu de 2)" "=E B/D# C#m7 A =" "=$(accords "$P")="
+check "capo : bouton du choix" '>Capo 5 · sonne en A <' "$P"
+check "capo : même hauteur entendue" "sonne en A" "$P"
+check "capo : propre à chaque membre" "G D/F# Em7 C " "$(accords "$(capo_page $JAR3)")"
+check "capo : la fiche garde celui du groupe" "Capo 2</span>" "$(page $JAR2 /songs/$CAPO)"
+check_absent "capo : la fiche garde ses accords" "B/D#" "$(page $JAR2 /songs/$CAPO)"
+CSET=$(nouveau_set $JAR2 "Set capo" shared ""); CLIGNE=$(ajouter_au_set $JAR2 $CSET $CAPO)
+DANS="?set=$CSET&item=$CLIGNE"
+check "capo : le choix du morceau sert dans le set" "E B/D# C#m7 A " "$(accords "$(capo_page $JAR2 "$DANS")")"
+poster $JAR2 /sets/$CSET/items/$CLIGNE -d "transpose=3&capo=1" > /dev/null
+check "capo : set transposé, autre capo du groupe" "Bb F/A Gm7 Eb " "$(accords "$(capo_page $JAR3 "$DANS")")"
+check "capo : choix personnel dans ce set" "F# C#/F D#m7 B " "$(accords "$(capo_page $JAR2 "$DANS")")"
+check "capo : choix pour ce set" "302" "$(poster $JAR2 /songs/$CAPO/capo -d "capo=4&item=$CLIGNE")"
+check "capo : accords dans ce set" "G D/F# Em7 C " "$(accords "$(capo_page $JAR2 "$DANS")")"
+check "capo : le morceau garde le sien" "E B/D# C#m7 A " "$(accords "$(capo_page $JAR2)")"
+poster $JAR2 /songs/$CAPO/capo -d "capo=1&item=$CLIGNE" > /dev/null
+check "capo : revenir au groupe dans ce set malgré le choix du morceau" ">Capo 1 <" "$(capo_page $JAR2 "$DANS")"
+CPDF=$(page $JAR2 /sets/$CSET/pdf | head -c 4); check "capo : livret du set intact" "%PDF" "$CPDF"
+poster $JAR2 /sets/$CSET/duplicate > /dev/null; CSET2=$(sql "SELECT MAX(id) FROM partitions_sets")
+check "capo : copié avec le set" "=1=" "=$(sql "SELECT c.capo FROM partitions_member_capos c JOIN partitions_set_items i ON i.id=c.set_item_id WHERE i.set_id=$CSET2")="
+poster $JAR2 /sets/$CSET/items/$CLIGNE/remove > /dev/null
+check "capo : parti avec la ligne du set" "=0=" "=$(sql "SELECT COUNT(*) FROM partitions_member_capos WHERE set_item_id=$CLIGNE")="
+poster $JAR2 /songs/$CAPO/capo -d "capo=2&item=0" > /dev/null
+check "capo : celui du groupe ne laisse rien" "=0=" "=$(sql "SELECT COUNT(*) FROM partitions_member_capos WHERE song_uuid='$CAPO' AND set_item_id=0")="
+for v in 12 -1 abc ""; do check "capo : « $v » refusé" "422" "$(poster $JAR2 /songs/$CAPO/capo -d "capo=$v&item=0")"; done
+check "capo : ligne d'un autre morceau refusée" "404" "$(poster $JAR2 /songs/$CAPO/capo -d "capo=3&item=1")"
+check "capo : jeton CSRF exigé" "419" "$(code -b $JAR2 -d "capo=3&item=0" $BASE/songs/$CAPO/capo)"
+CPRIVE=$(nouveau_set $JAR3 "Set capo privé" private ""); CLP=$(ajouter_au_set $JAR3 $CPRIVE $CAPO)
+check "capo : set privé d'un autre refusé" "404" "$(poster $JAR2 /songs/$CAPO/capo -d "capo=3&item=$CLP")"

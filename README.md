@@ -45,6 +45,10 @@ données restent chez vous.
   taille du texte réglable et gardée dans le profil, métronome (bouton ♩
   avec le tempo sur téléphone, réglages visibles ailleurs), écran
   gardé allumé en plein écran ou non (Wake Lock), liste du set par-dessus la partition et titre suivant annoncé.
+- **Capo personnel** en mode Jouer : chaque musicien choisit son capo, ses
+  accords changent pour sonner comme le groupe, et les choix qui donnent
+  le plus d'accords à vide sont signalés. Choix gardé par morceau, ou par
+  morceau d'un set. Fiche et impressions gardent les accords du groupe.
 - **Hors-ligne en concert** : bouton « Préparer le set hors-ligne » sur
   chaque set, pages visitées gardées aussi. Réseau d'abord, copie locale
   au bout de 3 secondes si le réseau est faible. Les copies survivent
@@ -197,6 +201,7 @@ config.example.php   modèle de configuration (copier en config.php)
 public/              racine web (seul dossier exposé)
   index.php          point d'entrée : charge src/, puis essaie les routes
   assets/            style.css, play.js (métronome, défilement),
+                     play-capo.js (capo personnel),
                      set-offline.js (préparation d'un set),
                      deposit-photo.js (dépôt par photo),
                      photo-read.js (lecture des photos), tesseract-7.0.0/, favicon.svg
@@ -206,7 +211,8 @@ src/routes/          une page ou action par bloc, un fichier par domaine
                      (auth, songs, sets, deposits, admin, api…)
 src/page.php         gabarit HTML commun et réponses JSON
 src/songs.php, sets.php, set_print.php, deposits.php, deposit_photos.php, photo_reading.php, deposit_review.php, members.php, avatars.php,
-    variants.php, sync.php, passkey_pages.php, editor_page.php
+    variants.php, sync.php, passkey_pages.php, editor_page.php,
+    song_trash.php, concurrent_edit.php, capo.php
                      fonctions de chaque domaine, utilisées par les routes
 src/editor.php       modèle d'édition sans perte des accords/paroles
 src/chord_editor.php éditeur visuel de diagrammes d'accords

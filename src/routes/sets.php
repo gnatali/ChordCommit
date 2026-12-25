@@ -221,7 +221,7 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
             . '<select name="song_uuid" required>' . $songOptions . '</select></label>'
             . '<label>Partie <select name="part_id">' . $partOptions . '</select></label></div>'
             . '<button type="submit">Ajouter</button></form></div>'
-            . '<script src="/assets/set-song-picker.js?v=73" defer></script>'
+            . '<script src="/assets/set-song-picker.js?v=74" defer></script>'
             . '<h2>Ajouter une partie</h2>'
             . '<form method="post" action="' . $url . '/parts">' . csrf_field()
             . '<label class="field-medium">Libellé <input name="label" placeholder="Set 2, Rappel…"></label>'
@@ -234,7 +234,7 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
             // Sans JavaScript, les flèches ↑ ↓ de chaque morceau restent le repli.
             . '<div id="set-order" data-url="' . $url . '" data-revision="' . (int)$set['revision']
             . '" data-csrf="' . e(csrf_token()) . '" hidden></div>'
-            . '<script src="/assets/set-order.js?v=73" defer></script>';
+            . '<script src="/assets/set-order.js?v=74" defer></script>';
     }
     $body .= '<h2>Gestion</h2><div class="set-actions">'
         . '<form method="post" action="' . $url . '/duplicate" class="inline">' . csrf_field()
@@ -440,6 +440,9 @@ if (preg_match('#^/sets/(\d+)/parts/(\d+)(/(move|delete))?$#', $path, $m) && $me
                 db()->prepare('DELETE FROM partitions_set_item_configs WHERE set_item_id IN
                                (SELECT id FROM partitions_set_items WHERE set_id = ? AND part_id = ?)')
                     ->execute([$set['id'], $partId]);
+                db()->prepare('DELETE FROM partitions_member_capos WHERE set_item_id IN
+                               (SELECT id FROM partitions_set_items WHERE set_id = ? AND part_id = ?)')
+                    ->execute([$set['id'], $partId]);
                 db()->prepare('DELETE FROM partitions_set_items WHERE set_id = ? AND part_id = ?')
                     ->execute([$set['id'], $partId]);
                 db()->prepare('DELETE FROM partitions_set_parts WHERE id = ?')->execute([$partId]);
@@ -495,6 +498,9 @@ if (preg_match('#^/sets/(\d+)/items/(\d+)(/(move|remove|override-config))?$#', $
             json_out(['error' => 'Ce set a été modifié ailleurs entre-temps.'], 409);
         }
         db()->prepare('DELETE FROM partitions_set_item_configs WHERE set_item_id IN
+                       (SELECT id FROM partitions_set_items WHERE id = ? AND set_id = ?)')
+            ->execute([$itemId, $set['id']]);
+        db()->prepare('DELETE FROM partitions_member_capos WHERE set_item_id IN
                        (SELECT id FROM partitions_set_items WHERE id = ? AND set_id = ?)')
             ->execute([$itemId, $set['id']]);
         db()->prepare('DELETE FROM partitions_set_items WHERE id = ? AND set_id = ?')->execute([$itemId, $set['id']]);
@@ -593,7 +599,7 @@ if (preg_match('#^/sets/(\d+)/pdf$#', $path, $m)) {
             $it['note'] ?? '',
             '',
         ]);
-        $setLyrics = transpose_lyrics($song['lyrics'] ?? '', (int)$it['transpose_semitones']);
+        $setLyrics = transpose_lyrics($song['lyrics'] ?? '', (int)$it['transpose_semitones'], $it['song_key']);
         $fingeringLine = pdf_chord_fingerings_line(
             $setLyrics, $song['uuid'], (int)$it['transpose_semitones']);
         if ($fingeringLine !== null) {

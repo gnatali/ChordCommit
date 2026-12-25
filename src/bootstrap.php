@@ -910,34 +910,55 @@ function parse_duration(?string $s): ?int
     return ctype_digit($s) ? (int)$s : null;
 }
 
-/** Transposition d'un accord de N demi-tons (notation anglaise, dièses). */
-function transpose_chord(string $chord, int $semitones): string
+/**
+ * Transposition d'un accord de N demi-tons (notation anglaise). $key : tonalité
+ * du morceau avant transposition, dont dépend le choix entre dièses et bémols
+ * (Bb en F, A# en B). Sans elle, ou dans une tonalité peu altérée, les noms
+ * les plus courants : Bb, Eb, Ab, mais C#, F# et G#m.
+ */
+function transpose_chord(string $chord, int $semitones, ?string $key = null): string
 {
     if ($semitones === 0) {
         return $chord;
     }
-    $notes = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-    $flat  = ['Db'=>'C#','Eb'=>'D#','Gb'=>'F#','Ab'=>'G#','Bb'=>'A#',
-              'Cb'=>'B','Fb'=>'E','E#'=>'F','B#'=>'C'];
-    return preg_replace_callback('/([A-G])(#|b)?/', function ($m) use ($notes, $flat, $semitones) {
-        $root = $m[1] . ($m[2] ?? '');
-        $root = $flat[$root] ?? $root;
-        $idx = array_search($root, $notes, true);
-        if ($idx === false) {
-            return $m[0];
-        }
-        return $notes[(($idx + $semitones) % 12 + 12) % 12];
-    }, $chord);
+    $pitch = fn(string $note): int => (['C' => 0, 'D' => 2, 'E' => 4, 'F' => 5, 'G' => 7, 'A' => 9, 'B' => 11][$note[0]]
+        + match (substr($note, 1)) { '#' => 1, 'b' => 11, default => 0 }) % 12;
+    $move = fn(string $note): int => (($pitch($note) + $semitones) % 12 + 12) % 12;
+    $spelling = 'usual';
+    if (preg_match('/^([A-G][#b]?)(m(?!aj))?/', (string)$key, $k)) {
+        // Rapportée à la tonalité majeure de même armure.
+        $major = ($move($k[1]) + (empty($k[2]) ? 0 : 3)) % 12;
+        $spelling = in_array($major, [5, 10, 3, 8, 1], true) ? 'flat'
+            : (in_array($major, [9, 4, 11, 6], true) ? 'sharp' : 'usual');
+    }
+    $sharps = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    $flats = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+    $root = null;
+    return preg_replace_callback('#(?<!N)(?<!N\.)(/?)([A-G][\#b]?)(m(?!aj))?#',
+        function (array $m) use ($move, $spelling, $sharps, $flats, &$root): string {
+            $note = $move($m[2]);
+            $minor = $m[3] ?? '';
+            $flat = $spelling === 'flat' || ($spelling === 'usual'
+                && ($note === 3 || $note === 10 || ($note === 8 && $minor === '')));
+            if ($m[1] === '/' && $root !== null && ($note - $root + 12) % 12 === 4) {
+                // Basse à la tierce : D/F#, E/G#, quelle que soit la tonalité.
+                $flat = false;
+            }
+            if ($m[1] === '') {
+                $root = $note;
+            }
+            return $m[1] . ($flat ? $flats : $sharps)[$note] . $minor;
+        }, $chord);
 }
 
 /** Applique la transposition aux accords entre crochets [Am] dans les paroles. */
-function transpose_lyrics(string $lyrics, int $semitones): string
+function transpose_lyrics(string $lyrics, int $semitones, ?string $key = null): string
 {
     if ($semitones === 0) {
         return $lyrics;
     }
     return preg_replace_callback('/\[([^\]]+)\]/',
-        fn($m) => '[' . transpose_chord($m[1], $semitones) . ']', $lyrics);
+        fn($m) => '[' . transpose_chord($m[1], $semitones, $key) . ']', $lyrics);
 }
 
 /** Doigtés standards (6 cordes, grave -> aigu, x = étouffée, 0 = à vide). */

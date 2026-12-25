@@ -56,7 +56,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/trash$#', $path, $m) && in_array($metho
             . ($sets['hidden'] > 0 ? '<p>Elle figure aussi dans le set privé d’un autre musicien, qui ne pourra plus la jouer.</p>' : '')
             . '<div class="actions">' . song_trash_button($song['uuid'], 'trash', 'Mettre à la corbeille', 'danger-btn') . ' ' . $back . '</div>';
     }
-    layout('Supprimer ' . $song['title'], '<h1>Supprimer « ' . e($song['title']) . ' » ?</h1>' . $body, $user);
+    layout('Supprimer ' . $song['title'], '<h1>Supprimer « ' . e($song['title']) . "\u{00a0}»\u{00a0}?</h1>" . $body, $user);
     exit;
 }
 

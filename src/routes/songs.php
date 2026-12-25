@@ -383,7 +383,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})$#', $path, $m) && $method === 'GET') {
     }
     $body = '<h1>' . e($song['title']) . '</h1><p class="muted">' . e($song['author'] ?? '') . '</p>'
         . '<p>' . song_visibility_badge($song, $user)
-        . ($song['song_key'] ? '<span class="badge">Tonalité ' . e(transpose_chord($song['song_key'], $transpose)) . '</span> ' : '')
+        . ($song['song_key'] ? '<span class="badge">Tonalité ' . e(transpose_chord($song['song_key'], $transpose, $song['song_key'])) . '</span> ' : '')
         . ($song['capo'] !== null ? '<span class="badge">Capo ' . (int)$song['capo'] . '</span> ' : '')
         . ($song['tempo'] ? '<span class="badge">' . (int)$song['tempo'] . ' bpm</span> ' : '')
         . ($group['duration_seconds'] !== null ? '<span class="badge">Durée ' . fmt_duration((int)$group['duration_seconds']) . '</span>' : '') . '</p>'
@@ -399,9 +399,9 @@ if (preg_match('#^/songs/([0-9a-f-]{36})$#', $path, $m) && $method === 'GET') {
         . '<form method="get" class="transpose"><label for="transpose">Transposer</label>'
         . '<input id="transpose" type="number" name="transpose" value="' . $transpose . '" min="-11" max="11">'
         . '<button>Appliquer</button></form>'
-        . chords_box_html(transpose_lyrics($song['lyrics'] ?? '', $transpose),
+        . chords_box_html(transpose_lyrics($song['lyrics'] ?? '', $transpose, $song['song_key']),
             $song['uuid'], false, false, $transpose)
-        . '<div class="sheet">' . render_lyrics(transpose_lyrics($song['lyrics'] ?? '', $transpose)) . '</div>'
+        . '<div class="sheet">' . render_lyrics(transpose_lyrics($song['lyrics'] ?? '', $transpose, $song['song_key'])) . '</div>'
         . ($song['tablature'] ? '<h2>Tablature</h2><pre>' . e($song['tablature']) . '</pre>' : '')
         . ($fileLinks ? '<h2>Fichiers joints</h2><ul>' . $fileLinks . '</ul>' : '')
         . ($canToggle

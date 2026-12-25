@@ -82,7 +82,7 @@ function purge_song(array $song, array $user): bool
         db()->prepare('DELETE FROM partitions_set_item_configs WHERE set_item_id IN
                        (SELECT id FROM partitions_set_items WHERE song_uuid = ?)')->execute([$uuid]);
         foreach (['set_items', 'song_files', 'song_group', 'song_years', 'song_member_configs',
-                  'song_versions', 'song_chord_fingerings'] as $table) {
+                  'song_versions', 'song_chord_fingerings', 'member_capos'] as $table) {
             db()->prepare("DELETE FROM partitions_$table WHERE song_uuid = ?")->execute([$uuid]);
         }
         db()->prepare('UPDATE partitions_deposits SET song_uuid = NULL WHERE song_uuid = ?')->execute([$uuid]);

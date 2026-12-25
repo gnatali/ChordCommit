@@ -9,6 +9,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
     $song = song_or_404($m[1], $user);
     $transpose = (int)($_GET['transpose'] ?? 0);
     $capo = $song['capo'];
+    $itemId = 0; // ligne du set jouée, 0 depuis la fiche
     $annotations = '';
     $setBar = $setList = $setFloat = '';
     $duration = song_group_duration($song['uuid']);
@@ -19,6 +20,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
         $close = '/sets/' . (int)$set['id'];
         foreach ($items as $it) {
             if ((int)$it['id'] === (int)$_GET['item']) {
+                $itemId = (int)$it['id'];
                 $transpose = (int)$it['transpose_semitones'];
                 $capo = $it['capo'] !== null ? (int)$it['capo'] : $capo;
                 $duration = $it['effective_duration'];
@@ -44,18 +46,24 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
     }
     $tempo = (int)($song['tempo'] ?: 80);
     $member = member_or_404((int)$user['member_id']);
+    // Capo personnel : autres positions, même hauteur entendue.
+    $bandCapo = (int)$capo;
+    $sounding = $transpose + $bandCapo;
+    $capo = member_capo((int)$member['id'], $song['uuid'], $itemId) ?? $bandCapo;
+    $shift = $sounding - $capo;
+    $lyrics = transpose_lyrics($song['lyrics'] ?? '', $shift, $song['song_key']);
     $textSize = (int)($member['play_text_size'] ?? 100);
     echo '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">'
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . e($song['title']) . ' — Jouer</title>'
-       . '<link rel="stylesheet" href="/assets/style.css?v=73">'
+       . '<link rel="stylesheet" href="/assets/style.css?v=74">'
        . '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"></head><body class="play">'
        . '<header class="play-head"><div class="play-title"><strong>' . e($song['title']) . '</strong> '
        . '<span class="muted">' . e($song['author'] ?? '') . '</span></div>'
        . '<div class="play-badges">'
-       . ($song['song_key'] ? '<span class="badge">' . e(transpose_chord($song['song_key'], $transpose)) . '</span>' : '')
-       . ($capo !== null ? '<span class="badge">Capo ' . (int)$capo . '</span>' : '')
+       . ($song['song_key'] ? '<span class="badge">' . e(transpose_chord($song['song_key'], $shift, $song['song_key'])) . '</span>' : '')
+       . capo_button_html($song, $itemId, $sounding, $bandCapo, $capo)
        . '<span class="badge tempo-badge">' . $tempo . ' bpm</span></div>'
        . '<button id="fs-btn" class="play-icon-btn" type="button" aria-label="Plein écran, masquer les contrôles" title="Plein écran">⛶</button>'
        . '<a class="button play-icon-btn" href="' . e($close) . '" aria-label="Fermer le mode Jouer" title="Fermer">✕</a></header>'
@@ -64,10 +72,9 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
               . '<strong>' . e($user['display_name']) . '</strong> (admin '
               . e($user['impersonator_name'] ?? '') . ').</p>' : '')
        . $annotations
-       . chords_box_html(transpose_lyrics($song['lyrics'] ?? '', $transpose),
-            $song['uuid'], false, false, $transpose)
+       . chords_box_html($lyrics, $song['uuid'], false, false, $shift)
        . '<div id="sheet" class="sheet play-sheet" style="--text-size:' . $textSize / 100 . '" data-duration="' . $duration . '">'
-       . render_lyrics(transpose_lyrics($song['lyrics'] ?? '', $transpose)) . '</div>'
+       . render_lyrics($lyrics) . '</div>'
        . '<div id="metro-dots" aria-hidden="true"><span></span><span></span><span></span><span></span></div>'
        . $setFloat
        . '<button id="float-pause" class="float-pause" type="button" aria-label="Faire défiler tout seul" title="Faire défiler tout seul" aria-pressed="false">▶</button>'
@@ -109,8 +116,40 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<button id="tempo-up" class="play-icon-btn" type="button" aria-label="Tempo du métronome plus rapide" title="Tempo +">+</button>'
        . '</div>'
        . '</footer>' . $setList
-       . '<script src="/assets/play-setting.js?v=73"></script>'
-       . '<script src="/assets/play-text-size.js?v=73"></script>'
-       . '<script src="/assets/play.js?v=73"></script></body></html>';
+       . '<script src="/assets/play-setting.js?v=74"></script>'
+       . '<script src="/assets/play-text-size.js?v=74"></script>'
+       . '<script src="/assets/play-capo.js?v=74"></script>'
+       . '<script src="/assets/play.js?v=74"></script></body></html>';
     exit;
+}
+
+// Capo personnel, pour ce morceau ou pour cette ligne d'un set.
+if (preg_match('#^/songs/([0-9a-f-]{36})/capo$#', $path, $m) && $method === 'POST') {
+    $user = require_login();
+    csrf_check();
+    $song = song_or_404($m[1], $user);
+    $memberId = (int)member_or_404((int)$user['member_id'])['id'];
+    $bandCapo = (int)$song['capo'];
+    $back = '/songs/' . $song['uuid'] . '/play';
+    $itemId = (int)($_POST['item'] ?? 0);
+    if ($itemId > 0) {
+        $st = db()->prepare('SELECT set_id, capo FROM partitions_set_items WHERE id = ? AND song_uuid = ?');
+        $st->execute([$itemId, $song['uuid']]);
+        $item = $st->fetch() ?: ['set_id' => 0, 'capo' => null];
+        $set = set_or_404((int)$item['set_id'], $user);
+        $bandCapo = (int)($item['capo'] ?? $bandCapo);
+        $back .= '?set=' . (int)$set['id'] . '&item=' . $itemId;
+    }
+    $capo = $_POST['capo'] ?? '';
+    if (!is_string($capo) || !ctype_digit($capo) || (int)$capo > CAPO_MAX) {
+        http_response_code(422);
+        exit('Capo : un nombre de 0 à ' . CAPO_MAX . '.');
+    }
+    // Capo du groupe : rien à retenir, pour suivre le groupe s'il en change,
+    // sauf si le choix fait pour le morceau dit autre chose que ce set.
+    delete_member_capo($memberId, $song['uuid'], $itemId);
+    if ((member_capo($memberId, $song['uuid'], 0) ?? $bandCapo) !== (int)$capo) {
+        save_member_capo($memberId, $song['uuid'], $itemId, (int)$capo);
+    }
+    redirect($back);
 }
