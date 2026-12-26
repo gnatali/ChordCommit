@@ -991,13 +991,13 @@ function chord_fingering(string $chord): ?string
     return $map[$chord] ?? null;
 }
 
-/** Cases d'un doigté : « x32010 » ou « 10-x-10-9-8-8 » -> 6 jetons. */
-function fingering_tokens(string $fingering): ?array
+/** Cases d'un doigté : « x32010 » ou « 10-x-10-9-8-8 » -> un jeton par corde de l'instrument. */
+function fingering_tokens(string $fingering, string $instrument = 'guitar'): ?array
 {
     $fingering = trim($fingering);
     $tokens = str_contains($fingering, '-')
         ? explode('-', $fingering) : str_split($fingering);
-    if (count($tokens) !== 6) {
+    if (count($tokens) !== count(INSTRUMENTS[$instrument]['midi'])) {
         return null;
     }
     foreach ($tokens as $t) {
@@ -1021,13 +1021,13 @@ function fingering_canonical(array $tokens): string
 }
 
 /**
- * Valide un doigté soumis par l'éditeur visuel : 6 cordes, au moins une
+ * Valide un doigté soumis par l'éditeur visuel : une case par corde, au moins une
  * jouée, cases dans la fenêtre [base, base+4], base 1..12.
  * Retourne [doigté canonique, base] ou null.
  */
-function fingering_validate(string $fingering, int $base): ?array
+function fingering_validate(string $fingering, int $base, string $instrument = 'guitar'): ?array
 {
-    $tokens = fingering_tokens($fingering);
+    $tokens = fingering_tokens($fingering, $instrument);
     if ($tokens === null || $base < 1 || $base > 12) {
         return null;
     }
@@ -1096,15 +1096,18 @@ function chord_barres(array $frets): array
 }
 
 /** Diagramme SVG d'un accord à partir de son doigté chiffré. */
-function chord_diagram_svg(string $fingering, ?int $baseFret = null): string
+function chord_diagram_svg(string $fingering, ?int $baseFret = null, string $instrument = 'guitar'): string
 {
-    $frets = fingering_tokens($fingering) ?? ['x','x','x','x','x','x'];
+    $strings = count(INSTRUMENTS[$instrument]['midi']);
+    $frets = fingering_tokens($fingering, $instrument) ?? array_fill(0, $strings, 'x');
     $played = array_filter(array_map(fn($c) => ctype_digit($c) ? (int)$c : 0, $frets));
     $max = $played ? max($played) : 0;
     $base = $baseFret ?? (($max > 5) ? min(array_filter($played)) : 1);
-    $rows = 5; $w = 54; $h = 66; $x0 = 7; $y0 = 14; $dx = 8; $dy = 10;
+    $rows = 5; $w = 54; $h = 66; $y0 = 14; $dx = 8; $dy = 10;
+    $x0 = 7 + (6 - $strings) * intdiv($dx, 2); // manche étroit centré dans la même largeur
+    $x1 = $x0 + ($strings - 1) * $dx;
     $svg = '<svg class="chord-svg" viewBox="0 0 ' . $w . ' ' . $h . '" role="img" aria-label="doigté ' . e($fingering) . '">';
-    for ($i = 0; $i < 6; $i++) {
+    for ($i = 0; $i < $strings; $i++) {
         $x = $x0 + $i * $dx;
         $svg .= '<line x1="' . $x . '" y1="' . $y0 . '" x2="' . $x . '" y2="' . ($y0 + $rows * $dy) . '" stroke="#999" stroke-width="1"/>';
         $c = $frets[$i] ?? 'x';
@@ -1117,11 +1120,11 @@ function chord_diagram_svg(string $fingering, ?int $baseFret = null): string
     for ($r = 0; $r <= $rows; $r++) {
         $y = $y0 + $r * $dy;
         // Sillet : trait gras sur la bordure supérieure de la case 1.
-        $svg .= '<line x1="' . $x0 . '" y1="' . $y . '" x2="' . ($x0 + 5 * $dx) . '" y2="' . $y
+        $svg .= '<line x1="' . $x0 . '" y1="' . $y . '" x2="' . $x1 . '" y2="' . $y
               . '" stroke="#999" stroke-width="' . ($r === 0 && $base === 1 ? 3 : 1) . '"/>';
     }
     if ($base > 1) {
-        $svg .= '<text x="' . ($x0 + 5 * $dx + 3) . '" y="' . ($y0 + 8) . '" font-size="8" fill="#666">' . $base . '</text>';
+        $svg .= '<text x="' . ($x1 + 3) . '" y="' . ($y0 + 8) . '" font-size="8" fill="#666">' . $base . '</text>';
     }
     // Barrés déduits du doigté (règle validée par Guillaume le
     // 22/12/2026, cas A# x13331) : voir chord_barres().
@@ -1157,7 +1160,7 @@ function chords_box_html(string $lyrics, ?string $songUuid = null,
                          bool $canEdit = false, bool $isAdmin = false,
                          int $transpose = 0, bool $inEditor = false,
                          array $definedUnused = [], array $splitInfo = [],
-                         array $splitChords = []): string
+                         array $splitChords = [], string $instrument = 'guitar'): string
 {
     $chords = editor_song_chords($lyrics);
     if ($chords === [] && !$inEditor) {
@@ -1176,8 +1179,8 @@ function chords_box_html(string $lyrics, ?string $songUuid = null,
             }
         }
     }
-    $cardHtml = function (string $c, bool $notPlaced) use ($songUuid, $transpose, $editable): string {
-        $eff = effective_chord_fingering($c, $songUuid, $transpose);
+    $cardHtml = function (string $c, bool $notPlaced) use ($songUuid, $transpose, $editable, $instrument): string {
+        $eff = effective_chord_fingering($c, $songUuid, $transpose, $instrument);
         $scopeLabel = match ($eff['scope']) {
             'song' => 'doigté du morceau',
             'shared' => 'bibliothèque partagée',
@@ -1186,7 +1189,7 @@ function chords_box_html(string $lyrics, ?string $songUuid = null,
         return '<figure class="chord-card" data-chord-card="' . e($c)
             . '"><figcaption>' . e($c) . '</figcaption>'
             . ($eff['fingering'] !== null
-                ? chord_diagram_svg($eff['fingering'], $eff['base'])
+                ? chord_diagram_svg($eff['fingering'], $eff['base'], $instrument)
                   . '<span class="chord-fingering">' . e($eff['fingering']) . '</span>'
                 : '<span class="chord-unknown">doigté à compléter</span>')
             . ($scopeLabel !== ''
@@ -1271,7 +1274,7 @@ function chords_box_html(string $lyrics, ?string $songUuid = null,
     if ($editable) {
         $map = [];
         foreach (array_merge($chords, $unused) as $c) {
-            $eff = effective_chord_fingering($c, $songUuid, 0);
+            $eff = effective_chord_fingering($c, $songUuid, 0, $instrument);
             $map[$c] = ['fingering' => $eff['fingering'],
                         'base' => $eff['base'], 'scope' => $eff['scope']];
         }

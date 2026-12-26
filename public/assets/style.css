@@ -532,7 +532,7 @@ button.chord-add:hover, button.chord-add:focus-visible {
 .chord-suggest { margin-top: 8px; font-size: .9rem; }
 .chord-suggest button { background: #f7e3d3; color: #26221a; border: 1px solid #ddd3c0;
   border-radius: 999px; padding: 7px 12px; min-height: 38px; cursor: pointer; }
-.chord-board { display: grid; grid-template-columns: 34px repeat(6,1fr); gap: 0;
+.chord-board { display: grid; grid-template-columns: 34px repeat(var(--strings, 6),1fr); gap: 0;
   user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 .chord-corner, .chord-openrow, .chord-fretnum { display: flex; align-items: center; justify-content: center; }
 .chord-openrow button { width: 42px; height: 42px; border: none; background: none;

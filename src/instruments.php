@@ -1,0 +1,69 @@
+<?php
+declare(strict_types=1);
+
+// Instruments d'une partition : cordes, accordage et dictionnaire d'accords.
+// Ajouter un instrument à cordes commence ici.
+
+/** Cordes de gauche à droite sur le diagramme ; midi : hauteur de la corde à vide. */
+const INSTRUMENTS = [
+    'guitar' => ['label' => 'Guitare', 'midi' => [40, 45, 50, 55, 59, 64],
+                 'strings' => ['Mi', 'La', 'Ré', 'Sol', 'Si', 'mi']],
+    // Sol aigu : la première corde n'est pas la plus grave.
+    'ukulele' => ['label' => 'Ukulélé', 'midi' => [67, 60, 64, 69],
+                  'strings' => ['Sol', 'Do', 'Mi', 'La']],
+];
+
+/** Doigtés de ukulélé par type d'accord, de C à B par demi-tons. */
+const UKULELE_CHORDS = [
+    '' => '0003 1114 2220 0331 4442 2010 3121 0232 5343 2100 3211 4322',
+    'm' => '0333 1104 2210 3321 0432 1013 2120 0231 4342 2000 3111 4222',
+    '7' => '0001 1112 2223 3334 1202 2313 3424 0212 1323 0100 1211 2322',
+    'm7' => '3333 1102 2213 3324 0202 1313 2424 0211 1322 0000 1111 2222',
+    'maj7' => '0002 1113 2224 3335 1302 2413 3524 0222 1333 1100 3210 4321',
+    '6' => '0000 1111 2222 3333 1102 2213 3324 0202 1313 2424 0211 1322',
+    'm6' => '2333 1101 2212 3323 0102 1213 2324 0201 1312 2423 0111 1222',
+    'sus2' => '0233 1344 2200 3311 4422 0013 1124 0230 1341 4400 3011 4122',
+    'sus4' => '0013 1124 0230 1341 4400 3011 4122 0233 1344 2200 3311 4422',
+    '7sus4' => '0011 1122 2233 3344 2202 3313 4424 0213 1324 0200 1311 2422',
+    'add9' => '0203 1314 2425 0311 1422 0010 1121 2232 3343 2102 3213 4324',
+    '9' => '0201 1312 2423 0111 1222 2333 1101 2212 3323 0102 1213 2324',
+    'm9' => '3335 1302 2413 3524 0222 1333 1100 2211 3322 0002 1113 2224',
+    'maj9' => '0202 1313 2424 0211 1322 0000 1111 2222 3333 1102 2213 3324',
+    'dim' => '5323 0104 7545 2320 0401 4542 2020 0131 4242 5350 3101 4212',
+    'dim7' => '2323 0101 1212 2323 0101 1212 2323 0101 1212 2323 0101 1212',
+    'm7b5' => '3323 0102 1213 2324 0201 1312 2423 0111 1222 2333 1101 2212',
+    'aug' => '1003 2110 3221 0332 1003 2110 3221 0332 1003 2110 3221 0332',
+    'mMaj7' => '4333 1103 2214 3325 0302 1413 2524 0221 1332 1000 2111 3222',
+    '5' => '0033 1144 2250 3366 4402 x013 x124 023x 134x 2400 356x 467x',
+];
+
+/** Nom d'instrument connu ; tout autre valeur, ou une colonne absente, vaut guitare. */
+function instrument_name(mixed $value): string
+{
+    return is_string($value) && isset(INSTRUMENTS[$value]) ? $value : 'guitar';
+}
+
+function song_instrument(array $song): string
+{
+    return instrument_name($song['instrument'] ?? null);
+}
+
+/** Doigté standard d'un accord pour un instrument, ou null s'il n'est pas au dictionnaire. */
+function standard_chord_fingering(string $chord, string $instrument): ?string
+{
+    return $instrument === 'ukulele' ? ukulele_chord_fingering($chord) : chord_fingering($chord);
+}
+
+/** Le ukulélé n'a pas de corde grave : D/F# se joue comme D. */
+function ukulele_chord_fingering(string $chord): ?string
+{
+    static $roots = ['C' => 0, 'D' => 2, 'E' => 4, 'F' => 5, 'G' => 7, 'A' => 9, 'B' => 11];
+    static $same = ['maj' => '', 'min' => 'm', 'min7' => 'm7', 'min6' => 'm6', 'min9' => 'm9', 'm(maj7)' => 'mMaj7',
+                    'sus' => 'sus4', '7sus' => '7sus4', '°' => 'dim', '°7' => 'dim7', 'ø' => 'm7b5', 'ø7' => 'm7b5'];
+    if (!preg_match('~^([A-G])([#b]?)(.*?)(?:/[A-G][#b]?)?$~u', $chord, $m)) {
+        return null;
+    }
+    $shapes = UKULELE_CHORDS[$same[$m[3]] ?? $m[3]] ?? null;
+    $note = $roots[$m[1]] + ['' => 0, '#' => 1, 'b' => 11][$m[2]];
+    return $shapes === null ? null : explode(' ', $shapes)[$note % 12];
+}

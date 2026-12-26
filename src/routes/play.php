@@ -49,7 +49,8 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
     // Capo personnel : autres positions, même hauteur entendue.
     $bandCapo = (int)$capo;
     $sounding = $transpose + $bandCapo;
-    $capo = member_capo((int)$member['id'], $song['uuid'], $itemId) ?? $bandCapo;
+    $instrument = song_instrument($song);
+    $capo = member_capo((int)$member['id'], $song['uuid'], $itemId, $instrument) ?? $bandCapo;
     $shift = $sounding - $capo;
     $lyrics = transpose_lyrics($song['lyrics'] ?? '', $shift, $song['song_key']);
     // Notes du musicien : jamais montrées à un administrateur « en tant que ».
@@ -75,7 +76,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
               . '<strong>' . e($user['display_name']) . '</strong> (admin '
               . e($user['impersonator_name'] ?? '') . ').</p>' : '')
        . $annotations
-       . chords_box_html($lyrics, $song['uuid'], false, false, $shift)
+       . chords_box_html($lyrics, $song['uuid'], false, false, $shift, instrument: $instrument)
        . '<div id="sheet" class="sheet play-sheet" style="--text-size:' . $textSize / 100 . '" data-duration="' . $duration . '">'
        . play_sheet_html((string)$song['lyrics'], $shift, $song['song_key'], $notes) . '</div>'
        . '<div id="metro-dots" aria-hidden="true"><span></span><span></span><span></span><span></span></div>'
@@ -151,9 +152,10 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/capo$#', $path, $m) && $method === 'POS
     }
     // Capo du groupe : rien à retenir, pour suivre le groupe s'il en change,
     // sauf si le choix fait pour le morceau dit autre chose que ce set.
-    delete_member_capo($memberId, $song['uuid'], $itemId);
-    if ((member_capo($memberId, $song['uuid'], 0) ?? $bandCapo) !== (int)$capo) {
-        save_member_capo($memberId, $song['uuid'], $itemId, (int)$capo);
+    $instrument = song_instrument($song);
+    delete_member_capo($memberId, $song['uuid'], $itemId, $instrument);
+    if ((member_capo($memberId, $song['uuid'], 0, $instrument) ?? $bandCapo) !== (int)$capo) {
+        save_member_capo($memberId, $song['uuid'], $itemId, (int)$capo, $instrument);
     }
     redirect($back);
 }

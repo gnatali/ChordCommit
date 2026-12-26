@@ -200,6 +200,19 @@ function song_group_duration(string $uuid): ?int
     return ($v === false || $v === null) ? null : (int)$v;
 }
 
+/** Doigtés du morceau, tous instruments, tels que l'historique les conserve. */
+function song_fingerings_snapshot(string $uuid): array
+{
+    $rows = [];
+    foreach (song_chord_fingerings_by_instrument($uuid) as $instrument => $fingerings) {
+        foreach ($fingerings as $r) {
+            $rows[] = ['chord_name' => $r['chord_name'], 'fingering' => $r['fingering'],
+                       'base_fret' => (int)$r['base_fret'], 'instrument' => $instrument];
+        }
+    }
+    return $rows;
+}
+
 /** Enregistre le contenu actuel comme version restaurable (avant écriture). */
 function snapshot_song_version(array $song, array $user): void
 {
@@ -217,12 +230,7 @@ function snapshot_song_version(array $song, array $user): void
                    $song['capo'], $song['tempo'],
                    song_group_duration($song['uuid']), $song['video_url'],
                    $song['lyrics'], $song['tablature'], $song['chords'],
-                   json_encode(array_values(array_map(
-                       fn($r) => ['chord_name' => $r['chord_name'],
-                                  'fingering' => $r['fingering'],
-                                  'base_fret' => (int)$r['base_fret']],
-                       song_chord_fingerings($song['uuid']))),
-                       JSON_UNESCAPED_UNICODE),
+                   json_encode(song_fingerings_snapshot($song['uuid']), JSON_UNESCAPED_UNICODE),
                    now()]);
 }
 

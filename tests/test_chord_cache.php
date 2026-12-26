@@ -3,6 +3,7 @@ declare(strict_types=1);
 // Doigtés gardés en mémoire pendant la requête : une seule lecture par
 // morceau, et toute écriture est visible aussitôt.
 require dirname(__DIR__) . '/src/bootstrap.php';
+require dirname(__DIR__) . '/src/instruments.php';
 require_once dirname(__DIR__) . '/src/editor.php';
 require dirname(__DIR__) . '/src/chord_editor.php';
 
@@ -35,6 +36,14 @@ delete_song_chord_fingerings('cache-a');
 $expect('tous supprimés', 'shared', 'x02210');
 if (effective_chord_fingering('Zcache', 'cache-a', 2)['scope'] !== 'shared') {
     $errors[] = 'transposition : le doigté du morceau ne doit pas servir';
+}
+// Un doigté par instrument, dans le morceau comme dans la bibliothèque.
+save_song_chord_fingering('cache-a', 'Zcache', '0232', 1, null, 'ukulele');
+save_shared_chord_fingering('Zcache', '0003', 1, null, 'ukulele');
+$expect('guitare inchangée', 'shared', 'x02210');
+if (effective_chord_fingering('Zcache', 'cache-a', 0, 'ukulele')['fingering'] !== '0232'
+    || effective_chord_fingering('Zcache', 'cache-b', 0, 'ukulele')['fingering'] !== '0003') {
+    $errors[] = 'ukulélé : doigtés du morceau et du groupe';
 }
 // Préchargement : lu une fois, l'écriture directe en base n'est pas relue.
 preload_song_chord_fingerings(['cache-a', 'cache-b', 'cache-a']);

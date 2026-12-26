@@ -713,8 +713,8 @@ function duplicate_set(array $set, array $infos, array $user): int
             db()->prepare('INSERT INTO partitions_set_item_configs (set_item_id, member_id, config_option_id)
                            SELECT ?, member_id, config_option_id FROM partitions_set_item_configs WHERE set_item_id = ?')
                 ->execute([$newItem, $it['id']]);
-            db()->prepare('INSERT INTO partitions_member_capos (member_id, song_uuid, set_item_id, capo, updated_at)
-                           SELECT member_id, song_uuid, ?, capo, updated_at FROM partitions_member_capos WHERE set_item_id = ?')
+            db()->prepare('INSERT INTO partitions_member_capos (member_id, song_uuid, instrument, set_item_id, capo, updated_at)
+                           SELECT member_id, song_uuid, instrument, ?, capo, updated_at FROM partitions_member_capos WHERE set_item_id = ?')
                 ->execute([$newItem, $it['id']]);
         }
         journal((int)$user['id'], 'set.duplicate', 'set', $newId, ['from' => (int)$set['id']]);
