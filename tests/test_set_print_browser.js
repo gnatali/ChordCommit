@@ -33,7 +33,8 @@ avecSite('Impression du set navigateur', Number(process.env.CHORDCOMMIT_PORT || 
   await page.goto(base + '/sets/1');
   verifier('lecture : pause affichée', await page.locator('.set-pause').innerText().then((t) => t.replace(/\s+/g, ' ')), 'Pause fraîcheur 15:00');
   verifier('lecture : morceau surligné', await page.locator('.set-song mark').allInnerTexts(), ['Morceau 9']);
-  await page.click('text="Imprimer"');
+  await page.click('[aria-label="Autres actions"]');
+  await page.click('dialog[open] >> text="Imprimer"');
   verifier('sans débordement à 390 px', await page.evaluate(() => document.documentElement.scrollWidth <= 390));
   await capture('impression-telephone');
 

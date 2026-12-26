@@ -14,7 +14,7 @@ avecSite('Mode texte navigateur', Number(process.env.CHORDCOMMIT_PORT || 8804), 
   const versions = () => sql('SELECT COUNT(*) FROM partitions_song_versions')[0][0];
   const depart = fiche();
   const mode = (nom) => Promise.all([page.waitForNavigation(), page.click(`.edit-mode >> text="${nom}"`)]);
-  const enregistrer = () => Promise.all([page.waitForURL('**/songs/' + UUID), page.click('.actions button.primary')]);
+  const enregistrer = () => Promise.all([page.waitForURL('**/songs/' + UUID), page.click('#barre >> text="Enregistrer"')]);
   page.setDefaultTimeout(8000);
   const dialogues = [];
   page.on('dialog', (d) => { dialogues.push(d.message()); d.accept(); });
@@ -44,7 +44,7 @@ avecSite('Mode texte navigateur', Number(process.env.CHORDCOMMIT_PORT || 8804), 
     ['Refrain', 'Un']);
   verifier('retour au bon endroit de la page', await page.evaluate(() => {
     const r = document.getElementById('edit-mode').getBoundingClientRect();
-    return r.top >= document.querySelector('nav').getBoundingClientRect().bottom - 1 && r.bottom <= innerHeight;
+    return r.top >= document.getElementById('barre').getBoundingClientRect().bottom - 1 && r.bottom <= innerHeight;
   }));
   await capture('mode-mots');
   await page.click('.chords-box-editor > summary');
@@ -72,11 +72,11 @@ avecSite('Mode texte navigateur', Number(process.env.CHORDCOMMIT_PORT || 8804), 
   await page.goto(editeur);
   await mode('Texte');
   await page.fill('#edit-text', '[Refrain]\n[G]Vers');
-  await Promise.all([page.waitForNavigation(), page.click('.actions button.primary')]);
+  await Promise.all([page.waitForNavigation(), page.click('#barre >> text="Enregistrer"')]);
   verifier('accord inconnu signalé', (await page.locator('.flash-error').innerText()).startsWith('Ligne 1 : accord non reconnu « Refrain »'));
   verifier('saisie conservée après refus', await page.inputValue('#edit-text'), '[Refrain]\n[G]Vers');
   dialogues.length = 0;
-  await page.click('#edit-cancel');
+  await page.click('#barre a >> nth=0');
   await page.waitForURL('**/songs/' + UUID);
   verifier('annuler prévient', dialogues[0] ?? '', 'Des modifications ne sont pas enregistrées. Quitter sans enregistrer ?');
 });

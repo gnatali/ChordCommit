@@ -20,7 +20,7 @@ avecSite('Mode Jouer du set navigateur', Number(process.env.CHORDCOMMIT_PORT || 
     return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
   });
   await page.goto(base + '/sets/1');
-  await page.click('text="Jouer le set"');
+  await page.click('text="Jouer le set" >> visible=true');
   verifier('position dans le set', (await page.locator('#set-list-btn').innerText()).includes('1/24'));
   await page.click('.play-next');
   await page.waitForURL('**item=2');

@@ -27,21 +27,42 @@ if (preg_match('#^/members/(\d+)/avatar$#', $path, $m) && $method === 'GET') {
 if ($path === '/profile' && $method === 'GET') {
     $user = require_login();
     $member = member_or_404((int)$user['member_id']);
+    $checked = count(member_variant_ids((int)$member['id']));
+    $rows = app_identity_html($member, $user['role'] === 'admin' ? 'Administrateur' : 'Membre du groupe')
+        . app_settings_html('Moi', [
+            ['icone' => 'moi', 'nom' => 'Nom', 'valeur' => $member['display_name'], 'panneau' => 'panneau-nom'],
+            ['icone' => 'cercle', 'nom' => 'Avatar', 'panneau' => 'panneau-avatar'],
+            ['icone' => 'note', 'nom' => 'Instruments', 'valeur' => (string)$member['instruments'], 'panneau' => 'panneau-instruments'],
+        ])
+        . app_settings_html('Jouer', [
+            ['icone' => 'regle', 'nom' => 'Variantes de jeu', 'valeur' => $checked . ($checked > 1 ? ' cochées' : ' cochée'),
+             'panneau' => 'panneau-variantes'],
+            ['icone' => 'joue', 'nom' => 'Mode Jouer', 'valeur' => (play_scroll_mode($member) === 'speed' ? 'Vitesse' : 'Durée') . ', '
+                . (int)($member['play_text_size'] ?? 100) . ' %', 'panneau' => 'panneau-jouer'],
+        ])
+        . app_settings_html('Connexion', [
+            ['icone' => 'cle', 'nom' => 'Clés d’accès', 'valeur' => !empty($user['impersonating']) ? ''
+                : (string)count(passkeys_for_user((int)$user['id'])), 'panneau' => 'panneau-cles'],
+            empty($user['impersonating'])
+                ? ['icone' => 'sortie', 'nom' => 'Se déconnecter', 'danger' => true, 'post' => '/logout',
+                   'confirm' => 'Se déconnecter ? Les pages gardées hors-ligne sur ce téléphone seront effacées.']
+                : ['icone' => 'sortie', 'nom' => 'Revenir à mon compte admin', 'post' => '/logout'],
+        ]);
     $body = '<h1>Mon profil '
         . hint_html('Mon profil',
             'E-mail et rôle sont gérés par l’administrateur.')
-        . '</h1>'
+        . '</h1>' . $rows
         . '<form method="post" action="/profile">' . csrf_field()
-        . '<label class="field-medium">Nom affiché <input name="display_name" required value="'
-        . e($member['display_name']) . '"></label>'
-        . instruments_fields($member['instruments'])
-        . variant_fields((int)$member['id'])
-        . play_settings_fields($member)
-        . '<p><button class="primary">Enregistrer mon profil</button></p></form>'
-        . '<h2>Mon avatar</h2>' . avatar_form($member, '/profile/avatar')
-        . avatar_style_form($member, '/profile/avatar-style')
-        . passkeys_profile_html($user);
-    layout('Mon profil', $body, $user);
+        . app_panel_html('panneau-nom', 'Nom', '<label class="field-medium">Nom affiché <input name="display_name" required value="'
+            . e($member['display_name']) . '"></label>' . app_save_button())
+        . app_panel_html('panneau-instruments', 'Instruments', instruments_fields($member['instruments']) . app_save_button())
+        . app_panel_html('panneau-variantes', 'Variantes de jeu', variant_fields((int)$member['id']) . app_save_button())
+        . app_panel_html('panneau-jouer', 'Mode Jouer', play_settings_fields($member) . app_save_button())
+        . '<p class="hors-app"><button class="primary">Enregistrer mon profil</button></p></form>'
+        . app_panel_html('panneau-avatar', 'Avatar', '<h2>Mon avatar</h2>' . avatar_form($member, '/profile/avatar')
+            . avatar_style_form($member, '/profile/avatar-style'))
+        . app_panel_html('panneau-cles', 'Clés d’accès', passkeys_profile_html($user));
+    layout('Mon profil', $body, $user, ['titre' => 'Profil', 'fixe' => true, 'classe' => 'sans-h1']);
     exit;
 }
 if ($path === '/profile' && $method === 'POST') {

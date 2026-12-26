@@ -113,9 +113,10 @@ avecSite('Défilement selon la durée navigateur', Number(process.env.CHORDCOMMI
   const choisi = await page.locator('[name=play_scroll_mode]:checked').getAttribute('value');
   verifier('Mon profil : choix enregistré coché', choisi, profil());
   const autre = choisi === 'speed' ? 'duration' : 'speed';
+  await page.click('[data-panneau="panneau-jouer"]');
   await page.check(`[name=play_scroll_mode][value=${autre}]`);
   await page.waitForTimeout(1100);
-  await page.click('text="Enregistrer mon profil"');
+  await page.click('#panneau-jouer button.primary');
   await page.waitForLoadState();
   verifier('Mon profil : enregistré', profil(), autre);
   await page.goto(url(3));

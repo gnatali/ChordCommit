@@ -44,9 +44,9 @@ function set_offline_html(array $set, array $items, array $user): string
              'pages' => ['/sets/' . (int)$set['id'], '/sets', '/sets/' . (int)$set['id'] . '/print'], 'morceaux' => $songs];
     return '<div class="set-offline" id="set-offline" data-set="'
         . e(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '" hidden>'
-        . '<button type="button" id="set-offline-btn">Préparer le set hors-ligne</button> '
+        . '<button type="button" id="set-offline-btn" class="hors-app">Préparer le set hors-ligne</button> '
         . '<span class="muted" id="set-offline-msg" role="status"></span></div>'
-        . '<script src="/assets/set-offline.js?v=74" defer></script>';
+        . '<script src="/assets/set-offline.js?v=75" defer></script>';
 }
 
 function can_edit_set(array $set, array $user): bool
@@ -353,11 +353,28 @@ function set_infos_text(array $set, array $items): string
     ], fn($x) => $x !== ''));
 }
 
-/** Titre et résumé, communs à la lecture et à l'édition. */
-function set_header_html(array $set, array $items): string
+/** Titre et résumé, communs à la lecture et à l'édition. $live : résumé mis à jour par set-order.js. */
+function set_header_html(array $set, array $items, bool $live = false): string
 {
     return '<p class="set-back"><a href="/sets">‹ Sets</a></p><h1>' . e($set['name']) . '</h1>'
-        . '<p class="muted" id="set-summary">' . e(set_infos_text($set, $items)) . '</p>';
+        . '<p class="muted' . ($live ? '' : ' hors-app') . '" id="set-summary">' . e(set_infos_text($set, $items)) . '</p>';
+}
+
+/** Lecture sur téléphone : date et lieu, puis les chiffres du set. */
+function set_figures_html(array $set, array $items, array $sections): string
+{
+    [$seconds, $missing] = set_durations($items);
+    $count = count(set_playable($items));
+    $pause = array_sum(array_column(array_filter($sections, fn($s) => $s['kind'] === 'pause'), 'duration'));
+    $figures = [[(string)$count, $count > 1 ? 'morceaux' : 'morceau'], [$seconds > 0 ? set_duration_text($seconds, 0) : '—',
+        $missing > 0 ? 'et ' . $missing . ' sans durée' : 'de musique']];
+    if ($pause > 0) {
+        $figures[] = [set_duration_text($pause, 0), 'de pause'];
+    }
+    return '<div class="app-only"><p class="muted">' . e(implode(' · ', array_filter([set_date_text($set['event_date']),
+            (string)($set['place'] ?? ''), $set['visibility'] === 'shared' ? 'Partagé avec le groupe' : 'Privé',
+            $set['status'] === 'final' ? 'Figé' : ''], fn($x) => $x !== ''))) . '</p><div class="chiffres">'
+        . implode('', array_map(fn($f) => '<div><b>' . e($f[0]) . '</b><small>' . e($f[1]) . '</small></div>', $figures)) . '</div></div>';
 }
 
 /** $partId : repère de l'édition, où la durée change sans recharger. */

@@ -108,6 +108,5 @@ function purge_song(array $song, array $user): bool
 function song_trash_button(string $uuid, string $action, string $label, string $class, string $confirm = ''): string
 {
     return '<form method="post" action="/songs/' . e($uuid) . '/' . $action . '" class="inline"'
-        . ($confirm !== '' ? ' data-confirm="' . e($confirm) . '" onsubmit="return confirm(this.dataset.confirm)"' : '')
-        . '>' . csrf_field() . '<button class="' . $class . '">' . e($label) . '</button></form>';
+        . app_confirm_attr($confirm) . '>' . csrf_field() . '<button class="' . $class . '">' . e($label) . '</button></form>';
 }

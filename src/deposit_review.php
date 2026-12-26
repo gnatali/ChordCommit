@@ -388,15 +388,25 @@ function review_page(array $user, array $deposit, ?array $values = null, ?string
     $newLabel = $public ? 'visible de tout le groupe' : 'privée, visible de ' . $deposit['depositor'] . ' et de vous';
     $button = fn(string $action, string $label, string $confirm, string $class = '') =>
         '<button name="action" value="' . $action . '"' . ($class !== '' ? ' class="' . $class . '"' : '')
-        . ' onclick="return confirm(' . e(json_encode($confirm, JSON_UNESCAPED_UNICODE)) . ')">' . $label . '</button> ';
+        . app_confirm_attr($confirm, 'onclick') . '>' . $label . '</button> ';
     $decisions = $song === null
         ? $button('create', 'Publier', 'Publier cette partition ? Elle sera ' . $newLabel . '.', 'primary')
         : $button('replace', 'Remplacer la fiche du site', 'Remplacer le contenu de la fiche ? '
             . 'La version actuelle reste dans l’historique.', $target['declared'] ? 'primary' : '')
           . $button('create', 'Garder les deux', 'Publier une deuxième partition ? Elle sera ' . $newLabel . '.');
 
+    $restart = 'Relancer l’analyse ? Vos corrections du brouillon seront perdues.';
+    // Téléphone : les deux décisions restent en bas de l'écran.
+    $mobile = '<div class="pied app-only"><button type="button" class="non" data-feuille="refus">Refuser</button>'
+        . '<button type="button" class="primary" data-clic="#review-form [value=' . ($song === null ? 'create' : 'replace') . ']">'
+        . ($song === null ? 'Publier' : 'Remplacer') . '</button></div>'
+        . '<dialog class="feuille app-only" id="refus" aria-labelledby="refus-titre"><h2 id="refus-titre">Refuser ce dépôt</h2>'
+        . '<form method="post" action="/deposits/' . $id . '/relecture">' . csrf_field()
+        . '<label>Motif, visible par ' . e($deposit['depositor']) . ' <input name="reason" required maxlength="1000"></label>'
+        . '<button name="action" value="refuse" class="danger-btn">Refuser le dépôt</button></form></dialog>';
+
     layout('Relire « ' . $deposit['title'] . ' »', '<div class="review">'
-        . '<p><a href="/deposits">← Dépôts</a></p><h1>' . e($deposit['title']) . ' — ' . e($deposit['author']) . '</h1>'
+        . '<p class="hors-app"><a href="/deposits">← Dépôts</a></p><h1>' . e($deposit['title']) . ' — ' . e($deposit['author']) . '</h1>'
         . '<p><span class="badge' . ($public ? '' : ' badge-private') . '">' . ($public ? 'Publique' : 'Privée') . '</span> '
         . ($song === null ? '' : '<span class="badge">' . ($target['declared'] ? 'Mise à jour déclarée' : 'Doublon probable') . '</span> ')
         . '<span class="muted">Déposé par ' . e($deposit['depositor']) . '. Rien n’est publié sans votre décision.</span></p>'
@@ -407,8 +417,10 @@ function review_page(array $user, array $deposit, ?array $values = null, ?string
             . 'à reporter sur la fiche après publication si besoin.</p>'
             . $list(array_map(fn($k, $v) => $k . ' : <strong>' . e((string)$v) . '</strong>',
                 array_keys($extra), $extra), 'review-extra'))
-        . '<div class="review-columns"><section><h2>Original</h2>' . $original . '</section>'
-        . '<section><h2>Brouillon</h2><form method="post" id="review-form" action="/deposits/' . $id . '/relecture">' . csrf_field()
+        . app_segments_html(['partie-brouillon' => 'Brouillon', 'partie-original' => 'Original',
+            'partie-apercu' => $song === null ? 'Aperçu' : 'Comparer'], 'Partie du dépôt')
+        . '<div class="review-columns"><section id="partie-original" class="partie-cachee"><h2>Original</h2>' . $original . '</section>'
+        . '<section id="partie-brouillon"><h2>Brouillon</h2><form method="post" id="review-form" action="/deposits/' . $id . '/relecture">' . csrf_field()
         . '<input type="hidden" name="revision" value="' . (int)$revision . '">'
         . ($song === null ? '' : '<input type="hidden" name="target_uuid" value="' . e($song['uuid']) . '">'
             . '<input type="hidden" name="target_revision" value="' . e($song['revision']) . '">')
@@ -427,20 +439,27 @@ function review_page(array $user, array $deposit, ?array $values = null, ?string
         . ($values['tablature'] === '' ? 2 : 10) . '" wrap="off" spellcheck="false">' . "\n"
         . e($values['tablature']) . '</textarea></label>'
         . '<p class="actions"><button name="action" value="save">Enregistrer et voir l’aperçu</button></p>'
-        . '<h2>Décision</h2><p class="actions">' . $decisions . '</p></form>'
-        . '<form method="post" action="/deposits/' . $id . '/relecture"'
-        . ' onsubmit="return confirm(\'Refuser ce dépôt ? Le déposant verra le motif.\')">' . csrf_field()
+        . '<h2 class="hors-app">Décision</h2><p class="actions hors-app">' . $decisions . '</p></form>'
+        . '<form method="post" class="hors-app" action="/deposits/' . $id . '/relecture"'
+        . app_confirm_attr('Refuser ce dépôt ? Le déposant verra le motif.') . '>' . csrf_field()
         . '<label>' . ($song === null ? 'Motif du refus' : 'Garder la fiche actuelle et refuser le dépôt : motif')
         . ' <input name="reason" required maxlength="1000"></label>'
         . '<button name="action" value="refuse">Refuser</button></form>'
-        . '<form method="post" action="/deposits/' . $id . '/relecture"'
-        . ' onsubmit="return confirm(\'Relancer l’analyse ? Vos corrections du brouillon seront perdues.\')">'
+        . '<form method="post" class="hors-app" action="/deposits/' . $id . '/relecture"'
+        . app_confirm_attr($restart) . '>'
         . csrf_field() . '<button name="action" value="analyse">Relancer l’analyse du fichier</button></form></section></div>'
-        . '<div class="' . ($song === null ? '' : 'review-columns') . '">'
+        . '<div id="partie-apercu" class="partie-cachee' . ($song === null ? '' : ' review-columns') . '">'
         . '<section id="apercu"><h2>Aperçu du brouillon enregistré</h2><div class="sheet">' . render_lyrics($draft['lyrics']) . '</div></section>'
         . ($song === null ? '' : '<section><h2>Fiche actuelle du site</h2>' . review_differences($draft, $song)
             . '<div class="sheet">' . render_lyrics($song['lyrics']) . '</div></section>')
-        . '</div></div>', $user);
+        . '</div>' . $mobile . '</div>', $user, ['titre' => 'Relire', 'retour' => '/deposits', 'modale' => true,
+            'actions' => app_menu_button('actions-relecture', 'Relecture', [
+                $song === null ? null : ['icone' => 'plus', 'nom' => 'Garder les deux', 'sous' => 'Publier une deuxième partition',
+                    'clic' => '#review-form [value=create]'],
+                ['icone' => 'horloge', 'nom' => 'Relancer l’analyse', 'sous' => 'Les corrections du brouillon seront perdues',
+                 'post' => '/deposits/' . $id . '/relecture', 'champs' => ['action' => 'analyse'], 'confirm' => $restart],
+                ['icone' => 'pdf', 'nom' => 'Télécharger l’original', 'url' => $file],
+            ])]);
 }
 
 /** Informations que le remplacement changerait, une ligne par champ. */

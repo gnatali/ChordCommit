@@ -59,7 +59,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . e($song['title']) . ' — Jouer</title>'
-       . '<link rel="stylesheet" href="/assets/style.css?v=74">'
+       . '<link rel="stylesheet" href="/assets/style.css?v=75">'
        . '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"></head><body class="play">'
        . '<header class="play-head"><div class="play-title"><strong>' . e($song['title']) . '</strong> '
        . '<span class="muted">' . e($song['author'] ?? '') . '</span></div>'
@@ -119,11 +119,11 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<button id="tempo-up" class="play-icon-btn" type="button" aria-label="Tempo du métronome plus rapide" title="Tempo +">+</button>'
        . '</div>'
        . '</footer>' . $setList
-       . '<script src="/assets/play-setting.js?v=74"></script>'
-       . '<script src="/assets/play-text-size.js?v=74"></script>'
-       . '<script src="/assets/play-capo.js?v=74"></script>'
-       . '<script src="/assets/play-notes.js?v=74"></script>'
-       . '<script src="/assets/play.js?v=74"></script></body></html>';
+       . '<script src="/assets/play-setting.js?v=75"></script>'
+       . '<script src="/assets/play-text-size.js?v=75"></script>'
+       . '<script src="/assets/play-capo.js?v=75"></script>'
+       . '<script src="/assets/play-notes.js?v=75"></script>'
+       . '<script src="/assets/play.js?v=75"></script></body></html>';
     exit;
 }
 

@@ -75,12 +75,12 @@ function deposit_visibility_field(): string
         . hint_html('Visibilité après publication',
             'Privée par défaut : seul vous (et l’administrateur qui relit) '
             . 'verrez la partition. Vous pourrez la rendre publique ensuite depuis sa fiche.')
-        . '</legend>'
+        . '</legend><div class="choix">'
         . '<label class="check"><input type="radio" name="visibility" value="private" checked> '
         . 'Privée (moi seul)</label>'
         . '<label class="check"><input type="radio" name="visibility" value="public"> '
         . 'Publique (tout le groupe)</label>'
-        . '</fieldset>';
+        . '</div></fieldset>';
 }
 
 /** Saisie des formulaires de dépôt, sans le fichier. */

@@ -16,15 +16,21 @@ if ($path === '/songs/trash' && $method === 'GET') {
     foreach ($st->fetchAll() as $s) {
         $infos = array_filter([(string)$s['author'], $isAdmin ? (string)$s['owner_name'] : '',
             'supprimée le ' . date('d/m/Y', strtotime($s['deleted_at']))]);
-        $rows .= '<li><strong>' . e($s['title']) . '</strong> <span class="muted">' . e(implode(' · ', $infos)) . '</span>'
+        $purge = 'Effacer définitivement « ' . $s['title'] . ' », son historique et ses fichiers ? Impossible à annuler.';
+        $rows .= '<li><div class="hors-app"><strong>' . e($s['title']) . '</strong> <span class="muted">' . e(implode(' · ', $infos)) . '</span>'
             . '<div class="actions compact">' . song_trash_button($s['uuid'], 'untrash', 'Restaurer', 'small')
-            . ($isAdmin ? ' ' . song_trash_button($s['uuid'], 'purge', 'Supprimer définitivement', 'small danger-btn',
-                'Effacer définitivement « ' . $s['title'] . ' », son historique et ses fichiers ? Impossible à annuler.') : '')
-            . '</div></li>';
+            . ($isAdmin ? ' ' . song_trash_button($s['uuid'], 'purge', 'Supprimer définitivement', 'small danger-btn', $purge) : '')
+            . '</div></div>'
+            . app_row_html('', $s['title'], implode(' · ', $infos), app_menu_button('corbeille-' . $s['uuid'], $s['title'], [
+                ['icone' => 'retour', 'nom' => 'Restaurer', 'sous' => 'Avec son historique et sa place dans les sets',
+                 'post' => '/songs/' . $s['uuid'] . '/untrash'],
+                $isAdmin ? ['icone' => 'jeter', 'nom' => 'Supprimer définitivement', 'sous' => 'Impossible à annuler', 'danger' => true,
+                 'post' => '/songs/' . $s['uuid'] . '/purge', 'confirm' => $purge] : null,
+            ], 'Actions pour ' . $s['title'])) . '</li>';
     }
     layout('Corbeille', '<p class="set-back"><a href="/songs">‹ Partitions</a></p><h1>Corbeille</h1>'
         . '<p class="muted">Une partition restaurée retrouve ses paroles, son historique, ses fichiers et sa place dans les sets.</p>'
-        . '<ul class="songs">' . ($rows ?: '<li class="muted">La corbeille est vide.</li>') . '</ul>', $user);
+        . '<ul class="songs">' . ($rows ?: '<li class="muted">La corbeille est vide.</li>') . '</ul>', $user, ['retour' => '/songs']);
     exit;
 }
 
@@ -56,7 +62,8 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/trash$#', $path, $m) && in_array($metho
             . ($sets['hidden'] > 0 ? '<p>Elle figure aussi dans le set privé d’un autre musicien, qui ne pourra plus la jouer.</p>' : '')
             . '<div class="actions">' . song_trash_button($song['uuid'], 'trash', 'Mettre à la corbeille', 'danger-btn') . ' ' . $back . '</div>';
     }
-    layout('Supprimer ' . $song['title'], '<h1>Supprimer « ' . e($song['title']) . "\u{00a0}»\u{00a0}?</h1>" . $body, $user);
+    layout('Supprimer ' . $song['title'], '<h1>Supprimer « ' . e($song['title']) . "\u{00a0}»\u{00a0}?</h1>" . $body, $user,
+        ['titre' => 'Supprimer', 'retour' => '/songs/' . $song['uuid']]);
     exit;
 }
 

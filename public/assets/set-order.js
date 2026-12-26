@@ -275,8 +275,9 @@
   }
   function defiler() {
     if (!glisse || !glisse.actif) return;
-    var nav = document.querySelector('nav'); // reste collé en haut de l'écran
-    var haut = (nav ? nav.getBoundingClientRect().bottom : 0) + 40;
+    // Barre collée en haut de l'écran : menu, ou barre de titre sur téléphone.
+    var haut = 40 + Math.max.apply(null, [].map.call(document.querySelectorAll('nav.hors-app, #barre'),
+      function (b) { return b.getBoundingClientRect().bottom; }).concat(0));
     var bas = window.innerHeight - 90, pas = 0;
     if (glisse.y < haut) pas = -(haut - glisse.y) / 6;
     else if (glisse.y > bas) pas = (glisse.y - bas) / 6;

@@ -127,6 +127,7 @@ if ($path === '/songs' && $method === 'GET') {
     $anchored = [];
     $currentYear = false; // false = pas encore d'en-tête (tri année)
     foreach ($songs as $s) {
+        $header = '';
         if ($sort === 'year_desc' || $sort === 'year_asc') {
             $yearGroup = $s['added_year'] !== null ? (int)$s['added_year'] : null;
             if ($yearGroup !== $currentYear) {
@@ -142,6 +143,7 @@ if ($path === '/songs' && $method === 'GET') {
                 $anchored[$letter] = true;
                 $anchorAttr = ' id="' . ($letter === '#' ? 'lettre-autre' : 'lettre-' . $letter) . '"';
                 $classes .= ' song-anchor';
+                $header = '<li class="lettre app-only" aria-hidden="true">' . $letter . '</li>';
             }
         }
         // Ni tonalité ni tiret dans la liste (décision du 20/12/2026) :
@@ -151,25 +153,51 @@ if ($path === '/songs' && $method === 'GET') {
             $s['duration_seconds'] !== null ? fmt_duration((int)$s['duration_seconds']) : '',
             $s['added_year'] ? (string)(int)$s['added_year'] : '',
         ]);
-        $rows .= '<li' . $anchorAttr . ' class="' . $classes . '">'
+        $rows .= $header . '<li' . $anchorAttr . ' class="' . $classes . '" data-cherche="'
+               . e($s['title'] . ' ' . $s['author']) . '">'
                . '<a class="song-title" href="/songs/' . e($s['uuid']) . '">' . e($s['title']) . '</a> '
                . song_visibility_badge($s, $user)
                . ($meta !== [] ? ' <span class="song-meta muted">' . e(implode(' · ', $meta)) . '</span>' : '')
-               . '</li>';
+               . '<span class="s app-only">' . e(trim($s['author'] ?? '')) . '</span>'
+               . '<span class="f app-only">' . ($s['duration_seconds'] !== null ? fmt_duration((int)$s['duration_seconds']) : '')
+               . '</span></li>';
     }
     $sortOptions = implode('', array_map(
         fn($k, $label) => '<option value="' . $k . '"' . ($k === $sort ? ' selected' : '')
                         . '>' . e($label) . '</option>',
         array_keys($sorts), $sorts));
-    layout('Partitions', '<h1>Partitions</h1>'
-        . '<p class="actions"><a class="button primary" href="/songs/new">'
+    // Téléphone : recherche en direct, puces et tri en feuille du bas.
+    $link = function (array $change) use ($q, $year, $view, $sort): string {
+        $query = array_filter(array_merge(['q' => $q, 'year' => (string)$year, 'view' => $view, 'sort' => $sort], $change),
+            fn($v, $k) => $v !== (['view' => 'all', 'sort' => 'title_asc'][$k] ?? ''), ARRAY_FILTER_USE_BOTH);
+        return '/songs' . ($query !== [] ? '?' . http_build_query($query) : '');
+    };
+    $chips = '';
+    foreach (['all' => 'Toutes', 'mine' => 'Mes partitions', 'public' => 'Publiques'] as $k => $label) {
+        $chips .= '<a href="' . e($link(['view' => $k])) . '"' . ($k === $view ? ' aria-current="true"' : '') . '>' . $label . '</a>';
+    }
+    foreach (['q' => $q !== '' ? '« ' . $q . ' »' : '', 'year' => $year !== '' ? 'Répertoire ' . $year : ''] as $k => $label) {
+        $chips .= $label === '' ? '' : '<a href="' . e($link([$k => ''])) . '" aria-label="Retirer le filtre ' . e($label) . '">'
+            . e($label) . app_icon('croix') . '</a>';
+    }
+    $mobileSearch = '<form method="get" action="/songs" class="ligne-cherche app-only" role="search">'
+        . '<input type="hidden" name="view" value="' . $view . '"><input type="hidden" name="sort" value="' . $sort . '">'
+        . '<label class="cherche">' . app_icon('loupe') . '<input type="search" name="q" placeholder="Titre ou auteur" aria-label="Rechercher"'
+        // Liste déjà réduite par le serveur : la recherche repart de la liste entière, à l'envoi.
+        . ($q === '' ? ' data-filtre="#partitions"' : '') . ' value="' . e($q) . '"></label>'
+        . app_icon_button('tri', 'Trier', null, 'data-feuille="tri"') . '</form>'
+        . app_sheet_html('tri', 'Trier par', array_map(fn($k, $label) => ['icone' => $k === $sort ? 'coche' : 'tri',
+            'nom' => $label, 'url' => $link(['sort' => $k]), 'actif' => $k === $sort], array_keys($sorts), $sorts))
+        . '<div class="puces app-only">' . $chips . '</div>';
+    layout('Partitions', '<h1>Partitions</h1>' . $mobileSearch
+        . '<p class="actions hors-app"><a class="button primary" href="/songs/new">'
         . 'Créer une partition sans fichier</a> '
         . hint_html('Créer une partition sans fichier',
             'Crée une fiche vide, privée par défaut, puis ouvre l’éditeur '
             . 'pour saisir les paroles et placer les accords mot à mot. '
             . 'Pour partir d’un PDF ou DOCX, utilisez plutôt les dépôts.')
         . ' <a class="button" href="/songs/trash">Corbeille</a></p>'
-        . '<form method="get" action="/songs" class="filters' . ($alphaIndex !== '' ? ' filters-indexed' : '') . '">' 
+        . '<form method="get" action="/songs" class="hors-app filters' . ($alphaIndex !== '' ? ' filters-indexed' : '') . '">' 
         . '<input name="q" placeholder="Titre ou auteur" value="' . e($q) . '">'
         . '<input name="year" placeholder="Année" size="5" value="' . e($year) . '">'
         . '<label class="sort-label">Voir <select name="view" onchange="this.form.submit()">'
@@ -181,8 +209,9 @@ if ($path === '/songs' && $method === 'GET') {
         . $sortOptions . '</select></label>'
         . '<button>Filtrer</button></form>'
         . $alphaIndex
-        . '<ul class="songs' . ($alphaIndex !== '' ? ' songs-indexed' : '') . '">'
-        . ($rows ?: '<li class="muted">Aucune partition pour le moment — créez-en une sans fichier ou déposez un PDF/DOCX !</li>') . '</ul>', $user);
+        . '<ul id="partitions" class="songs' . ($alphaIndex !== '' ? ' songs-indexed' : '') . '">'
+        . ($rows ?: '<li class="muted">Aucune partition pour le moment — créez-en une sans fichier ou déposez un PDF/DOCX !</li>') . '</ul>'
+        . app_add_song_html($user), $user, ['actions' => app_icon_button('jeter', 'Corbeille', '/songs/trash')]);
     exit;
 }
 
@@ -240,7 +269,8 @@ if ($path === '/songs/new') {
                     . '<form method="post" action="/songs/new">' . csrf_field() . $hidden
                     . '<input type="hidden" name="confirm_similar" value="1">'
                     . '<button class="primary">Créer quand même et ouvrir l’éditeur</button></form>'
-                    . '<p><a href="/songs">Annuler</a></p>', $user);
+                    . '<p class="hors-app"><a href="/songs">Annuler</a></p>', $user,
+                    ['titre' => 'Nouvelle partition', 'retour' => '/songs', 'modale' => true]);
                 exit;
             }
             $uuid = new_song_uuid();
@@ -316,14 +346,15 @@ if ($path === '/songs/new') {
         . hint_html('Visibilité',
             'Privée par défaut : seul vous (et l’administrateur) verrez la partition. '
             . 'Vous pourrez la rendre publique ensuite depuis sa fiche.')
-        . '</legend>'
+        . '</legend><div class="choix">'
         . '<label class="check"><input type="radio" name="visibility" value="private"'
         . ($values['visibility'] === 'private' ? ' checked' : '') . '> Privée (moi seul)</label>'
         . '<label class="check"><input type="radio" name="visibility" value="public"'
         . ($values['visibility'] === 'public' ? ' checked' : '') . '> Publique (tout le groupe)</label>'
-        . '</fieldset>'
-        . '<button class="primary">Créer et ouvrir l’éditeur</button></form>'
-        . '<p><a href="/songs">Retour à la liste</a></p>', $user);
+        . '</div></fieldset>'
+        . '<div class="pied"><button class="primary">Créer et ouvrir l’éditeur</button></div></form>'
+        . '<p class="hors-app"><a href="/songs">Retour à la liste</a></p>', $user,
+        ['titre' => 'Nouvelle partition', 'retour' => '/songs', 'modale' => true, 'classe' => 'sans-h1']);
     exit;
 }
 
@@ -361,7 +392,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})$#', $path, $m) && $method === 'GET') {
         || (int)($song['owner_member_id'] ?? 0) === (int)$user['member_id'];
     $visibilityBox = '';
     if ($canToggle) {
-        $visibilityBox = '<section class="annot-section"><h3>Visibilité '
+        $visibilityBox = '<section class="annot-section en-dernier"><h3>Visibilité '
             . hint_html('Visibilité',
                 'Une partition privée n’est visible que par son propriétaire '
                 . 'et l’administrateur ; une partition publique est visible '
@@ -374,20 +405,18 @@ if (preg_match('#^/songs/([0-9a-f-]{36})$#', $path, $m) && $method === 'GET') {
                   . ' et l’administrateur.'
                 : 'Partition <strong>publique</strong> : visible par tout le groupe.') . '</p>'
             . '<form method="post" action="/songs/' . e($song['uuid']) . '/visibility"'
-            . ' onsubmit="return confirm(\''
-            . ($isPrivate ? 'Rendre cette partition publique pour tout le groupe ?'
-                          : 'Rendre cette partition privée ? Les autres membres ne la verront plus.')
-            . '\')">' . csrf_field()
+            . app_confirm_attr($isPrivate ? 'Rendre cette partition publique pour tout le groupe ?'
+                : 'Rendre cette partition privée ? Les autres membres ne la verront plus.') . '>' . csrf_field()
             . '<input type="hidden" name="visibility" value="' . ($isPrivate ? 'public' : 'private') . '">'
             . '<button>' . ($isPrivate ? 'Rendre publique' : 'Rendre privée') . '</button></form></section>';
     }
     $body = '<h1>' . e($song['title']) . '</h1><p class="muted">' . e($song['author'] ?? '') . '</p>'
         . '<p>' . song_visibility_badge($song, $user)
-        . ($song['song_key'] ? '<span class="badge">Tonalité ' . e(transpose_chord($song['song_key'], $transpose, $song['song_key'])) . '</span> ' : '')
+        . ($song['song_key'] ? '<span class="badge" data-transpose>Tonalité ' . e(transpose_chord($song['song_key'], $transpose, $song['song_key'])) . '</span> ' : '')
         . ($song['capo'] !== null ? '<span class="badge">Capo ' . (int)$song['capo'] . '</span> ' : '')
         . ($song['tempo'] ? '<span class="badge">' . (int)$song['tempo'] . ' bpm</span> ' : '')
         . ($group['duration_seconds'] !== null ? '<span class="badge">Durée ' . fmt_duration((int)$group['duration_seconds']) . '</span>' : '') . '</p>'
-        . '<p class="actions"><a class="button primary" href="/songs/' . e($song['uuid']) . '/play">Jouer (plein écran)</a> '
+        . '<p class="actions hors-app"><a class="button primary" href="/songs/' . e($song['uuid']) . '/play">Jouer (plein écran)</a> '
         . '<a class="button" href="/songs/' . e($song['uuid']) . '/pdf">Export PDF</a>'
         . ($canToggle
             ? ' <a class="button" href="/songs/' . e($song['uuid']) . '/edit">Éditer</a>'
@@ -396,16 +425,24 @@ if (preg_match('#^/songs/([0-9a-f-]{36})$#', $path, $m) && $method === 'GET') {
             : '')
         . ($song['video_url'] ? ' <a class="button" href="' . e($song['video_url']) . '" target="_blank" rel="noopener">Vidéo</a>' : '')
         . '</p>'
-        . '<form method="get" class="transpose"><label for="transpose">Transposer</label>'
+        . app_segments_html(['partie-morceau' => 'Partition', 'partie-groupe' => 'Dans le groupe'], 'Partie de la fiche')
+        . '<div id="partie-morceau">'
+        . '<form method="get" class="transpose hors-app"><label for="transpose">Transposer</label>'
         . '<input id="transpose" type="number" name="transpose" value="' . $transpose . '" min="-11" max="11">'
         . '<button>Appliquer</button></form>'
+        . '<div data-transpose>'
+        . '<div class="pas app-only"><span>Transposer</span>'
+        . '<a href="?transpose=' . max(-11, $transpose - 1) . '" aria-label="Un demi-ton plus bas">−</a>'
+        . '<b aria-live="polite">' . ($transpose > 0 ? '+' : '') . $transpose . '</b>'
+        . '<a href="?transpose=' . min(11, $transpose + 1) . '" aria-label="Un demi-ton plus haut">+</a></div>'
         . chords_box_html(transpose_lyrics($song['lyrics'] ?? '', $transpose, $song['song_key']),
             $song['uuid'], false, false, $transpose)
-        . '<div class="sheet">' . render_lyrics(transpose_lyrics($song['lyrics'] ?? '', $transpose, $song['song_key'])) . '</div>'
+        . '<div class="sheet">' . render_lyrics(transpose_lyrics($song['lyrics'] ?? '', $transpose, $song['song_key'])) . '</div></div>'
         . ($song['tablature'] ? '<h2>Tablature</h2><pre>' . e($song['tablature']) . '</pre>' : '')
         . ($fileLinks ? '<h2>Fichiers joints</h2><ul>' . $fileLinks . '</ul>' : '')
+        . '</div><div id="partie-groupe" class="partie-cachee">'
         . ($canToggle
-            ? '<section class="annot-section collapsible-block">'
+            ? '<section class="annot-section collapsible-block en-dernier">'
               . '<div class="block-head"><h3>Mettre à jour depuis un fichier</h3>'
               . hint_html('Mettre à jour depuis un fichier',
                   'Chargez un PDF ou DOCX : il part en dépôt, déclaré comme mise à jour '
@@ -433,7 +470,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})$#', $path, $m) && $method === 'GET') {
               . '<button class="primary">Déposer pour relecture</button></form></div></section>'
             : '')
         . $visibilityBox
-        . '<h2>Annotations du groupe '
+        . '<h2 class="hors-app">Annotations du groupe '
         . hint_html('Annotations du groupe',
             ($isPrivate
                 ? 'Partition privée : ces informations ne sont visibles que par son propriétaire et l’administrateur.'
@@ -537,8 +574,18 @@ if (preg_match('#^/songs/([0-9a-f-]{36})$#', $path, $m) && $method === 'GET') {
         . 'if(n)n.hidden=count>0;'
         . 'if(b&&m.selectedIndex>=0)b.textContent="Définir la variante de "+m.options[m.selectedIndex].text;}'
         . 'if(m){m.addEventListener("change",maj);maj();}})();</script>'
-        . '</div></section>';
-    layout($song['title'], $body, $user);
+        . '</div></section></div>'
+        . '<div class="pied app-only"><a class="button primary" href="/songs/' . e($song['uuid']) . '/play">'
+        . app_icon('joue') . 'Jouer</a></div>';
+    $url = '/songs/' . $song['uuid'];
+    layout($song['title'], $body, $user, ['retour' => '/songs', 'actions' =>
+        ($canToggle ? app_icon_button('crayon', 'Éditer', $url . '/edit') : '')
+        . app_menu_button('actions-fiche', $song['title'], [
+            ['icone' => 'pdf', 'nom' => 'Exporter en PDF', 'url' => $url . '/pdf'],
+            $song['video_url'] ? ['icone' => 'joue', 'nom' => 'Voir la vidéo', 'url' => $song['video_url'], 'externe' => true] : null,
+            $canToggle ? ['icone' => 'horloge', 'nom' => 'Historique', 'sous' => 'Revenir à une version d’avant', 'url' => $url . '/versions'] : null,
+            $canToggle ? ['icone' => 'jeter', 'nom' => 'Mettre à la corbeille', 'url' => $url . '/trash', 'danger' => true] : null,
+        ])]);
     exit;
 }
 
@@ -637,7 +684,8 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/(annotations|config)$#', $path, $m) && 
                 . '<form method="post" action="/songs/' . e($song['uuid']) . '/annotations">' . csrf_field() . $hidden
                 . edit_merge_html($merge['base'], $merge['conflicts'], $merge['values'])
                 . '<p class="actions"><button class="primary">Enregistrer</button> '
-                . '<a class="button" href="/songs/' . e($song['uuid']) . '">Annuler</a></p></form>', $user);
+                . '<a class="button" href="/songs/' . e($song['uuid']) . '">Annuler</a></p></form>', $user,
+                ['retour' => '/songs/' . $song['uuid'], 'modale' => true]);
             exit;
         }
         journal((int)$user['id'], 'annotation.update', 'song', $song['uuid'],
@@ -725,7 +773,8 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/visibility$#', $path, $m) && $method ==
                 . '<input type="hidden" name="visibility" value="public">'
                 . '<input type="hidden" name="confirm_similar" value="1">'
                 . '<button class="primary">Rendre publique quand même</button></form>'
-                . '<p><a href="/songs/' . e($song['uuid']) . '">Annuler</a></p>', $user);
+                . '<p class="hors-app"><a href="/songs/' . e($song['uuid']) . '">Annuler</a></p>', $user,
+                ['titre' => 'Rendre publique', 'retour' => '/songs/' . $song['uuid'], 'modale' => true]);
             exit;
         }
     }

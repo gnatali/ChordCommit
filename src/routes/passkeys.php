@@ -268,6 +268,6 @@ if ($path === '/welcome-passkey' && $method === 'GET') {
         . 'msg.textContent="Clé créée ! À la prochaine connexion, touche « Se connecter avec une clé d’accès ».";'
         . 'setTimeout(function(){location.href="/songs";},1200);'
         . '}catch(e){pkReport(' . json_encode(csrf_token()) . ',"register",e);msg.textContent=pkError(e)+" Tu peux aussi cliquer sur « Plus tard ».";btn.disabled=false;}});' . '}catch(e){if(msg)msg.textContent="Erreur d’initialisation de la clé d’accès ("+((e&&e.name)||"Erreur")+"). Clique sur « Plus tard », tu pourras la créer depuis Mon profil.";}})();</script>';
-    layout('Bienvenue', $body, $user);
+    layout('Bienvenue', $body, $user, ['modale' => true, 'classe' => 'bienvenue']);
     exit;
 }

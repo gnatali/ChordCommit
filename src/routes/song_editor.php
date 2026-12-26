@@ -206,18 +206,20 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/versions$#', $path, $m) && $method === 
     $st->execute([$song['uuid']]);
     $rows = $st->fetchAll();
     $items = '';
+    $restoreConfirm = 'Restaurer cette version ? Le contenu actuel sera lui aussi conservé dans l’historique.';
     foreach ($rows as $r) {
         $when = date('d/m/Y à H:i', strtotime((string)$r['created_at']));
-        $items .= '<li><strong>Version du ' . e($when) . '</strong> — contenu d’avant '
+        $items .= '<li><div class="hors-app"><strong>Version du ' . e($when) . '</strong> — contenu d’avant '
             . 'l’enregistrement de ' . e($r['editor_name'] ?? 'un membre')
             . ' <span class="muted">(' . e($r['title']) . ')</span>'
             . '<p class="actions"><a class="button" href="/songs/' . e($song['uuid'])
             . '/versions/' . (int)$r['id'] . '">Voir cette version</a> '
             . '<form method="post" class="inline" action="/songs/' . e($song['uuid'])
-            . '/versions/' . (int)$r['id'] . '/restore" '
-            . 'onsubmit="return confirm(\'Restaurer cette version ? Le contenu actuel '
-            . 'sera lui aussi conservé dans l’historique.\')">'
-            . csrf_field() . '<button>Restaurer</button></form></p></li>';
+            . '/versions/' . (int)$r['id'] . '/restore"' . app_confirm_attr(
+                $restoreConfirm) . '>'
+            . csrf_field() . '<button>Restaurer</button></form></p></div>'
+            . app_row_html(app_badge_icon('horloge'), $when, 'Avant l’enregistrement de ' . ($r['editor_name'] ?? 'un membre'),
+                app_icon('suite'), '/songs/' . $song['uuid'] . '/versions/' . (int)$r['id']) . '</li>';
     }
     layout('Historique — ' . $song['title'],
         '<h1>Historique : ' . e($song['title']) . ' '
@@ -230,8 +232,8 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/versions$#', $path, $m) && $method === 
             ? '<p>Aucune version pour le moment : l’historique commencera au premier '
               . 'enregistrement depuis l’éditeur.</p>'
             : '<ul class="songs">' . $items . '</ul>')
-        . '<p><a href="/songs/' . e($song['uuid']) . '">Retour à la fiche</a></p>',
-        $user);
+        . '<p class="hors-app"><a href="/songs/' . e($song['uuid']) . '">Retour à la fiche</a></p>',
+        $user, ['titre' => 'Historique', 'retour' => '/songs/' . $song['uuid']]);
     exit;
 }
 
@@ -265,14 +267,13 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/versions/(\d+)$#', $path, $m) && $metho
         . '<div class="sheet">' . render_lyrics((string)($r['lyrics'] ?? '')) . '</div>'
         . (!empty($r['tablature'])
             ? '<h2>Tablature</h2><pre>' . e($r['tablature']) . '</pre>' : '')
-        . '<p class="actions"><form method="post" class="inline" action="/songs/'
-        . e($song['uuid']) . '/versions/' . (int)$r['id'] . '/restore" '
-        . 'onsubmit="return confirm(\'Restaurer cette version ? Le contenu actuel '
-        . 'sera lui aussi conservé dans l’historique.\')">'
+        . '<div class="pied pied-version"><form method="post" class="inline" action="/songs/'
+        . e($song['uuid']) . '/versions/' . (int)$r['id'] . '/restore"'
+        . app_confirm_attr('Restaurer cette version ? Le contenu actuel sera lui aussi conservé dans l’historique.') . '>'
         . csrf_field() . '<button class="primary">Restaurer cette version</button></form> '
-        . '<a class="button" href="/songs/' . e($song['uuid']) . '/versions">Historique</a> '
-        . '<a class="button" href="/songs/' . e($song['uuid']) . '">Fiche actuelle</a></p>',
-        $user);
+        . '<a class="button hors-app" href="/songs/' . e($song['uuid']) . '/versions">Historique</a> '
+        . '<a class="button hors-app" href="/songs/' . e($song['uuid']) . '">Fiche actuelle</a></div>',
+        $user, ['titre' => 'Version du ' . $when, 'retour' => '/songs/' . $song['uuid'] . '/versions']);
     exit;
 }
 
