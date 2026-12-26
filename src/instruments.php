@@ -84,3 +84,76 @@ function instrument_badge_html(array $song): string
     $instrument = song_instrument($song);
     return $instrument === 'guitar' ? '' : '<span class="badge badge-instrument">' . e(INSTRUMENTS[$instrument]['label']) . '</span> ';
 }
+
+/** Instrument qu'un membre a choisi d'afficher pour un morceau, sinon celui de la partition. */
+function shown_instrument(int $memberId, array $song): string
+{
+    $st = db()->prepare('SELECT instrument FROM partitions_member_instruments WHERE member_id = ? AND song_uuid = ?');
+    $st->execute([$memberId, $song['uuid']]);
+    $choice = $st->fetchColumn();
+    return $choice === false ? song_instrument($song) : instrument_name($choice);
+}
+
+/** Instrument de la partition : rien à retenir, l'affichage la suivra si elle en change. */
+function save_shown_instrument(int $memberId, array $song, string $instrument): void
+{
+    db()->prepare('DELETE FROM partitions_member_instruments WHERE member_id = ? AND song_uuid = ?')
+        ->execute([$memberId, $song['uuid']]);
+    if ($instrument !== song_instrument($song)) {
+        db()->prepare('INSERT INTO partitions_member_instruments (member_id, song_uuid, instrument, updated_at) VALUES (?,?,?,?)')
+            ->execute([$memberId, $song['uuid'], $instrument, now()]);
+    }
+}
+
+/**
+ * Capo de départ d'un instrument. Le capo écrit (partition ou set) est celui
+ * de l'instrument de la partition ; l'autre part sans capo et joue les
+ * accords qui s'entendent.
+ */
+function instrument_capo(array $song, string $instrument, int $writtenCapo): int
+{
+    return $instrument === song_instrument($song) ? $writtenCapo : 0;
+}
+
+/** Bouton de l'en-tête du mode Jouer et choix de l'instrument qu'il ouvre (play-capo.js). */
+function instrument_button_html(array $song, int $itemId, int $sounding, int $writtenCapo, int $memberId, string $shown): string
+{
+    $rows = '';
+    foreach (INSTRUMENTS as $name => $i) {
+        $capo = member_capo($memberId, $song['uuid'], $itemId, $name) ?? instrument_capo($song, $name, $writtenCapo);
+        $chords = editor_song_chords(transpose_lyrics((string)$song['lyrics'], $sounding - $capo, $song['song_key']));
+        $rows .= '<li><button type="submit" name="instrument" value="' . $name . '"'
+            . ($name === $shown ? ' aria-current="true"' : '') . '><span class="t"><strong>' . e($i['label']) . '</strong> '
+            . ($name === song_instrument($song) ? '<small class="badge">instrument de la partition</small>' : '')
+            . '<br>' . ($capo === 0 ? 'Sans capo' : 'Capo ' . $capo) . ($chords === [] ? '' : ' : ' . e(implode(' ', $chords)))
+            . '</span></button></li>';
+    }
+    return '<button id="instrument-btn" class="badge' . ($shown !== song_instrument($song) ? ' mine' : '') . '" type="button"'
+        . ' data-choice="instrument-dialog" aria-haspopup="dialog" title="Choisir mon instrument">'
+        . e(INSTRUMENTS[$shown]['label']) . ' <span aria-hidden="true">▾</span></button>'
+        . '<dialog id="instrument-dialog" class="play-list play-choice" aria-labelledby="instrument-title">'
+        . '<div class="play-list-head"><h2 id="instrument-title">Mon instrument</h2>'
+        . '<button class="play-icon-btn choice-close" type="button" aria-label="Fermer">✕</button></div>'
+        . '<form class="play-list-body" method="post" action="/songs/' . e($song['uuid']) . '/instrument"'
+        . ' data-error="Instrument non enregistré : vérifiez le réseau, puis réessayez.">' . csrf_field()
+        . '<input type="hidden" name="item" value="' . $itemId . '">'
+        . '<p class="muted">Les diagrammes et les accords s’adaptent pour que le morceau sonne pareil avec le groupe. '
+        . 'Ce choix n’est que pour vous, pour ce morceau.</p>'
+        . '<p class="flash flash-error" role="alert" hidden></p><ol>' . $rows . '</ol></form></dialog>';
+}
+
+/** Choix de l'instrument sur la fiche d'une partition. */
+function instrument_switch_html(array $song, string $shown, int $transpose): string
+{
+    $buttons = '';
+    foreach (INSTRUMENTS as $name => $i) {
+        $buttons .= '<button name="instrument" value="' . $name . '" aria-pressed="' . ($name === $shown ? 'true' : 'false') . '"'
+            . ($name === $shown ? ' class="on"' : '') . '>' . e($i['label']) . '</button>';
+    }
+    return '<form method="post" class="instrument-switch" action="/songs/' . e($song['uuid']) . '/instrument">' . csrf_field()
+        . '<input type="hidden" name="from" value="fiche"><input type="hidden" name="transpose" value="' . $transpose . '">'
+        . '<div class="edit-mode" role="group" aria-label="Afficher pour">' . $buttons . '</div></form>'
+        . ($shown === song_instrument($song) ? '' : '<p class="muted">Partition écrite pour '
+            . e(mb_strtolower(INSTRUMENTS[song_instrument($song)]['label'])) . ', affichée pour '
+            . e(mb_strtolower(INSTRUMENTS[$shown]['label'])) . ' : accords à jouer sans capo.</p>');
+}

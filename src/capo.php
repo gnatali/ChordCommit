@@ -4,7 +4,8 @@ declare(strict_types=1);
 // Capo personnel en mode Jouer. Les accords écrits sont les positions à
 // jouer avec le capo du groupe : ce qui s'entend est l'accord écrit monté
 // d'autant de demi-tons. Avec un autre capo, les positions changent pour que
-// ce qui s'entend reste identique.
+// ce qui s'entend reste identique. Un capo choisi ne vaut que pour l'instrument
+// affiché (instruments.php).
 
 const CAPO_MAX = 11;
 
@@ -66,13 +67,13 @@ function capo_choices(string $lyrics, ?string $key, int $sounding, string $instr
 }
 
 /** Bouton « Capo » de l'en-tête et liste des choix qu'il ouvre (play-capo.js). */
-function capo_button_html(array $song, int $itemId, int $sounding, int $bandCapo, int $capo): string
+function capo_button_html(array $song, int $itemId, int $sounding, int $bandCapo, int $capo, string $instrument): string
 {
     $key = (string)$song['song_key'];
     $sound = $key !== '' ? 'sonne en ' . transpose_chord($key, $sounding, $key) : '';
     $rows = '';
-    foreach (capo_choices((string)$song['lyrics'], $song['song_key'], $sounding, song_instrument($song)) as $value => $choice) {
-        $tags = ($value === $bandCapo ? '<small class="badge">capo du groupe</small>' : '')
+    foreach (capo_choices((string)$song['lyrics'], $song['song_key'], $sounding, $instrument) as $value => $choice) {
+        $tags = ($value === $bandCapo && $instrument === song_instrument($song) ? '<small class="badge">capo du groupe</small>' : '')
             . ($choice['easy'] ? '<small class="badge capo-easy">accords à vide</small>' : '');
         $rows .= '<li><button type="submit" name="capo" value="' . $value . '"'
             . ($value === $capo ? ' aria-current="true"' : '') . '>'
@@ -80,14 +81,16 @@ function capo_button_html(array $song, int $itemId, int $sounding, int $bandCapo
             . '<span class="t">' . e(implode(' ', $choice['chords'])) . ' ' . $tags . '</span></button></li>';
     }
     return '<button id="capo-btn" class="badge' . ($capo !== $bandCapo ? ' mine' : '') . '" type="button"'
-        . ' aria-haspopup="dialog" title="Choisir mon capo">'
+        . ' data-choice="capo-dialog" aria-haspopup="dialog" title="Choisir mon capo">'
         . ($capo === 0 ? ($bandCapo === 0 ? 'Capo' : 'Sans capo') : 'Capo ' . $capo)
         . ($capo !== $bandCapo && $sound !== '' ? ' · ' . e($sound) : '') . ' <span aria-hidden="true">▾</span></button>'
-        . '<dialog id="capo-dialog" class="play-list" aria-labelledby="capo-title">'
+        . '<dialog id="capo-dialog" class="play-list play-choice" aria-labelledby="capo-title">'
         . '<div class="play-list-head"><h2 id="capo-title">Mon capo</h2>'
-        . '<button id="capo-close" class="play-icon-btn" type="button" aria-label="Fermer">✕</button></div>'
-        . '<form class="play-list-body" method="post" action="/songs/' . e($song['uuid']) . '/capo">' . csrf_field()
+        . '<button id="capo-close" class="play-icon-btn choice-close" type="button" aria-label="Fermer">✕</button></div>'
+        . '<form class="play-list-body" method="post" action="/songs/' . e($song['uuid']) . '/capo"'
+        . ' data-error="Capo non enregistré : vérifiez le réseau, puis réessayez.">' . csrf_field()
         . '<input type="hidden" name="item" value="' . $itemId . '">'
+        . '<input type="hidden" name="instrument" value="' . $instrument . '">'
         . '<p class="muted">Les accords changent pour que le morceau '
         . ($sound !== '' ? '<strong>' . e($sound) . '</strong>' : 'sonne pareil') . ' avec le groupe. '
         . 'Ce choix n’est que pour vous' . ($itemId > 0 ? ', dans ce set' : '') . '.</p>'

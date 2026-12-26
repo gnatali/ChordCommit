@@ -47,9 +47,10 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
     $tempo = (int)($song['tempo'] ?: 80);
     $member = member_or_404((int)$user['member_id']);
     // Capo personnel : autres positions, même hauteur entendue.
-    $bandCapo = (int)$capo;
-    $sounding = $transpose + $bandCapo;
-    $instrument = song_instrument($song);
+    $writtenCapo = (int)$capo;
+    $sounding = $transpose + $writtenCapo;
+    $instrument = shown_instrument((int)$member['id'], $song);
+    $bandCapo = instrument_capo($song, $instrument, $writtenCapo);
     $capo = member_capo((int)$member['id'], $song['uuid'], $itemId, $instrument) ?? $bandCapo;
     $shift = $sounding - $capo;
     $lyrics = transpose_lyrics($song['lyrics'] ?? '', $shift, $song['song_key']);
@@ -60,13 +61,14 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . e($song['title']) . ' — Jouer</title>'
-       . '<link rel="stylesheet" href="/assets/style.css?v=75">'
+       . '<link rel="stylesheet" href="/assets/style.css?v=76">'
        . '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"></head><body class="play">'
        . '<header class="play-head"><div class="play-title"><strong>' . e($song['title']) . '</strong> '
        . '<span class="muted">' . e($song['author'] ?? '') . '</span></div>'
        . '<div class="play-badges">'
        . ($song['song_key'] ? '<span class="badge">' . e(transpose_chord($song['song_key'], $shift, $song['song_key'])) . '</span>' : '')
-       . capo_button_html($song, $itemId, $sounding, $bandCapo, $capo)
+       . instrument_button_html($song, $itemId, $sounding, $writtenCapo, (int)$member['id'], $instrument)
+       . capo_button_html($song, $itemId, $sounding, $bandCapo, $capo, $instrument)
        . '<span class="badge tempo-badge">' . $tempo . ' bpm</span>'
        . (empty($user['impersonating']) ? notes_button_html($song) : '') . '</div>'
        . '<button id="fs-btn" class="play-icon-btn" type="button" aria-label="Plein écran, masquer les contrôles" title="Plein écran">⛶</button>'
@@ -120,12 +122,34 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<button id="tempo-up" class="play-icon-btn" type="button" aria-label="Tempo du métronome plus rapide" title="Tempo +">+</button>'
        . '</div>'
        . '</footer>' . $setList
-       . '<script src="/assets/play-setting.js?v=75"></script>'
-       . '<script src="/assets/play-text-size.js?v=75"></script>'
-       . '<script src="/assets/play-capo.js?v=75"></script>'
-       . '<script src="/assets/play-notes.js?v=75"></script>'
-       . '<script src="/assets/play.js?v=75"></script></body></html>';
+       . '<script src="/assets/play-setting.js?v=76"></script>'
+       . '<script src="/assets/play-text-size.js?v=76"></script>'
+       . '<script src="/assets/play-capo.js?v=76"></script>'
+       . '<script src="/assets/play-notes.js?v=76"></script>'
+       . '<script src="/assets/play.js?v=76"></script></body></html>';
     exit;
+}
+
+// Instrument affiché, choisi par le membre pour ce morceau.
+if (preg_match('#^/songs/([0-9a-f-]{36})/instrument$#', $path, $m) && $method === 'POST') {
+    $user = require_login();
+    csrf_check();
+    $song = song_or_404($m[1], $user);
+    $instrument = $_POST['instrument'] ?? null;
+    if (!is_string($instrument) || !isset(INSTRUMENTS[$instrument])) {
+        http_response_code(422);
+        exit('Instrument inconnu.');
+    }
+    save_shown_instrument((int)member_or_404((int)$user['member_id'])['id'], $song, $instrument);
+    $back = '/songs/' . $song['uuid'];
+    if (($_POST['from'] ?? '') === 'fiche') {
+        $transpose = max(-11, min(11, (int)($_POST['transpose'] ?? 0)));
+        redirect($back . ($transpose !== 0 ? '?transpose=' . $transpose : ''));
+    }
+    $st = db()->prepare('SELECT set_id FROM partitions_set_items WHERE id = ? AND song_uuid = ?');
+    $st->execute([(int)($_POST['item'] ?? 0), $song['uuid']]);
+    $setId = $st->fetchColumn();
+    redirect($back . '/play' . ($setId === false ? '' : '?set=' . (int)$setId . '&item=' . (int)$_POST['item']));
 }
 
 // Capo personnel, pour ce morceau ou pour cette ligne d'un set.
@@ -152,7 +176,8 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/capo$#', $path, $m) && $method === 'POS
     }
     // Capo du groupe : rien à retenir, pour suivre le groupe s'il en change,
     // sauf si le choix fait pour le morceau dit autre chose que ce set.
-    $instrument = song_instrument($song);
+    $instrument = instrument_name($_POST['instrument'] ?? song_instrument($song));
+    $bandCapo = instrument_capo($song, $instrument, $bandCapo);
     delete_member_capo($memberId, $song['uuid'], $itemId, $instrument);
     if ((member_capo($memberId, $song['uuid'], 0, $instrument) ?? $bandCapo) !== (int)$capo) {
         save_member_capo($memberId, $song['uuid'], $itemId, (int)$capo, $instrument);

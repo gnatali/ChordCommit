@@ -6,19 +6,25 @@ declare(strict_types=1);
 if (preg_match('#^/songs/([0-9a-f-]{36})/pdf$#', $path, $m)) {
     $user = require_login();
     $song = song_or_404($m[1], $user);
+    // Par défaut l'instrument de la partition ; l'autre joue sans capo ce qui s'entend.
+    $instrument = instrument_name($_GET['instrument'] ?? song_instrument($song));
+    $capo = $song['capo'] === null || $instrument !== song_instrument($song) ? null : (int)$song['capo'];
+    $shift = (int)$song['capo'] - instrument_capo($song, $instrument, (int)$song['capo']);
+    $lyrics = transpose_lyrics($song['lyrics'] ?? '', $shift, $song['song_key']);
     $lines = array_filter([
         $song['author'] ?? '',
-        trim(($song['song_key'] ? 'Tonalité ' . $song['song_key'] . '  ' : '')
-           . ($song['capo'] !== null ? 'Capo ' . $song['capo'] . '  ' : '')
+        trim(($instrument !== 'guitar' ? INSTRUMENTS[$instrument]['label'] . '  ' : '')
+           . ($song['song_key'] ? 'Tonalité ' . transpose_chord($song['song_key'], $shift, $song['song_key']) . '  ' : '')
+           . ($capo !== null ? 'Capo ' . $capo . '  ' : '')
            . ($song['tempo'] ? $song['tempo'] . ' bpm' : '')),
         '',
     ]);
-    $fingeringLine = pdf_chord_fingerings_line($song['lyrics'] ?? '', $song['uuid']);
+    $fingeringLine = pdf_chord_fingerings_line($lyrics, $song['uuid'], $shift, $instrument);
     if ($fingeringLine !== null) {
         $lines[] = $fingeringLine;
         $lines[] = '';
     }
-    $lines = array_merge($lines, preg_split('/\r?\n/', $song['lyrics'] ?? ''));
+    $lines = array_merge($lines, preg_split('/\r?\n/', $lyrics));
     header('Content-Type: application/pdf');
     header('Content-Disposition: attachment; filename="'
         . preg_replace('/[^\w -]+/u', '', $song['title']) . '.pdf"');

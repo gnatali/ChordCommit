@@ -401,6 +401,12 @@ if (preg_match('#^/songs/([0-9a-f-]{36})$#', $path, $m) && $method === 'GET') {
                   . avatar_html($r) . e($r['display_name'] . ' : ' . $r['label']) . '</span> ';
     }
     $transpose = (int)($_GET['transpose'] ?? 0);
+    // Autre instrument que celui de la partition : accords qui s'entendent, sans capo.
+    $instrument = shown_instrument((int)$user['member_id'], $song);
+    $adapted = $instrument !== song_instrument($song);
+    $shift = $transpose + ($adapted ? (int)$song['capo'] : 0);
+    $shownLyrics = transpose_lyrics($song['lyrics'] ?? '', $shift, $song['song_key']);
+    $pdfUrl = '/songs/' . $song['uuid'] . '/pdf' . ($adapted ? '?instrument=' . $instrument : '');
     $isPrivate = ($song['visibility'] ?? 'public') === 'private';
     $canToggle = $user['role'] === 'admin'
         || (int)($song['owner_member_id'] ?? 0) === (int)$user['member_id'];
@@ -425,13 +431,13 @@ if (preg_match('#^/songs/([0-9a-f-]{36})$#', $path, $m) && $method === 'GET') {
             . '<button>' . ($isPrivate ? 'Rendre publique' : 'Rendre privée') . '</button></form></section>';
     }
     $body = '<h1>' . e($song['title']) . '</h1><p class="muted">' . e($song['author'] ?? '') . '</p>'
-        . '<p>' . song_visibility_badge($song, $user)
-        . ($song['song_key'] ? '<span class="badge" data-transpose>Tonalité ' . e(transpose_chord($song['song_key'], $transpose, $song['song_key'])) . '</span> ' : '')
-        . ($song['capo'] !== null ? '<span class="badge">Capo ' . (int)$song['capo'] . '</span> ' : '')
+        . '<p>' . song_visibility_badge($song, $user) . instrument_badge_html($song)
+        . ($song['song_key'] ? '<span class="badge" data-transpose>Tonalité ' . e(transpose_chord($song['song_key'], $shift, $song['song_key'])) . '</span> ' : '')
+        . ($song['capo'] !== null && !$adapted ? '<span class="badge">Capo ' . (int)$song['capo'] . '</span> ' : '')
         . ($song['tempo'] ? '<span class="badge">' . (int)$song['tempo'] . ' bpm</span> ' : '')
         . ($group['duration_seconds'] !== null ? '<span class="badge">Durée ' . fmt_duration((int)$group['duration_seconds']) . '</span>' : '') . '</p>'
         . '<p class="actions hors-app"><a class="button primary" href="/songs/' . e($song['uuid']) . '/play">Jouer (plein écran)</a> '
-        . '<a class="button" href="/songs/' . e($song['uuid']) . '/pdf">Export PDF</a>'
+        . '<a class="button" href="' . e($pdfUrl) . '">Export PDF</a>'
         . ($canToggle
             ? ' <a class="button" href="/songs/' . e($song['uuid']) . '/edit">Éditer</a>'
               . ' <a class="button" href="/songs/' . e($song['uuid']) . '/versions">Historique</a>'
@@ -449,10 +455,10 @@ if (preg_match('#^/songs/([0-9a-f-]{36})$#', $path, $m) && $method === 'GET') {
         . '<a href="?transpose=' . max(-11, $transpose - 1) . '" aria-label="Un demi-ton plus bas">−</a>'
         . '<b aria-live="polite">' . ($transpose > 0 ? '+' : '') . $transpose . '</b>'
         . '<a href="?transpose=' . min(11, $transpose + 1) . '" aria-label="Un demi-ton plus haut">+</a></div>'
-        . chords_box_html(transpose_lyrics($song['lyrics'] ?? '', $transpose, $song['song_key']),
-            $song['uuid'], false, false, $transpose)
-        . '<div class="sheet">' . render_lyrics(transpose_lyrics($song['lyrics'] ?? '', $transpose, $song['song_key'])) . '</div></div>'
-        . ($song['tablature'] ? '<h2>Tablature</h2><pre>' . e($song['tablature']) . '</pre>' : '')
+        . instrument_switch_html($song, $instrument, $transpose)
+        . chords_box_html($shownLyrics, $song['uuid'], false, false, $shift, instrument: $instrument)
+        . '<div class="sheet">' . render_lyrics($shownLyrics) . '</div></div>'
+        . ($song['tablature'] ? '<h2>Tablature' . ($adapted ? ' pour ' . e(mb_strtolower(INSTRUMENTS[song_instrument($song)]['label'])) : '') . '</h2><pre>' . e($song['tablature']) . '</pre>' : '')
         . ($fileLinks ? '<h2>Fichiers joints</h2><ul>' . $fileLinks . '</ul>' : '')
         . '</div><div id="partie-groupe" class="partie-cachee">'
         . ($canToggle
@@ -595,7 +601,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})$#', $path, $m) && $method === 'GET') {
     layout($song['title'], $body, $user, ['retour' => '/songs', 'actions' =>
         ($canToggle ? app_icon_button('crayon', 'Éditer', $url . '/edit') : '')
         . app_menu_button('actions-fiche', $song['title'], [
-            ['icone' => 'pdf', 'nom' => 'Exporter en PDF', 'url' => $url . '/pdf'],
+            ['icone' => 'pdf', 'nom' => 'Exporter en PDF', 'url' => $pdfUrl],
             $song['video_url'] ? ['icone' => 'joue', 'nom' => 'Voir la vidéo', 'url' => $song['video_url'], 'externe' => true] : null,
             $canToggle ? ['icone' => 'horloge', 'nom' => 'Historique', 'sous' => 'Revenir à une version d’avant', 'url' => $url . '/versions'] : null,
             $canToggle ? ['icone' => 'jeter', 'nom' => 'Mettre à la corbeille', 'url' => $url . '/trash', 'danger' => true] : null,
