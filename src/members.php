@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Membres : instruments, suppression et invitations.
 
 // Instruments courants du groupe (cases à cocher, champ libre en plus).
-const KNOWN_INSTRUMENTS = ['Guitare', 'Chant', 'Basse', 'Batterie', 'Percussions',
+const KNOWN_INSTRUMENTS = ['Guitare', 'Ukulélé', 'Chant', 'Basse', 'Batterie', 'Percussions',
                            'Clavier', 'Harmonica', 'Slide', '12 cordes'];
 
 // Taille du texte en mode Jouer, en pourcentage de la taille d'origine.

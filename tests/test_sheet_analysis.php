@@ -154,6 +154,18 @@ verifier('brouillon : partition', $r['lyrics'], implode("\n", [
 verifier('brouillon : métadonnées',
     [$r['title'], $r['author'], $r['difficulty'], $r['capo'], $r['song_key'], $r['tempo'], $r['rhythm']],
     ['Chanson de test', 'Groupe Imaginaire', 3, 2, 'Am', 96, 'Ballade douce']);
+// ---------- Instrument ----------
+$uke = analyse_text("Petit bateau (ukulélé)\nAccordage : G C E A\n\nIntro : C (0003) - Am(2000)\n\nCouplet 1\nC           F(2010)   G7 (0212)\n"
+    . "Le vent se lève sur la mer\n\nA|--3--2--0--|\nE|--0--1--0--|\nC|--0--0--0--|\nG|--0--2--0--|\n");
+verifier('ukulélé : instrument et accordage', [$uke['instrument'], $uke['tuning']], ['ukulele', 'G C E A']);
+verifier('ukulélé : doigtés à 4 chiffres', $uke['fingerings'], ['C' => '0003', 'Am' => '2000', 'F' => '2010', 'G7' => '0212']);
+verifier('ukulélé : accords posés sans leur doigté', str_contains($uke['lyrics'], '[C]Le vent') && !str_contains($uke['lyrics'], '(2010)'), true);
+verifier('ukulélé : tablature entière', substr_count($uke['tablature'], "\n"), 3);
+foreach (["E|--0--2--|\nB|--1--3--|\nG|--0--2--|\nD|--2--0--|" => 'guitar', "G|--0--2--|\nD|--1--3--|\nA|--0--2--|\nE|--2--0--|" => 'guitar',
+          "Accordage : DADGBE\n[G]la la" => 'guitar', "Accordage : Sol Do Mi La\n[C]la la" => 'ukulele', "Ukulele\n[C]la la" => 'ukulele',
+          "Guitare et ukulélé\nG(320003)\nla la la" => 'guitar', "[G]la la" => null, "Été (2010)\n[G]la la" => null] as $essai => $instrument) {
+    verifier('instrument : ' . strtok($essai, "\n"), analyse_text((string)$essai)['instrument'], $instrument);
+}
 verifier('brouillon : doigté écrit après l’accord', $r['fingerings'], ['Am/G' => '3x2210']);
 
 $r = brouillon(['G   C     D             Em  (2X)', 'mot plus loin', 'Am | G', 'encore une']);

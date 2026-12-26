@@ -241,7 +241,7 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
             . '<select name="song_uuid" required>' . $songOptions . '</select></label>'
             . '<label>Partie <select name="part_id">' . $partOptions . '</select></label></div>'
             . '<button type="submit">Ajouter</button></form></div>'
-            . '<script src="/assets/set-song-picker.js?v=75" defer></script>'
+            . '<script src="/assets/set-song-picker.js?v=76" defer></script>'
             . '<h2>Ajouter une partie</h2>'
             . '<form method="post" action="' . $url . '/parts">' . csrf_field()
             . '<label class="field-medium">Libellé <input name="label" placeholder="Set 2, Rappel…"></label>'
@@ -254,7 +254,7 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
             // Sans JavaScript, les flèches ↑ ↓ de chaque morceau restent le repli.
             . '<div id="set-order" data-url="' . $url . '" data-revision="' . (int)$set['revision']
             . '" data-csrf="' . e(csrf_token()) . '" hidden></div>'
-            . '<script src="/assets/set-order.js?v=75" defer></script>';
+            . '<script src="/assets/set-order.js?v=76" defer></script>';
     }
     $body .= '<h2>Gestion</h2><div class="set-actions">'
         . '<form method="post" action="' . $url . '/duplicate" class="inline">' . csrf_field()
@@ -603,7 +603,7 @@ if (preg_match('#^/sets/(\d+)/pdf$#', $path, $m)) {
     // Paroles et doigtés de tout le set chargés en une fois. Un morceau
     // supprimé du répertoire reste au sommaire, sans paroles : il ne doit
     // pas faire perdre le livret entier.
-    $st = db()->prepare('SELECT uuid, title, author, lyrics FROM partitions_songs
+    $st = db()->prepare('SELECT uuid, title, author, lyrics, instrument FROM partitions_songs
                           WHERE deleted_at IS NULL AND uuid IN
                                 (SELECT song_uuid FROM partitions_set_items WHERE set_id = ?)');
     $st->execute([$set['id']]);
@@ -622,7 +622,7 @@ if (preg_match('#^/sets/(\d+)/pdf$#', $path, $m)) {
         ]);
         $setLyrics = transpose_lyrics($song['lyrics'] ?? '', (int)$it['transpose_semitones'], $it['song_key']);
         $fingeringLine = pdf_chord_fingerings_line(
-            $setLyrics, $song['uuid'], (int)$it['transpose_semitones']);
+            $setLyrics, $song['uuid'], (int)$it['transpose_semitones'], song_instrument($song));
         if ($fingeringLine !== null) {
             $lines[] = $fingeringLine;
             $lines[] = '';

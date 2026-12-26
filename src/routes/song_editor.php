@@ -41,6 +41,8 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
         'tablature' => is_string($_POST['tablature'] ?? null)
             ? (string)editor_posted_text($_POST['tablature'], $song['tablature'])
             : (string)$song['tablature'],
+        // Page ouverte avant l'arrivée de ce champ : instrument inchangé.
+        'instrument' => isset($_POST['instrument']) ? instrument_name($_POST['instrument']) : song_instrument($song),
     ];
     $saved = editor_values_from_song($song);
     $merge = edit_merge($values, $saved, $_POST);
@@ -147,6 +149,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
         'lyrics' => $newLyrics,
         'tablature' => trim((string)$values['tablature']) !== ''
             ? (string)$values['tablature'] : null,
+        'instrument' => $values['instrument'],
     ];
     $changed = [];
     $before = [
@@ -156,7 +159,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
         'tempo' => $song['tempo'] === null ? null : (int)$song['tempo'],
         'duration_seconds' => song_group_duration($song['uuid']),
         'video_url' => $song['video_url'], 'lyrics' => $song['lyrics'],
-        'tablature' => $song['tablature'],
+        'tablature' => $song['tablature'], 'instrument' => song_instrument($song),
     ];
     foreach ($fields as $k => $val) {
         if ($val !== $before[$k]) {
@@ -257,7 +260,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/versions/(\d+)$#', $path, $m) && $metho
         '<h1>' . e($r['title']) . '</h1>'
         . '<p class="muted">' . e($r['author'] ?? '') . ' — version du ' . e($when)
         . ', contenu d’avant l’enregistrement de ' . e($r['editor_name'] ?? 'un membre') . '.</p>'
-        . '<p>'
+        . '<p>' . instrument_badge_html($r)
         . ($r['song_key'] ? '<span class="badge">Tonalité ' . e($r['song_key']) . '</span> ' : '')
         . ($r['capo'] !== null ? '<span class="badge">Capo ' . (int)$r['capo'] . '</span> ' : '')
         . ($r['tempo'] ? '<span class="badge">' . (int)$r['tempo'] . ' bpm</span> ' : '')
@@ -304,7 +307,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/versions/(\d+)/restore$#', $path, $m)
             'duration_seconds' => $r['duration_seconds'] === null
                 ? null : (int)$r['duration_seconds'],
             'video_url' => $r['video_url'], 'lyrics' => $r['lyrics'],
-            'tablature' => $r['tablature'],
+            'tablature' => $r['tablature'], 'instrument' => song_instrument($r),
         ]);
         // Doigtés du morceau : restaurés si la version les a conservés
         // (versions d'avant la migration 013 : null, on ne touche à rien).
@@ -313,7 +316,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/versions/(\d+)/restore$#', $path, $m)
             foreach (json_decode((string)$r['chord_fingerings'], true) ?: [] as $cf) {
                 save_song_chord_fingering($song['uuid'], $cf['chord_name'],
                     $cf['fingering'], (int)$cf['base_fret'],
-                    !empty($user['member_id']) ? (int)$user['member_id'] : null);
+                    !empty($user['member_id']) ? (int)$user['member_id'] : null, instrument_name($cf['instrument'] ?? null));
             }
         }
         journal(!empty($user['id']) ? (int)$user['id'] : 0, 'song.restore', 'song',
@@ -346,16 +349,19 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-fingering$#', $path, $m)
     $name = trim($_POST['name'] ?? '');
     $scope = ($_POST['scope'] ?? 'song') === 'shared' ? 'shared' : 'song';
     $rename = !$creating && !empty($_POST['rename_lyrics']);
+    $instrument = song_instrument($song);
     $validated = fingering_validate(trim($_POST['fingering'] ?? ''),
-                                    (int)($_POST['base_fret'] ?? 1));
+                                    (int)($_POST['base_fret'] ?? 1), $instrument);
     $lyricsChords = array_filter(explode(' ',
         editor_chords_list((string)($song['lyrics'] ?? ''))));
     $inLyrics = in_array($originalName, $lyricsChords, true);
     $alreadyDefined = in_array($name, $lyricsChords, true)
-        || isset(song_chord_fingerings($song['uuid'])[$name])
-        || isset(shared_chord_fingerings()[$name]);
+        || isset(song_chord_fingerings($song['uuid'], $instrument)[$name])
+        || isset(shared_chord_fingerings($instrument)[$name]);
     $error = null;
-    if ($creating && !editor_valid_chord($name)) {
+    if (instrument_name($_POST['instrument'] ?? $instrument) !== $instrument) {
+        $error = 'L’instrument de cette partition a changé : rechargez la page.';
+    } elseif ($creating && !editor_valid_chord($name)) {
         $error = 'Nom d’accord non reconnu : « ' . $name . ' » (ex. G, Em7, D/F#).';
     } elseif ($creating && $alreadyDefined) {
         $error = 'L’accord « ' . $name . ' » est déjà défini : utilisez son crayon '
@@ -395,7 +401,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-fingering$#', $path, $m)
                       (string)($song['lyrics'] ?? ''))
         : null;
     in_transaction(function () use ($song, $user, $scope, $rename, $name, $originalName,
-                                    $fingering, $base, $memberId, $newLyrics, $creating): void {
+                                    $fingering, $base, $memberId, $newLyrics, $creating, $instrument): void {
         if ($scope === 'song' || ($rename && $name !== $originalName)) {
             // L'historique couvre le changement : version d'avant conservée,
             // doigtés du morceau compris (snapshot_song_version).
@@ -405,9 +411,9 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-fingering$#', $path, $m)
             if ($rename && $name !== $originalName) {
                 delete_song_chord_fingerings($song['uuid'], $originalName);
             }
-            save_song_chord_fingering($song['uuid'], $name, $fingering, $base, $memberId);
+            save_song_chord_fingering($song['uuid'], $name, $fingering, $base, $memberId, $instrument);
         } else {
-            save_shared_chord_fingering($name, $fingering, $base, $memberId);
+            save_shared_chord_fingering($name, $fingering, $base, $memberId, $instrument);
         }
         if ($newLyrics !== null) {
             db()->prepare('UPDATE partitions_songs SET lyrics = ?, chords = ? WHERE uuid = ?')
@@ -418,7 +424,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-fingering$#', $path, $m)
                 'song', $song['uuid'],
                 ['title' => $song['title'], 'chord' => $name,
                  'original_chord' => $originalName, 'fingering' => $fingering,
-                 'base_fret' => $base, 'scope' => $scope, 'renamed' => $rename,
+                 'base_fret' => $base, 'scope' => $scope, 'instrument' => $instrument, 'renamed' => $rename,
                  'created' => $creating]);
     });
     $message = $creating
@@ -440,7 +446,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-fingering$#', $path, $m)
             'renamed' => $rename && $name !== $originalName,
             'base_hash' => $newLyrics !== null ? editor_base_hash($newLyrics) : null,
             'original_effective' => effective_chord_fingering(
-                $originalName, $song['uuid'], 0),
+                $originalName, $song['uuid'], 0, $instrument),
         ], JSON_UNESCAPED_UNICODE);
         exit;
     }
@@ -518,7 +524,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-split$#', $path, $m)
         $fingerings = [];
         foreach ($parts as $part) {
             $fingerings[$part] = effective_chord_fingering(
-                $part, $song['uuid'], 0);
+                $part, $song['uuid'], 0, song_instrument($song));
         }
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode([

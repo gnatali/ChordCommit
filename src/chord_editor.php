@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Éditeur visuel d'accord (POC validé par Guillaume le 22/12/2026) :
 // crayon sur chaque diagramme du cadre Accords, uniquement dans
 // l'écran d'édition de la partition (jamais en lecture ni en Jouer),
-// manche interactif 6 cordes x 5 cases. Enregistrement en arrière-plan
+// manche interactif de 5 cases, aux cordes de l'instrument. Enregistrement en arrière-plan
 // sans navigation : les modifications en cours de l'éditeur B sont
 // conservées. Portée : doigté propre au morceau par
 // défaut, bibliothèque partagée du groupe réservée à l'admin.
@@ -15,7 +15,8 @@ declare(strict_types=1);
  * on lit une fois ceux du morceau et une fois la bibliothèque partagée.
  * Toute écriture doit passer par les fonctions de ce fichier, qui vident
  * ce cache.
- * @return array{shared: ?array, song: array<string, array>}
+ * Clés : instrument, puis nom d'accord.
+ * @return array{shared: ?array, song: array<string, array<string, array>>}
  */
 function &chord_fingering_cache(): array
 {
@@ -31,24 +32,30 @@ function preload_song_chord_fingerings(array $songUuids): void
     foreach (array_chunk($missing, 200) as $chunk) {
         $cache['song'] += array_fill_keys($chunk, []);
         $st = db()->prepare(
-            'SELECT song_uuid, chord_name, fingering, base_fret FROM partitions_song_chord_fingerings
+            'SELECT * FROM partitions_song_chord_fingerings
               WHERE song_uuid IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')
               ORDER BY chord_name');
         $st->execute($chunk);
         foreach ($st->fetchAll() as $r) {
-            $cache['song'][$r['song_uuid']][$r['chord_name']] = $r;
+            $cache['song'][$r['song_uuid']][instrument_name($r['instrument'] ?? null)][$r['chord_name']] = $r;
         }
     }
 }
 
-/** Doigtés propres à un morceau : nom d'accord => ligne. */
-function song_chord_fingerings(string $songUuid): array
+/** Doigtés propres à un morceau, par instrument : nom d'accord => ligne. */
+function song_chord_fingerings_by_instrument(string $songUuid): array
 {
     preload_song_chord_fingerings([$songUuid]);
     return chord_fingering_cache()['song'][$songUuid];
 }
 
-/** Supprime un doigté propre au morceau, ou tous si $chord est null. */
+/** Doigtés propres à un morceau pour un instrument : nom d'accord => ligne. */
+function song_chord_fingerings(string $songUuid, string $instrument = 'guitar'): array
+{
+    return song_chord_fingerings_by_instrument($songUuid)[$instrument] ?? [];
+}
+
+/** Supprime, pour tous les instruments, un doigté propre au morceau, ou tous si $chord est null. */
 function delete_song_chord_fingerings(string $songUuid, ?string $chord = null): void
 {
     db()->prepare('DELETE FROM partitions_song_chord_fingerings WHERE song_uuid = ?'
@@ -59,15 +66,16 @@ function delete_song_chord_fingerings(string $songUuid, ?string $chord = null): 
 }
 
 /** Bibliothèque partagée du groupe : nom d'accord => ligne. */
-function shared_chord_fingerings(): array
+function shared_chord_fingerings(string $instrument = 'guitar'): array
 {
     $cache = &chord_fingering_cache();
     if ($cache['shared'] === null) {
-        $cache['shared'] = array_column(db()->query(
-            'SELECT chord_name, fingering, base_fret FROM partitions_shared_chord_fingerings')
-            ->fetchAll(), null, 'chord_name');
+        $cache['shared'] = [];
+        foreach (db()->query('SELECT * FROM partitions_shared_chord_fingerings')->fetchAll() as $r) {
+            $cache['shared'][instrument_name($r['instrument'] ?? null)][$r['chord_name']] = $r;
+        }
     }
-    return $cache['shared'];
+    return $cache['shared'][$instrument] ?? [];
 }
 
 /**
@@ -78,15 +86,15 @@ function shared_chord_fingerings(): array
  * ne sont pas placés sur un mot. La bibliothèque partagée relève donc
  * de la palette, jamais de la liste du morceau.
  */
-function defined_unused_chords(string $songUuid, array $placedChords): array
+function defined_unused_chords(string $songUuid, array $placedChords, string $instrument = 'guitar'): array
 {
     $placed = editor_expand_chord_names($placedChords);
     $unused = [];
     // Un doigté enregistré sous un nom collé (« C G ») ne définit pas un
     // accord : la suite collée relève de « À corriger », pas de la
     // palette ni des tuiles.
-    foreach (array_merge(array_keys(song_chord_fingerings($songUuid)),
-                         array_keys(shared_chord_fingerings())) as $chord) {
+    foreach (array_merge(array_keys(song_chord_fingerings($songUuid, $instrument)),
+                         array_keys(shared_chord_fingerings($instrument))) as $chord) {
         $chord = trim((string)$chord);
         if ($chord !== '' && editor_chord_split_parts($chord) === null
             && !in_array($chord, $placed, true)
@@ -106,10 +114,10 @@ function defined_unused_chords(string $songUuid, array $placedChords): array
  * est défini par un doigté du morceau ou de la bibliothèque partagée ;
  * côté navigateur, il reste aussi proposé pendant la session d'édition.
  */
-function defined_song_chords(string $songUuid, array $placedChords): array
+function defined_song_chords(string $songUuid, array $placedChords, string $instrument = 'guitar'): array
 {
     return array_merge(editor_expand_chord_names($placedChords),
-                       defined_unused_chords($songUuid, $placedChords));
+                       defined_unused_chords($songUuid, $placedChords, $instrument));
 }
 
 /**
@@ -120,21 +128,21 @@ function defined_song_chords(string $songUuid, array $placedChords): array
  * @return array{fingering:?string, base:?int, scope:?string}
  */
 function effective_chord_fingering(string $chord, ?string $songUuid = null,
-                                  int $transpose = 0): array
+                                  int $transpose = 0, string $instrument = 'guitar'): array
 {
     if ($songUuid !== null && $transpose === 0) {
-        if ($r = song_chord_fingerings($songUuid)[$chord] ?? null) {
+        if ($r = song_chord_fingerings($songUuid, $instrument)[$chord] ?? null) {
             return ['fingering' => $r['fingering'],
                     'base' => (int)$r['base_fret'], 'scope' => 'song'];
         }
     }
-    if ($r = shared_chord_fingerings()[$chord] ?? null) {
+    if ($r = shared_chord_fingerings($instrument)[$chord] ?? null) {
         return ['fingering' => $r['fingering'],
                 'base' => (int)$r['base_fret'], 'scope' => 'shared'];
     }
-    $standard = chord_fingering($chord);
+    $standard = standard_chord_fingering($chord, $instrument);
     if ($standard !== null) {
-        $tokens = fingering_tokens($standard) ?? [];
+        $tokens = fingering_tokens($standard, $instrument) ?? [];
         $played = array_filter(array_map(
             fn($t) => ctype_digit($t) ? (int)$t : 0, $tokens));
         $base = ($played && max($played) > 5) ? min(array_filter($played)) : 1;
@@ -150,11 +158,11 @@ function effective_chord_fingering(string $chord, ?string $songUuid = null,
  * avec leurs doigtés, jamais le composite « à compléter ».
  */
 function pdf_chord_fingerings_line(string $lyrics, ?string $songUuid,
-                                  int $transpose = 0): ?string
+                                  int $transpose = 0, string $instrument = 'guitar'): ?string
 {
     $parts = [];
     foreach (editor_song_chords($lyrics) as $c) {
-        $eff = effective_chord_fingering($c, $songUuid, $transpose);
+        $eff = effective_chord_fingering($c, $songUuid, $transpose, $instrument);
         $parts[] = $c . ' ' . ($eff['fingering'] ?? 'à compléter');
     }
     return $parts === [] ? null : 'Accords : ' . implode(' · ', $parts);
@@ -163,77 +171,80 @@ function pdf_chord_fingerings_line(string $lyrics, ?string $songUuid,
 /** Enregistre (upsert) un doigté propre au morceau. */
 function save_song_chord_fingering(string $songUuid, string $chord,
                                    string $fingering, int $base,
-                                   ?int $memberId): void
+                                   ?int $memberId, string $instrument = 'guitar'): void
 {
     $sql = is_sqlite()
         ? 'INSERT INTO partitions_song_chord_fingerings
-               (song_uuid, chord_name, fingering, base_fret, updated_by_member_id, created_at, updated_at)
-           VALUES (?,?,?,?,?,?,?)
-           ON CONFLICT(song_uuid, chord_name) DO UPDATE SET
+               (song_uuid, instrument, chord_name, fingering, base_fret, updated_by_member_id, created_at, updated_at)
+           VALUES (?,?,?,?,?,?,?,?)
+           ON CONFLICT(song_uuid, instrument, chord_name) DO UPDATE SET
                fingering=excluded.fingering, base_fret=excluded.base_fret,
                updated_by_member_id=excluded.updated_by_member_id,
                updated_at=excluded.updated_at'
         : 'INSERT INTO partitions_song_chord_fingerings
-               (song_uuid, chord_name, fingering, base_fret, updated_by_member_id, created_at, updated_at)
-           VALUES (?,?,?,?,?,?,?)
+               (song_uuid, instrument, chord_name, fingering, base_fret, updated_by_member_id, created_at, updated_at)
+           VALUES (?,?,?,?,?,?,?,?)
            ON DUPLICATE KEY UPDATE fingering=VALUES(fingering),
                base_fret=VALUES(base_fret),
                updated_by_member_id=VALUES(updated_by_member_id),
                updated_at=VALUES(updated_at)';
     db()->prepare($sql)->execute(
-        [$songUuid, $chord, $fingering, $base, $memberId, now(), now()]);
+        [$songUuid, $instrument, $chord, $fingering, $base, $memberId, now(), now()]);
     $cache = &chord_fingering_cache();
     unset($cache['song'][$songUuid]);
 }
 
 /** Enregistre (upsert) un doigté de la bibliothèque partagée. */
 function save_shared_chord_fingering(string $chord, string $fingering,
-                                     int $base, ?int $memberId): void
+                                     int $base, ?int $memberId, string $instrument = 'guitar'): void
 {
     $sql = is_sqlite()
         ? 'INSERT INTO partitions_shared_chord_fingerings
-               (chord_name, fingering, base_fret, updated_by_member_id, created_at, updated_at)
-           VALUES (?,?,?,?,?,?)
-           ON CONFLICT(chord_name) DO UPDATE SET
+               (instrument, chord_name, fingering, base_fret, updated_by_member_id, created_at, updated_at)
+           VALUES (?,?,?,?,?,?,?)
+           ON CONFLICT(instrument, chord_name) DO UPDATE SET
                fingering=excluded.fingering, base_fret=excluded.base_fret,
                updated_by_member_id=excluded.updated_by_member_id,
                updated_at=excluded.updated_at'
         : 'INSERT INTO partitions_shared_chord_fingerings
-               (chord_name, fingering, base_fret, updated_by_member_id, created_at, updated_at)
-           VALUES (?,?,?,?,?,?)
+               (instrument, chord_name, fingering, base_fret, updated_by_member_id, created_at, updated_at)
+           VALUES (?,?,?,?,?,?,?)
            ON DUPLICATE KEY UPDATE fingering=VALUES(fingering),
                base_fret=VALUES(base_fret),
                updated_by_member_id=VALUES(updated_by_member_id),
                updated_at=VALUES(updated_at)';
-    db()->prepare($sql)->execute([$chord, $fingering, $base, $memberId, now(), now()]);
+    db()->prepare($sql)->execute([$instrument, $chord, $fingering, $base, $memberId, now(), now()]);
     $cache = &chord_fingering_cache();
     $cache['shared'] = null;
 }
 
 /**
  * Feuille d'édition visuelle d'accord (une par fiche) + script.
- * Reprend l'interaction du POC : manche 6x5, ○/×, case de départ,
+ * Reprend l'interaction du POC : manche de 5 cases, ○/×, case de départ,
  * aperçu/doigté/notes en direct, suggestion de nom jamais imposée,
  * sillet gras sur la bordure supérieure de la case 1.
  */
-function chord_editor_html(string $songUuid, bool $isAdmin): string
+function chord_editor_html(string $songUuid, bool $isAdmin, string $instrument = 'guitar'): string
 {
+    $strings = INSTRUMENTS[$instrument]['strings'];
     $sharedDisabled = $isAdmin ? '' : ' disabled';
     $sharedNote = $isAdmin
         ? 'Devient le doigté de référence pour tous les morceaux et musiciens.'
         : 'Réservée à l’administrateur.';
     return '<div class="chord-overlay" id="chord-overlay" role="dialog" aria-modal="true"'
-        . ' aria-labelledby="chord-ed-title" hidden>'
+        . ' aria-labelledby="chord-ed-title" data-open-midi="' . e(json_encode(INSTRUMENTS[$instrument]['midi']))
+        . '" style="--strings:' . count($strings) . '" hidden>'
         . '<form class="chord-sheet" method="post" id="chord-ed-form" action="/songs/'
         . e($songUuid) . '/chord-fingering">' . csrf_field()
         . '<input type="hidden" name="original_name" id="chord-original">'
         . '<input type="hidden" name="fingering" id="chord-fingering">'
         . '<input type="hidden" name="base_fret" id="chord-base">'
+        . '<input type="hidden" name="instrument" value="' . $instrument . '">'
         . '<h2 id="chord-ed-title">Éditer l’accord '
         . hint_html('Éditer l’accord',
             'Toucher une case pour poser ou retirer un doigt. '
             . 'La rangée du haut bascule corde à vide ○ / étouffée ×. '
-            . 'Cordes : Mi · La · Ré · Sol · Si · mi.')
+            . 'Cordes : ' . implode(' · ', $strings) . '.')
         . '</h2>'
         . '<div class="chord-row">'
         . '<label class="chord-fld">Nom de l’accord'
@@ -246,7 +257,7 @@ function chord_editor_html(string $songUuid, bool $isAdmin): string
         . '</div>'
         . '<div class="chord-preview-wrap"><div class="chord-cap">Aperçu</div>'
         . '<div id="chord-preview"></div>'
-        . '<div class="chord-fing-live" id="chord-fing-live">––––––</div>'
+        . '<div class="chord-fing-live" id="chord-fing-live">' . str_repeat('–', count($strings)) . '</div>'
         . '<div class="chord-notes-live" id="chord-notes-live"></div>'
         . '<div class="chord-suggest" id="chord-suggest"></div></div></div>'
         . '<label class="chord-rename" id="chord-rename-row"><input type="checkbox" name="rename_lyrics" value="1"'
@@ -280,19 +291,21 @@ function chord_editor_js(): string
     return <<<'JS'
 (function(){
 "use strict";
-var OPEN_MIDI=[40,45,50,55,59,64];
 var NOTE_NAMES=["Do","Do#","Ré","Ré#","Mi","Fa","Fa#","Sol","Sol#","La","La#","Si"];
 var NOTE_EN=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
 function $(id){return document.getElementById(id);}
 var overlay=$("chord-overlay"),board=$("chord-board"),form=$("chord-ed-form");
 if(!overlay||!board||!form)return;
+// Cordes de l'instrument de la partition, de gauche à droite.
+var OPEN_MIDI=JSON.parse(overlay.dataset.openMidi);
+function mutedStrings(){return OPEN_MIDI.map(function(){return"x";});}
 var draft=null,original=null;
 var baseSelect=$("chord-base-select");
 for(var b=1;b<=12;b++){var o=document.createElement("option");o.value=b;
   o.textContent=b===1?"1 (sillet)":String(b);baseSelect.appendChild(o);}
 function parseFingering(text,base){
   var tokens=!text?[]:(text.indexOf("-")>=0?text.split("-"):text.split(""));
-  if(tokens.length!==6)return["x","x","x","x","x","x"];
+  if(tokens.length!==OPEN_MIDI.length)return mutedStrings();
   return tokens.map(function(t){
     if(t==="x"||t==="X")return"x";
     var fret=parseInt(t,10);
@@ -354,10 +367,11 @@ function chordBarres(strings){
   return barres;
 }
 function diagramSVG(c,w){
-  var W=w||54,H=Math.round(W*66/54),x0=7,y0=14,dx=8,dy=10,rows=5;
+  var W=w||54,H=Math.round(W*66/54),y0=14,dx=8,dy=10,rows=5;
+  var n=c.strings.length,x0=7+(6-n)*dx/2,x1=x0+(n-1)*dx;
   var s='<svg class="chord-svg" width="'+W+'" height="'+H
     +'" viewBox="0 0 54 66" role="img">';
-  for(var i=0;i<6;i++){
+  for(var i=0;i<n;i++){
     var x=x0+i*dx,st=c.strings[i];
     s+='<line x1="'+x+'" y1="'+y0+'" x2="'+x+'" y2="'+(y0+rows*dy)
       +'" stroke="#999" stroke-width="1"/>';
@@ -369,11 +383,11 @@ function diagramSVG(c,w){
   for(var f=0;f<=rows;f++){
     var y=y0+f*dy,nut=(f===0&&c.base===1);
     // Sillet : trait gras sur la bordure supérieure de la case 1.
-    s+='<line x1="'+x0+'" y1="'+y+'" x2="'+(x0+5*dx)+'" y2="'+y
+    s+='<line x1="'+x0+'" y1="'+y+'" x2="'+x1+'" y2="'+y
       +'" stroke="#999" stroke-width="'+(nut?3:1)+'"/>';
   }
   if(c.base>1)
-    s+='<text x="'+(x0+5*dx+3)+'" y="'+(y0+8)+'" font-size="8" fill="#666">'
+    s+='<text x="'+(x1+3)+'" y="'+(y0+8)+'" font-size="8" fill="#666">'
       +c.base+"</text>";
   chordBarres(c.strings).forEach(function(b){
     var cy=y0+(b[0]-1)*dy+5;
@@ -393,7 +407,8 @@ function suggestName(c){
   var notes=playedNotes(c);
   if(notes.length<2)return null;
   var pcs=[];notes.forEach(function(n){if(pcs.indexOf(n.pc)<0)pcs.push(n.pc);});
-  var bass=notes[0].pc;
+  // Sol aigu du ukulélé : la première corde n'est pas une basse.
+  var bass=OPEN_MIDI[0]<OPEN_MIDI[1]?notes[0].pc:null;
   var qualities=[["",[0,4,7]],["m",[0,3,7]],["7",[0,4,7,10]],["maj7",[0,4,7,11]],
     ["m7",[0,3,7,10]],["mMaj7",[0,3,7,11]],["6",[0,4,7,9]],["m6",[0,3,7,9]],
     ["sus4",[0,5,7]],["sus2",[0,2,7]],["add9",[0,4,7,14]],["9",[0,4,7,10,14]],
@@ -414,7 +429,7 @@ function suggestName(c){
   }
   if(!best||best.score>4)return null;
   var name=NOTE_EN[best.root]+best.suffix;
-  if(bass!==best.root)name+="/"+NOTE_EN[bass];
+  if(bass!==null&&bass!==best.root)name+="/"+NOTE_EN[bass];
   return name;
 }
 function escHtml(s){
@@ -693,7 +708,7 @@ function openEditor(btn){
   $("chord-name").focus();
 }
 function openCreate(){
-  original={name:"",base:1,strings:["x","x","x","x","x","x"],scope:""};
+  original={name:"",base:1,strings:mutedStrings(),scope:""};
   draft=JSON.parse(JSON.stringify(original));
   $("chord-ed-title").textContent="Nouvel accord";
   $("chord-original").value="";
@@ -727,7 +742,7 @@ function renderBoard(){
     (function(f){
       var num=document.createElement("div");num.className="chord-fretnum";
       num.textContent=draft.base+f-1;board.appendChild(num);
-      for(var i=0;i<6;i++){
+      for(var i=0;i<OPEN_MIDI.length;i++){
         (function(i){
           var cell=document.createElement("button");cell.type="button";
           cell.className="chord-cell"+(f===1&&draft.base===1?" nut":"")+(draft.strings[i]===f?" on":"");

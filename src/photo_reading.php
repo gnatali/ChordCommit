@@ -13,7 +13,7 @@ function photo_reading_html(int $id, int $pages): string
     return '<div class="photo-read" id="photo-read" data-url="/deposits/' . $id . '" data-pages="' . $pages . '">'
         . '<p role="status">Lecture des photos…</p><progress></progress>'
         . '<button type="button" hidden>Réessayer</button></div>'
-        . '<script src="/assets/photo-read.js?v=75" defer></script>';
+        . '<script src="/assets/photo-read.js?v=76" defer></script>';
 }
 
 /** Contrôle les mots reçus du navigateur. Null si la forme n'est pas la bonne. */
@@ -169,10 +169,17 @@ function photo_chord_words(array $words, array &$notes): ?array
             $kept[$last]['x1'] = $word['x1'];
             continue;
         }
-        $parts = array_map(photo_chord(...), explode('-', $word['t']));
+        // Doigté écrit après l'accord, collé ou non : « C(0003) ».
+        preg_match('/^(.*?)(' . SHEET_FINGERING . ')?$/u', $word['t'], $m);
+        $frets = $m[2] ?? '';
+        if ($last >= 0 && $m[1] === '' && $frets !== '') {
+            $kept[] = $word;
+            continue;
+        }
+        $parts = array_map(photo_chord(...), explode('-', $m[1]));
         $isChord = array_filter($parts, fn($p) => sheet_chord($p) === null) === [];
         if ($isChord) {
-            $text = implode('-', $parts);
+            $text = implode('-', $parts) . $frets;
             if ($text !== $word['t']) {
                 $fixed[] = "Accord lu « {$word['t']} », compris $text : à vérifier.";
             }

@@ -69,14 +69,20 @@ function draft_store(array $deposit, array $read, ?string $error, ?int $revision
         $info[$name] = $read[$name] ?? null;
     }
     // Titre et auteur saisis au dépôt : le fichier ne les remplace pas.
+    // Sans indice dans le fichier : l'instrument de la partition à mettre à jour, sinon la guitare.
+    $instrument = $read['instrument'] ?? null;
+    if ($instrument === null && !empty($deposit['declared_update'])) {
+        $target = review_target($deposit)['song'];
+        $instrument = $target === null ? null : song_instrument($target);
+    }
     $values = [
         $deposit['title'], $deposit['author'], $key, $read['capo'] ?? null, $read['tempo'] ?? null,
-        $deposit['duration_seconds'], $read['lyrics'] ?? '', ($read['tablature'] ?? '') ?: null,
+        $deposit['duration_seconds'], $read['lyrics'] ?? '', ($read['tablature'] ?? '') ?: null, instrument_name($instrument),
         json_encode($info, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), now(), (int)$deposit['id'],
     ];
     $st = db()->prepare('UPDATE partitions_deposit_drafts
                             SET title = ?, author = ?, song_key = ?, capo = ?, tempo = ?, duration_seconds = ?,
-                                lyrics = ?, tablature = ?, info = ?, analysed_at = ?,
+                                lyrics = ?, tablature = ?, instrument = ?, info = ?, analysed_at = ?,
                                 edited_at = NULL, revision = revision + 1
                           WHERE deposit_id = ?' . ($revision !== null ? ' AND revision = ?' : ''));
     $st->execute($revision !== null ? [...$values, $revision] : $values);
@@ -86,8 +92,8 @@ function draft_store(array $deposit, array $read, ?string $error, ?int $revision
     }
     if ($st->rowCount() === 0) {
         db()->prepare('INSERT INTO partitions_deposit_drafts
-            (title, author, song_key, capo, tempo, duration_seconds, lyrics, tablature, info,
-             analysed_at, deposit_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)')->execute($values);
+            (title, author, song_key, capo, tempo, duration_seconds, lyrics, tablature, instrument, info,
+             analysed_at, deposit_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')->execute($values);
     }
 }
 
@@ -120,6 +126,7 @@ function draft_values(array $draft): array
         'tempo' => (string)$draft['tempo'], 'duration' => $draft['duration_seconds'] === null
             ? '' : fmt_duration((int)$draft['duration_seconds']),
         'lyrics' => (string)$draft['lyrics'], 'tablature' => (string)$draft['tablature'],
+        'instrument' => song_instrument($draft),
     ];
 }
 
@@ -150,6 +157,7 @@ function draft_fields(array $values): array
         'lyrics' => editor_normalize_chord_sequences($lyrics)[0],
         'tablature' => trim($values['tablature']) !== ''
             ? str_replace(["\r\n", "\r"], "\n", $values['tablature']) : null,
+        'instrument' => instrument_name($values['instrument']),
     ], null];
 }
 
@@ -158,11 +166,11 @@ function draft_save(int $depositId, array $fields, int $revision): void
 {
     $st = db()->prepare('UPDATE partitions_deposit_drafts
                             SET title = ?, author = ?, song_key = ?, capo = ?, tempo = ?, duration_seconds = ?,
-                                lyrics = ?, tablature = ?, edited_at = ?, revision = revision + 1
+                                lyrics = ?, tablature = ?, instrument = ?, edited_at = ?, revision = revision + 1
                           WHERE deposit_id = ? AND revision = ?');
     $st->execute([$fields['title'], $fields['author'], $fields['song_key'], $fields['capo'],
                   $fields['tempo'], $fields['duration_seconds'], $fields['lyrics'], $fields['tablature'],
-                  now(), $depositId, $revision]);
+                  $fields['instrument'], now(), $depositId, $revision]);
     if ($st->rowCount() !== 1) {
         throw new ReviewConflict('Ce brouillon a été modifié dans un autre onglet ou déjà traité : '
             . 'rien n’a été enregistré. Copiez vos corrections, puis rechargez la page.');
@@ -288,11 +296,11 @@ function deposit_publish(array $user, array $deposit, array $fields, ?array $rep
             }
             db()->prepare('INSERT INTO partitions_songs
                 (uuid, title, author, song_key, capo, tempo, chords, lyrics, tablature,
-                 content_hash, published_at, owner_member_id, visibility)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+                 instrument, content_hash, published_at, owner_member_id, visibility)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
                 ->execute([$uuid, $fields['title'], $fields['author'], $fields['song_key'],
                     $fields['capo'], $fields['tempo'], editor_chords_list($fields['lyrics']),
-                    $fields['lyrics'], $fields['tablature'],
+                    $fields['lyrics'], $fields['tablature'], $fields['instrument'],
                     hash('sha256', json_encode($fields, JSON_UNESCAPED_UNICODE)), now(),
                     empty($deposit['owner_deleted_at']) ? (int)$deposit['owner_id'] : null,
                     $deposit['visibility'] === 'public' ? 'public' : 'private']);
@@ -426,6 +434,7 @@ function review_page(array $user, array $deposit, ?array $values = null, ?string
             . '<input type="hidden" name="target_revision" value="' . e($song['revision']) . '">')
         . '<div class="form-grid">' . $input('title', 'Titre', ' required maxlength="255"')
         . $input('author', 'Auteur', ' required maxlength="255"') . '</div><div class="edit-fields">'
+        . '<label>Instrument <select name="instrument">' . instrument_options($values['instrument']) . '</select></label>'
         . $input('song_key', 'Tonalité', ' placeholder="ex. G, Em"')
         . $input('capo', 'Capo', ' inputmode="numeric" placeholder="vide = aucun"')
         . $input('tempo', 'Tempo (bpm)', ' inputmode="numeric" placeholder="ex. 120"')
@@ -465,7 +474,9 @@ function review_page(array $user, array $deposit, ?array $values = null, ?string
 /** Informations que le remplacement changerait, une ligne par champ. */
 function review_differences(array $draft, array $song): string
 {
-    $rows = '';
+    $rows = song_instrument($song) === song_instrument($draft) ? ''
+        : '<li>Instrument : <strong>' . e(INSTRUMENTS[song_instrument($song)]['label']) . '</strong> deviendrait <strong>'
+            . e(INSTRUMENTS[song_instrument($draft)]['label']) . '</strong></li>';
     foreach (['title' => 'Titre', 'author' => 'Auteur', 'song_key' => 'Tonalité', 'capo' => 'Capo',
               'tempo' => 'Tempo', 'duration_seconds' => 'Durée'] as $name => $label) {
         $show = fn($v) => $v === null || $v === '' ? 'vide'

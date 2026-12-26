@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__) . '/src/bootstrap.php';
+require dirname(__DIR__) . '/src/instruments.php';
 require dirname(__DIR__) . '/src/pdf.php';
 require dirname(__DIR__) . '/src/webauthn.php';
 require_once dirname(__DIR__) . '/src/editor.php';

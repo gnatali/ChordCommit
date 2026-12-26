@@ -65,7 +65,7 @@ function edit_merge_html(array $base, array $conflicts = [], array $mine = []): 
     if ($conflicts === []) {
         return $html;
     }
-    $labels = ['title' => 'Titre', 'author' => 'Auteur', 'song_key' => 'Tonalité', 'capo' => 'Capo',
+    $labels = ['title' => 'Titre', 'author' => 'Auteur', 'song_key' => 'Tonalité', 'capo' => 'Capo', 'instrument' => 'Instrument',
         'tempo' => 'Tempo', 'duration' => 'Durée', 'video_url' => 'Vidéo', 'tablature' => 'Tablature',
         'comments' => 'Commentaires', 'added_year' => 'Année d’ajout', 'years' => 'Années de répertoire'];
     $shown = fn(string $value): string => trim($value) === '' ? '<em>vide</em>'
@@ -73,9 +73,10 @@ function edit_merge_html(array $base, array $conflicts = [], array $mine = []): 
     $html .= '<section class="conflicts" role="alert"><h3>Une autre personne vient de modifier cette partition</h3>'
         . '<p>Rien n’a encore été enregistré. Choisissez la valeur à garder, puis enregistrez.</p>';
     foreach ($conflicts as $field => $theirs) {
+        $say = fn(string $value): string => $shown($field === 'instrument' ? INSTRUMENTS[instrument_name($value)]['label'] : $value);
         $radio = fn(string $choice, string $label, string $value): string =>
             '<label><input type="radio" name="choice[' . e($field) . ']" value="' . $choice . '" required> '
-            . '<span>' . $label . ' : ' . $shown($value) . '</span></label>';
+            . '<span>' . $label . ' : ' . $say($value) . '</span></label>';
         $html .= '<fieldset><legend>' . $labels[$field] . '</legend>'
             . '<input type="hidden" name="seen[' . e($field) . ']" value="' . e(edit_field_hash($field, $theirs)) . '">'
             . $radio('mine', 'Ma saisie', $mine[$field]) . $radio('theirs', 'Déjà enregistré', $theirs) . '</fieldset>';

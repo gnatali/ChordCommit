@@ -116,6 +116,9 @@ if (preg_match('#^/deposits/(\d+)/relecture$#', $path, $m) && in_array($method, 
     foreach (['title', 'author', 'song_key', 'capo', 'tempo', 'duration'] as $name) {
         $values[$name] = trim($post($name));
     }
+    // Page ouverte avant l'arrivée de ce champ : instrument du brouillon inchangé.
+    $values['instrument'] = isset($_POST['instrument'])
+        ? instrument_name($_POST['instrument']) : song_instrument(deposit_draft($deposit));
     [$fields, $error] = draft_fields($values);
     if ($error !== null) {
         http_response_code(422);

@@ -105,6 +105,30 @@ $check('journal ancien lisible', (int)$q(
 $detail = (string)$q("SELECT detail FROM partitions_journal WHERE action='migration.variant_fusion'");
 $check('journal migration compteurs', str_contains($detail, '"song_percussions_unassigned":1')
     && str_contains($detail, '"set_percussions_assigned":1'), true);
+
+// Migration 024 : l'existant devient « guitare », avec ses doigtés et ses capos.
+$pdo->exec("INSERT INTO partitions_song_chord_fingerings (song_uuid,chord_name,fingering,base_fret,created_at,updated_at)
+  VALUES ('$uuid','G','320033',1,'$now','$now')");
+$pdo->exec("INSERT INTO partitions_shared_chord_fingerings (chord_name,fingering,base_fret,created_at,updated_at)
+  VALUES ('Am','577555',5,'$now','$now')");
+foreach (range(15, 23) as $n) {
+    $apply(basename(glob("$root/migrations/0{$n}_*_$dialect.sql")[0], "_$dialect.sql"));
+}
+$pdo->exec("INSERT INTO partitions_member_capos (member_id,song_uuid,set_item_id,capo,updated_at) VALUES (2,'$uuid',1,5,'$now')");
+$apply('024_instruments');
+$row = fn(string $sql): string => implode('|', $pdo->query($sql)->fetch(PDO::FETCH_NUM) ?: []);
+$check('024 : partition', $row("SELECT instrument FROM partitions_songs WHERE uuid='$uuid'"), 'guitar');
+$check('024 : doigté du morceau', $row('SELECT song_uuid,instrument,chord_name,fingering,base_fret FROM partitions_song_chord_fingerings'),
+    "$uuid|guitar|G|320033|1");
+$check('024 : doigté partagé', $row('SELECT instrument,chord_name,fingering,base_fret FROM partitions_shared_chord_fingerings'), 'guitar|Am|577555|5');
+$check('024 : capo personnel', $row('SELECT member_id,song_uuid,instrument,set_item_id,capo FROM partitions_member_capos'), "2|$uuid|guitar|1|5");
+$pdo->exec("INSERT INTO partitions_song_chord_fingerings (song_uuid,instrument,chord_name,fingering,base_fret,created_at,updated_at)
+  VALUES ('$uuid','ukulele','G','0232',1,'$now','$now')");
+$pdo->exec("INSERT INTO partitions_shared_chord_fingerings (instrument,chord_name,fingering,base_fret,created_at,updated_at)
+  VALUES ('ukulele','Am','2000',1,'$now','$now')");
+$pdo->exec("INSERT INTO partitions_member_capos (member_id,song_uuid,instrument,set_item_id,capo,updated_at) VALUES (2,'$uuid','ukulele',1,0,'$now')");
+$check('024 : un doigté et un capo par instrument', $row('SELECT (SELECT COUNT(*) FROM partitions_song_chord_fingerings),
+  (SELECT COUNT(*) FROM partitions_shared_chord_fingerings), (SELECT COUNT(*) FROM partitions_member_capos)'), '2|2|2');
 @unlink($file);
 echo $fail === 0 ? "Migration variante : tout est vert\n" : "Migration variante : $fail échec(s)\n";
 exit($fail === 0 ? 0 : 1);

@@ -1,6 +1,6 @@
 # ChordCommit
 
-Gestionnaire de partitions de guitare auto-hébergé pour un groupe de
+Gestionnaire de partitions de guitare et de ukulélé auto-hébergé pour un groupe de
 musique : bibliothèque commune privée, accords alignés au-dessus des
 paroles, sets de concert, mode « Jouer » sur téléphone, dépôts de
 partitions relus par l'administrateur.
@@ -38,6 +38,13 @@ données restent chez vous.
   elles ont changé le même, la seconde choisit la valeur à garder.
 - **Diagrammes d'accords** générés en SVG, doigtés éditables par
   morceau, barrés déduits automatiquement du doigté.
+- **Guitare ou ukulélé** (sol-do-mi-la) : l'instrument se choisit à la
+  création ou dans l'éditeur, avec ses diagrammes, son éditeur d'accord et
+  sa bibliothèque de doigtés ; filtre et badge dans la liste. Sur la fiche
+  et en mode Jouer, chacun peut afficher la partition pour l'autre
+  instrument : départ sans capo, accords recalculés pour sonner pareil,
+  choix gardé par musicien et par morceau. Les dépôts reconnaissent le
+  ukulélé (doigtés à 4 chiffres, accordage, tablature à 4 cordes).
 - **Transposition**, tonalité, capo, tempo, tablature, lien vidéo.
 - **Mode « Jouer »** : plein écran, défilement automatique à vitesse réglable
   ou selon la durée du morceau (choix gardé dans le profil),
@@ -206,7 +213,7 @@ config.example.php   modèle de configuration (copier en config.php)
 public/              racine web (seul dossier exposé)
   index.php          point d'entrée : charge src/, puis essaie les routes
   assets/            style.css, play.js (métronome, défilement),
-                     play-capo.js, play-notes.js (capo et notes personnels),
+                     play-capo.js, play-notes.js (capo, instrument et notes personnels),
                      set-offline.js (préparation d'un set),
                      deposit-photo.js (dépôt par photo),
                      photo-read.js (lecture des photos), tesseract-7.0.0/, favicon.svg
@@ -217,7 +224,7 @@ src/routes/          une page ou action par bloc, un fichier par domaine
 src/page.php         gabarit HTML commun et réponses JSON
 src/songs.php, sets.php, set_print.php, deposits.php, deposit_photos.php, photo_reading.php, deposit_review.php, members.php, avatars.php,
     variants.php, sync.php, passkey_pages.php, editor_page.php,
-    song_trash.php, concurrent_edit.php, capo.php, member_notes.php
+    song_trash.php, concurrent_edit.php, capo.php, instruments.php, member_notes.php
                      fonctions de chaque domaine, utilisées par les routes
 src/editor.php       modèle d'édition sans perte des accords/paroles
 src/chord_editor.php éditeur visuel de diagrammes d'accords

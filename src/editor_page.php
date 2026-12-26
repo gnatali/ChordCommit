@@ -41,6 +41,9 @@ function editor_render_page(array $song, array $user, array $values,
         . '<div class="edit-fields">'
         . '<label class="edit-half">Titre <input name="title" required value="' . $v('title') . '"></label>'
         . '<label class="edit-half">Auteur <input name="author" value="' . $v('author') . '"></label>'
+        . '<label>Instrument ' . hint_html('Instrument', 'Les accords écrits ne changent pas : seuls les diagrammes suivent '
+            . 'l’instrument, une fois la partition enregistrée.')
+        . ' <select name="instrument">' . instrument_options((string)$values['instrument']) . '</select></label>'
         . '<label>Tonalité <input name="song_key" placeholder="ex. G, Em" value="' . $v('song_key') . '"></label>'
         . '<label>Capo <input name="capo" inputmode="numeric" placeholder="vide = aucun" value="' . $v('capo') . '"></label>'
         . '<label>Tempo (bpm) <input name="tempo" inputmode="numeric" value="' . $v('tempo') . '"></label>'
@@ -63,7 +66,7 @@ function editor_render_page(array $song, array $user, array $values,
         // Feuille d'édition du doigté hors du formulaire de la partition :
         // son enregistrement part en arrière-plan, sans navigation, donc
         // sans perdre les modifications en cours de l'éditeur B.
-        . ($text ? '' : chord_editor_html($song['uuid'], $user['role'] === 'admin'))
+        . ($text ? '' : chord_editor_html($song['uuid'], $user['role'] === 'admin', song_instrument($song)))
         . editor_unsaved_js($dirty)
         . ($text ? '' : editor_words_js());
     layout('Éditer ' . $song['title'], $body, $user, [
@@ -179,8 +182,8 @@ function editor_words_html(array $song, array $user, string $lyrics, array $chor
     }
     $currentChords = editor_expand_chord_names($placedNames);
     $splitInfo = editor_chord_split_info($lyrics);
-    $definedUnused = defined_unused_chords($song['uuid'], $currentChords);
-    $paletteNames = defined_song_chords($song['uuid'], $currentChords);
+    $definedUnused = defined_unused_chords($song['uuid'], $currentChords, song_instrument($song));
+    $paletteNames = defined_song_chords($song['uuid'], $currentChords, song_instrument($song));
     $palette = '';
     foreach ($paletteNames as $c) {
         $palette .= '<button type="button" data-palette="' . e($c) . '">' . e($c) . '</button>';
@@ -189,7 +192,7 @@ function editor_words_html(array $song, array $user, string $lyrics, array $chor
         fn($c) => '[' . $c . ']', $currentChords));
     return chords_box_html($chordsBoxLyrics, $song['uuid'], true,
             $user['role'] === 'admin', 0, true, $definedUnused,
-            $splitInfo, $splitChords)
+            $splitInfo, $splitChords, song_instrument($song))
         . '<p class="muted" id="chord-save-status" aria-live="polite"></p>'
         . '<section class="annot-section"><h3>Accords, mot à mot '
         . hint_html('Accords, mot à mot',
@@ -416,5 +419,6 @@ function editor_values_from_song(array $song): array
         'duration' => $duration === null ? '' : fmt_duration($duration),
         'video_url' => $song['video_url'] ?? '',
         'tablature' => $song['tablature'] ?? '',
+        'instrument' => song_instrument($song),
     ];
 }
