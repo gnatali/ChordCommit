@@ -84,7 +84,7 @@ editer() { # editer JARRE "champs de la page" CHAMP=VALEUR… : page renvoyée, 
 fiche() { sql "SELECT ${1:-tempo} FROM partitions_songs WHERE uuid='$SIMU'"; }
 versions() { sql "SELECT COUNT(*) FROM partitions_song_versions WHERE song_uuid='$SIMU'"; }
 PAGE_A=$(page $JAR2 /songs/$SIMU/edit); BASE_A=$(champs "$PAGE_A")
-check "simultané : empreinte de chaque champ" "8" "$(grep -c '^base\[' <<<"$BASE_A")"
+check "simultané : empreinte de chaque champ" "9" "$(grep -c '^base\[' <<<"$BASE_A")"
 check "simultané : l'administrateur change le tempo" "~302" "$(editer $JAR "$BASE_A" tempo=110)"
 check "simultané : autre champ accepté" "~302" "$(editer $JAR2 "$BASE_A" capo=2)"
 check "simultané : les deux changements gardés" "=110~2=" "=$(fiche tempo)~$(fiche capo)="

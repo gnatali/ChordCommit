@@ -201,8 +201,10 @@ function finalize_deposit(array $user, array $p, ?array $updateTarget): int
         . ((($p['visibility'] ?? 'private') === 'public') ? 'publique' : 'privée') . ".\n" 
         . 'À relire sur le site : ' . rtrim(config()['base_url'], '/') . '/deposits/' . $id . "/relecture\n");
     // En dernier : quoi qu'il arrive à l'analyse, le dépôt est enregistré.
-    draft_analyse(['id' => $id, 'storage_path' => $p['stored_path'], 'file_type' => $p['ext'],
-                   'title' => $p['title'], 'author' => $p['author'], 'duration_seconds' => $p['duration_seconds']]);
+    $deposit = review_deposit($id);
+    if ($deposit !== null) {
+        draft_analyse($deposit);
+    }
     return $id;
 }
 
@@ -224,6 +226,7 @@ function cleanup_pending_deposits(): void
 function sheet_draft_html(array $draft): string
 {
     $fields = [
+        'Instrument' => INSTRUMENTS[instrument_name($draft['instrument'])]['label'],
         'Titre lu' => $draft['title'], 'Auteur lu' => $draft['author'],
         'Tonalité' => $draft['song_key'], 'Capo' => $draft['capo'],
         'Tempo' => $draft['tempo'] === null ? null : $draft['tempo'] . ' bpm',
@@ -253,7 +256,8 @@ function text_draft_form(array $draft, string $title, string $author): string
     $key = $draft['song_key'] !== null && editor_valid_chord($draft['song_key']) ? $draft['song_key'] : '';
     $hidden = '';
     foreach (['title' => $title ?: $draft['title'], 'author' => $author ?: $draft['author'], 'song_key' => $key,
-              'capo' => $draft['capo'], 'tempo' => $draft['tempo'], 'lyrics' => $draft['lyrics']] as $name => $value) {
+              'capo' => $draft['capo'], 'tempo' => $draft['tempo'], 'lyrics' => $draft['lyrics'],
+              'instrument' => instrument_name($draft['instrument'])] as $name => $value) {
         $hidden .= '<input type="hidden" name="' . $name . '" value="' . e((string)$value) . '">';
     }
     return '<form method="post" action="/songs/new">' . csrf_field() . $hidden

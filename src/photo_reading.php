@@ -169,10 +169,17 @@ function photo_chord_words(array $words, array &$notes): ?array
             $kept[$last]['x1'] = $word['x1'];
             continue;
         }
-        $parts = array_map(photo_chord(...), explode('-', $word['t']));
+        // Doigté écrit après l'accord, collé ou non : « C(0003) ».
+        preg_match('/^(.*?)(' . SHEET_FINGERING . ')?$/u', $word['t'], $m);
+        $frets = $m[2] ?? '';
+        if ($last >= 0 && $m[1] === '' && $frets !== '') {
+            $kept[] = $word;
+            continue;
+        }
+        $parts = array_map(photo_chord(...), explode('-', $m[1]));
         $isChord = array_filter($parts, fn($p) => sheet_chord($p) === null) === [];
         if ($isChord) {
-            $text = implode('-', $parts);
+            $text = implode('-', $parts) . $frets;
             if ($text !== $word['t']) {
                 $fixed[] = "Accord lu « {$word['t']} », compris $text : à vérifier.";
             }

@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/editor.php'; // editor_valid_chord()
+
+/** Doigté écrit entre parenthèses : 6 cordes de guitare ou 4 de ukulélé. */
+const SHEET_FINGERING = '\\((?:[0-9xX]{6}|[0-9xX]{4})\\)';
 require_once __DIR__ . '/pdf_fonts.php';
 require_once __DIR__ . '/pdf_reader.php';
 require_once __DIR__ . '/docx_reader.php';
@@ -338,7 +341,8 @@ function sheet_chord(string $text): ?string
     if (preg_match('/^\(([^()]+)\)$/u', $text, $m)) {
         $text = $m[1];
     }
-    if ($text === '' || mb_strlen($text) > 16) {
+    // « F(2010) » : un accord et son doigté, à séparer ; « F(#11) » reste un accord.
+    if ($text === '' || mb_strlen($text) > 16 || preg_match('/' . SHEET_FINGERING . '$/', $text)) {
         return null;
     }
     static $french = ['Do' => 'C', 'Ré' => 'D', 'Re' => 'D', 'Mi' => 'E', 'Fa' => 'F',
@@ -358,7 +362,7 @@ function sheet_is_separator(string $text): bool
 /**
  * Éléments d'une ligne d'accords, ou null si la ligne n'en est pas une.
  * Chaque élément : ['chord' => nom ou null, 'text', 'x', 'end'].
- * @param array<string, string> $fingerings doigtés écrits après un accord : « Am/G(3X2210) »
+ * @param array<string, string> $fingerings doigtés écrits après un accord : « Am/G(3X2210) », « C (0003) »
  */
 function sheet_chord_tokens(array $words, array &$fingerings = []): ?array
 {
@@ -369,17 +373,17 @@ function sheet_chord_tokens(array $words, array &$fingerings = []): ?array
         // « G-D-Em » ou « |G|D| » : plusieurs éléments dans un même mot.
         $parts = [[$word['text'], 0]];
         if (sheet_chord($word['text']) === null && !sheet_is_separator($word['text'])) {
-            preg_match_all('/\([0-9xX]{6}\)|[-–—|]+|(?:\((?![0-9xX]{6}\))[^()]*\)|[^-–—|(])+/u', $word['text'], $m, PREG_OFFSET_CAPTURE);
+            preg_match_all('/' . SHEET_FINGERING . '|[-–—|]+|(?:(?!' . SHEET_FINGERING . ')\([^()]*\)|[^-–—|(])+/u', $word['text'], $m, PREG_OFFSET_CAPTURE);
             $parts = array_map(fn($p) => [$p[0], mb_strlen(substr($word['text'], 0, $p[1]))], $m[0]);
         }
         foreach ($parts as [$text, $offset]) {
             $length = mb_strlen($text);
-            if (preg_match('/^\(([0-9x]{6})\)$/i', $text, $m)) {
+            if (preg_match('/^' . SHEET_FINGERING . '$/', $text)) {
                 $previous = end($tokens);
                 if ($previous === false || $previous['chord'] === null) {
                     return null;
                 }
-                $found[$previous['chord']] = strtolower($m[1]);
+                $found[$previous['chord']] = strtolower(trim($text, '()'));
                 continue;
             }
             $chord = sheet_chord($text);
@@ -424,7 +428,7 @@ function sheet_is_tab(string $text): bool
 {
     $text = trim($text);
     return mb_strlen($text) >= 6
-        && (bool)preg_match('/^(?:[eEBGDAd]\s*[|:]|\|?-{2})[-\d|hpbrt\/\\\\~xX():<>=\s*.]*$/u', $text)
+        && (bool)preg_match('/^(?:[eEBGDAdCgca]\s*[|:]|\|?-{2})[-\d|hpbrt\/\\\\~xX():<>=\s*.]*$/u', $text)
         && substr_count($text, '-') >= 3;
 }
 
@@ -459,7 +463,8 @@ function sheet_meta(string $text): array
     if (preg_match('/tempo\s*[:=]?\s*(\d{2,3})(?!\d)/iu', $text, $m) && $m[1] >= 20 && $m[1] <= 300) {
         $meta['tempo'] = (int)$m[1];
     }
-    if (preg_match('/(?:accordage|tuning)\s*[:=]?\s*([A-G][#b]?(?:[\s-]*[A-G][#b]?){5})/iu', $text, $m)) {
+    // Six cordes, ou quatre pour un ukulélé.
+    if (preg_match('/(?:accordage|tuning)\s*[:=]?\s*([A-G][#b]?(?:[\s-]*[A-G][#b]?){3}(?:(?:[\s-]*[A-G][#b]?){2})?|sol[\s-]*do[\s-]*mi[\s-]*la)(?!\p{L})/iu', $text, $m)) {
         $meta['tuning'] = $m[1];
     }
     if (preg_match("/rythme(?:\s+suggéré)?\s*:\s*(.+?)(?=\.\s|\s+$label\s*:|\.?$)/iu", $text, $m)) {
@@ -538,12 +543,44 @@ function sheet_merge(array $tokens, array $line, array &$notes): string
 
 // ---------- Assemblage du brouillon ----------
 
-/** @return array brouillon : title, author, lyrics, tablature, métadonnées, fingerings, notes */
+/**
+ * Instrument pour lequel la partition est écrite, ou null sans indice net.
+ *
+ * @param array<string, string> $fingerings
+ * @param string[] $tabs blocs de tablature
+ */
+function sheet_instrument(array $fingerings, ?string $tuning, array $tabs, bool $named): ?string
+{
+    $guitar = $ukulele = 0;
+    foreach ($fingerings as $frets) {
+        strlen($frets) === 6 ? $guitar++ : $ukulele++;
+    }
+    if ($tuning !== null) {
+        preg_match('/^(?:g[\s-]*c[\s-]*e[\s-]*a|sol[\s-]*do[\s-]*mi[\s-]*la)$/iu', $tuning) ? $ukulele++ : $guitar++;
+    }
+    foreach ($tabs as $tab) {
+        // Du haut vers le bas : la, mi, do, sol. Une basse n'a pas de corde de do.
+        preg_match_all('/^\s*([A-Ga-g])\s*[|:]/m', $tab, $m);
+        $strings = array_unique(array_map(strtoupper(...), $m[1]));
+        sort($strings);
+        if ($strings !== []) {
+            $strings === ['A', 'C', 'E', 'G'] ? $ukulele++ : $guitar++;
+        }
+    }
+    return match (true) {
+        $guitar > $ukulele => 'guitar',
+        $ukulele > $guitar || $named => 'ukulele',
+        default => null,
+    };
+}
+
+/** @return array brouillon : title, author, lyrics, tablature, métadonnées, fingerings, instrument (ou null), notes */
 function sheet_analyse_lines(array $lines, string $title, string $author, array $notes = []): array
 {
     $meta = [];
     $fingerings = [];
     $capos = [];
+    $named = false; // le mot « ukulélé » est écrit quelque part
     $items = [];
     $sizes = [];
     foreach ($lines as $line) {
@@ -556,6 +593,7 @@ function sheet_analyse_lines(array $lines, string $title, string $author, array 
         if (sheet_is_noise($line['text'])) {
             continue;
         }
+        $named = $named || preg_match('/\bukul[ée]l[ée]\b/iu', $line['text']);
         $found = sheet_meta($line['text']);
         if ($found !== []) {
             if (array_key_exists('capo', $found)) {
@@ -653,13 +691,20 @@ function sheet_analyse_lines(array $lines, string $title, string $author, array 
     if (!str_contains($lyrics, '[')) {
         $notes[] = 'Aucun accord reconnu dans ce fichier.';
     }
+    $instrument = sheet_instrument($fingerings, $meta['tuning'] ?? null, $tabs, $named);
+    if ($instrument === 'ukulele') {
+        $notes[] = 'Partition reconnue comme écrite pour le ukulélé : vérifiez l’instrument.';
+    }
+    if (count(array_unique(array_map(strlen(...), $fingerings))) > 1) {
+        $notes[] = 'Doigtés de guitare et de ukulélé dans le même fichier : vérifiez l’instrument.';
+    }
     return [
         'title' => $header['title'], 'author' => $header['author'],
         'lyrics' => $lyrics, 'tablature' => implode("\n\n", $tabs),
         'song_key' => $meta['song_key'] ?? null, 'capo' => $meta['capo'] ?? null,
         'tempo' => $meta['tempo'] ?? null, 'difficulty' => $meta['difficulty'] ?? null,
         'rhythm' => $meta['rhythm'] ?? null, 'tuning' => $meta['tuning'] ?? null,
-        'fingerings' => $fingerings, 'notes' => array_values(array_unique($notes)),
+        'fingerings' => $fingerings, 'instrument' => $instrument, 'notes' => array_values(array_unique($notes)),
     ];
 }
 

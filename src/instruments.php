@@ -155,5 +155,5 @@ function instrument_switch_html(array $song, string $shown, int $transpose): str
         . '<div class="edit-mode" role="group" aria-label="Afficher pour">' . $buttons . '</div></form>'
         . ($shown === song_instrument($song) ? '' : '<p class="muted">Partition écrite pour '
             . e(mb_strtolower(INSTRUMENTS[song_instrument($song)]['label'])) . ', affichée pour '
-            . e(mb_strtolower(INSTRUMENTS[$shown]['label'])) . ' : accords à jouer sans capo.</p>');
+            . e(mb_strtolower(INSTRUMENTS[$shown]['label'])) . '&nbsp;: accords à jouer sans capo.</p>');
 }

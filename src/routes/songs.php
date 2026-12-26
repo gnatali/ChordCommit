@@ -30,7 +30,8 @@ if ($path === '/songs' && $method === 'GET') {
     if (!in_array($view, ['all', 'mine', 'public'], true)) {
         $view = 'all';
     }
-    $instrument = isset(INSTRUMENTS[$_GET['instrument'] ?? '']) ? $_GET['instrument'] : '';
+    $instrument = $_GET['instrument'] ?? '';
+    $instrument = is_string($instrument) && isset(INSTRUMENTS[$instrument]) ? $instrument : '';
     $where = ['s.deleted_at IS NULL'];
     $params = [];
     if ($user['role'] !== 'admin') {

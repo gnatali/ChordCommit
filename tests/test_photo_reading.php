@@ -33,6 +33,13 @@ function ligne(int $y, string $texte, int $x = 150): array
 $page = fn(array ...$lignes): array => ['width' => 1800, 'height' => 2500, 'lines' => $lignes];
 $lire = fn(array ...$pages): array => analyse_photos(photo_pages_check($pages), 'Le Phare du Quai', 'Les Inventés');
 
+// Ukulélé : doigtés à 4 chiffres, collés à l'accord ou séparés.
+$uke = $lire($page(ligne(150, 'Ukulélé'), ligne(300, 'Couplet :'), ligne(400, 'C(0003)@150 Am@500 (2000)@545'),
+    ligne(470, 'Le@150 vent@220 se@330 lève@500 enfin@620')));
+expect('ukulélé : instrument', $uke['instrument'], 'ukulele');
+expect('ukulélé : doigtés', $uke['fingerings'], ['C' => '0003', 'Am' => '2000']);
+expect('ukulélé : paroles sans doigté', str_contains($uke['lyrics'], '[C]Le vent se [Am]lève enfin'));
+
 $lu = $lire(
     $page(
         ligne(60, 'xq%12 rrz%20'),

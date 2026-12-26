@@ -2373,6 +2373,7 @@ curl -s -b $JAR -o /dev/null -d "csrf=$TOKEN&action=analyse" $RELIRE/relecture
 check "lecture : relancée à la demande" 'id="photo-read"' "$(curl -s -b $JAR $RELIRE/relecture)"
 
 . tests/corbeille_edition_capo_notes.sh
+. tests/ukulele.sh
 
 # Service worker hors-ligne servi
 SW=$(curl -s $BASE/sw.js)
@@ -2438,11 +2439,14 @@ if node -e "require('playwright')" 2>/dev/null; then
   CAPO_NAV=$(node tests/test_play_capo_notes_browser.js 2>&1)
   echo "$CAPO_NAV"
   check "capo et notes personnels : vrai navigateur" "Capo et notes navigateur : tout est vert" "$CAPO_NAV"
+  INSTR_NAV=$(node tests/test_play_instrument_browser.js 2>&1)
+  echo "$INSTR_NAV"
+  check "ukulélé et choix de l'instrument : vrai navigateur" "Instrument navigateur : tout est vert" "$INSTR_NAV"
   APPLI_NAV=$(node tests/test_app_mobile_browser.js 2>&1)
   echo "$APPLI_NAV"
   check "allure d'application : vrai navigateur" "Allure d’application navigateur : tout est vert" "$APPLI_NAV"
 else
-  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, taille du texte, défilement selon la durée, écran allumé, métronome, capo et notes, répertoire du set, dépôt et lecture par photo, mode texte, allure d'application : vrai navigateur (Playwright absent)"
+  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, taille du texte, défilement selon la durée, écran allumé, métronome, capo et notes, instrument, répertoire du set, dépôt et lecture par photo, mode texte, allure d'application : vrai navigateur (Playwright absent)"
 fi
 
 echo
