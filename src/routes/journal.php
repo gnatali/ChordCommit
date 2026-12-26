@@ -15,7 +15,7 @@ if ($path === '/journal' && $method === 'GET') {
                            LEFT JOIN partitions_users u ON u.id = j.user_id
                            LEFT JOIN partitions_members m ON m.id = u.member_id
                           ORDER BY j.id DESC LIMIT 200')->fetchAll();
-    $html = '';
+    $html = $mobile = $day = '';
     foreach ($rows as $r) {
         $detail = json_decode($r['detail'] ?? '', true) ?: [];
         $actor = $r['display_name'] ?? ($detail['impersonated_member_name'] ?? 'système');
@@ -24,7 +24,18 @@ if ($path === '/journal' && $method === 'GET') {
         $html .= '<li><span class="muted">' . e($r['created_at']) . '</span> '
                . e($actor . $via) . ' — ' . e($r['action'])
                . ' <span class="muted">' . e($r['entity_type'] . ' ' . ($r['entity_id'] ?? '')) . '</span></li>';
+        // Téléphone : par jour, en phrases.
+        if ($day !== substr($r['created_at'], 0, 10)) {
+            $day = substr($r['created_at'], 0, 10);
+            $mobile .= '<h2 class="lettre">' . e(app_day_text($day)) . '</h2>';
+        }
+        [$icon, $text] = APP_JOURNAL[$r['action']] ?? ['regle', $r['action']];
+        $name = trim((string)($detail['title'] ?? $detail['name'] ?? $detail['member_name'] ?? $detail['label'] ?? ''));
+        $mobile .= '<div class="acte">' . app_badge_icon($icon) . '<p><strong>' . e(mb_strtoupper(mb_substr($actor, 0, 1)) . mb_substr($actor, 1))
+            . '</strong> ' . e($text) . '<br><small>' . e(substr($r['created_at'], 11, 5) . ($name !== '' ? ' · ' . $name : '') . $via)
+            . '</small></p></div>';
     }
-    layout('Journal', '<h1>Journal des modifications</h1><ul class="songs">' . $html . '</ul>', $user);
+    layout('Journal', '<h1>Journal des modifications</h1><ul class="songs hors-app">' . $html . '</ul>'
+        . '<div class="app-only">' . $mobile . '</div>', $user, ['titre' => 'Journal', 'retour' => '/admin', 'fixe' => true, 'classe' => 'sans-h1']);
     exit;
 }

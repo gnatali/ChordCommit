@@ -104,7 +104,7 @@ avecSite('Répertoire du set navigateur', Number(process.env.CHORDCOMMIT_PORT ||
   await page.click('[aria-label="Ajouter Morceau 13"]');
   await page.click('[aria-label="Ajouter Morceau 14"]');
   verifier('page jamais rechargée jusque-là', await page.evaluate(() => window.temoin), 1);
-  await page.click('text="Terminer"');
+  await page.click('text="Terminer" >> visible=true');
   await page.waitForURL('**/sets/1');
   await page.unroute('**/items');
   verifier('ajouts rapprochés puis Terminer : rien de perdu', contenu(), [[1, 10, 2, 3], [11, 13, 14]]);

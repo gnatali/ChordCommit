@@ -105,10 +105,11 @@ avecSite('Taille du texte navigateur', Number(process.env.CHORDCOMMIT_PORT || 88
   verifier('Mon profil : taille enregistrée', await page.locator('#play-text-size-value').innerText(), '200 %');
   await page.locator('#play-text-size').evaluate((e) => { e.value = 120; e.dispatchEvent(new Event('input')); });
   verifier('Mon profil : exemple à la taille choisie', [await page.locator('#play-text-size-value').innerText(), await police('#play-sample')], ['120 %', 26.4]);
+  await page.click('[data-panneau="panneau-jouer"]');
   await page.locator('#play-text-size').scrollIntoViewIfNeeded();
   await capture('taille-profil');
   await page.waitForTimeout(1100);
-  await page.click('text="Enregistrer mon profil"');
+  await page.click('#panneau-jouer button.primary');
   await page.waitForLoadState();
   verifier('Mon profil : enregistré', profil(), 120);
   await page.goto(url(1));

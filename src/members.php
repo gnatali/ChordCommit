@@ -65,7 +65,7 @@ function play_settings_fields(array $member): string
         . hint_html('Mode Jouer',
             'Défilement automatique et taille des paroles et des accords, sur tous vos appareils. 100 % est la taille normale. Se règlent aussi pendant le mode Jouer.')
         . '</legend><div class="scroll-choice" role="radiogroup" aria-labelledby="scroll-choice-title">'
-        . '<p id="scroll-choice-title">Défilement automatique :</p>' . $modes
+        . '<p id="scroll-choice-title">Défilement automatique :</p><div class="choix">' . $modes . '</div>'
         . '<p class="muted">Un morceau sans durée défile à vitesse réglable.</p></div>'
         . '<label for="play-text-size">Taille du texte des partitions : <output id="play-text-size-value" for="play-text-size">'
         . $size . ' %</output></label>'

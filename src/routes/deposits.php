@@ -22,7 +22,12 @@ if ($path === '/deposits' && $method === 'GET') {
     $deposits = $st->fetchAll();
     // Filtre activé par défaut : les dépôts finalisés (intégré/refusé/annulé)
     // sont masqués à l'arrivée ; ?finalises=1 les réaffiche (choix dans l'URL).
-    $showFinalized = ($_GET['finalises'] ?? '') === '1';
+    // Onglet « Terminés » du téléphone : ?finalises=seuls, sans les autres.
+    $onlyFinalized = ($_GET['finalises'] ?? '') === 'seuls';
+    $showFinalized = $onlyFinalized || ($_GET['finalises'] ?? '') === '1';
+    if ($onlyFinalized) {
+        $deposits = array_filter($deposits, fn($d) => in_array($d['status'], ['integre', 'refuse', 'annule'], true));
+    }
     $hiddenFinalized = 0;
     if (!$showFinalized) {
         $visible = [];
@@ -46,6 +51,8 @@ if ($path === '/deposits' && $method === 'GET') {
         . '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>'
         . '<path d="M10 11v6"/><path d="M14 11v6"/></svg>';
     $rows = '';
+    $cancelConfirm = 'Annuler ce dépôt ? Le fichier sera supprimé.';
+    $dismissConfirm = 'Retirer ce dépôt finalisé de votre liste ? Il restera conservé dans l’historique du groupe.';
     foreach ($deposits as $d) {
         // État court du dépôt, dates au format français.
         if ($d['status'] === 'annule') {
@@ -86,7 +93,7 @@ if ($path === '/deposits' && $method === 'GET') {
             : $titleText;
         $trash = $cancellable
             ? '<form method="post" action="/deposits/' . (int)$d['id'] . '/cancel" class="inline"'
-              . ' onsubmit="return confirm(\'Annuler ce dépôt ? Le fichier sera supprimé.\')">'
+              . app_confirm_attr($cancelConfirm) . '>'
               . csrf_field()
               . '<button class="trash-btn" title="Annuler le dépôt" aria-label="Annuler le dépôt">'
               . $trashSvg . '</button></form>'
@@ -99,16 +106,35 @@ if ($path === '/deposits' && $method === 'GET') {
         // À ne pas confondre avec l'annulation (poubelle, avant récupération).
         $finalized = in_array($d['status'], ['integre', 'refuse', 'annule'], true);
         $dismiss = '';
-        if ($finalized && empty($d['dismissed_at']) && owns_deposit($d, $user)) {
+        $dismissable = $finalized && empty($d['dismissed_at']) && owns_deposit($d, $user);
+        if ($dismissable) {
             $dismiss = '<form method="post" action="/deposits/' . (int)$d['id'] . '/dismiss" class="inline"'
-              . ' onsubmit="return confirm(\'Retirer ce dépôt finalisé de votre liste ?'
-              . ' Il restera conservé dans l’historique du groupe.\')">'
+              . app_confirm_attr($dismissConfirm) . '>'
               . csrf_field()
               . '<button class="dismiss-btn"'
               . ' title="Retirer de ma liste (dépôt finalisé, historique conservé)"'
               . ' aria-label="Retirer ce dépôt finalisé de ma liste">Retirer de ma liste</button></form>';
         }
-        $rows .= '<li class="deposit-row"><div class="deposit-head">'
+        // Téléphone : une ligne touchable, les actions dans son menu.
+        $url = '/deposits/' . (int)$d['id'];
+        $songUrl = $d['status'] === 'integre' && $d['song_uuid'] && $d['song_deleted_at'] === null ? '/songs/' . $d['song_uuid'] : null;
+        $toReview = $isAdmin && $d['status'] === 'a_relire';
+        [$icon, $tone] = match ($d['status']) {
+            'integre' => ['coche', 'ok'], 'refuse', 'annule' => ['croix', 'non'], default => ['horloge', ''],
+        };
+        $mobileRow = app_row_html(app_badge_icon($icon, $tone), $d['title'],
+            ($isAdmin ? 'Par ' . $d['depositor'] . ' · ' : '') . $state,
+            app_menu_button('depot-' . (int)$d['id'], $d['title'], [
+                $toReview ? ['icone' => 'crayon', 'nom' => 'Relire et décider', 'url' => $url . '/relecture'] : null,
+                $songUrl ? ['icone' => 'note', 'nom' => 'Voir la fiche', 'url' => $songUrl] : null,
+                $canDownload ? ['icone' => 'pdf', 'nom' => 'Télécharger le fichier', 'url' => $url . '/download'] : null,
+                $dismissable ? ['icone' => 'oeil', 'nom' => 'Retirer de ma liste', 'sous' => 'L’historique est gardé',
+                    'post' => $url . '/dismiss', 'confirm' => $dismissConfirm] : null,
+                $cancellable ? ['icone' => 'jeter', 'nom' => 'Annuler le dépôt', 'sous' => 'Le fichier sera supprimé',
+                    'post' => $url . '/cancel', 'confirm' => $cancelConfirm, 'danger' => true] : null,
+            ], 'Actions pour ' . $d['title']),
+            $toReview ? $url . '/relecture' : $songUrl, ($d['visibility'] ?? 'private') === 'private');
+        $rows .= '<li class="deposit-row">' . $mobileRow . '<div class="hors-app"><div class="deposit-head">'
                . '<span class="deposit-title">' . $titleHtml . '</span>' . $dismiss . $trash . '</div>'
                . '<div class="deposit-meta"><span class="badge">' . e($state) . '</span> '
                . '<span class="badge' . (($d['visibility'] ?? 'private') === 'private' ? ' badge-private' : '')
@@ -123,7 +149,7 @@ if ($path === '/deposits' && $method === 'GET') {
                . '</div>'
                . ($isAdmin && $d['status'] === 'a_relire'
                     ? '<p class="actions"><a class="button" href="/deposits/' . (int)$d['id']
-                      . '/relecture">Relire et décider</a></p>' : '')
+                      . '/relecture">Relire et décider</a></p>' : '') . '</div>'
                . ($d['status'] === 'refuse' && $d['refusal_reason']
                     ? '<div class="note">' . e($d['refusal_reason']) . '</div>' : '')
                . '</li>';
@@ -134,7 +160,7 @@ if ($path === '/deposits' && $method === 'GET') {
     // Interrupteur du filtre : coché = finalisés masqués (défaut). Le champ
     // caché porte l'état inverse pour distinguer « décoché » de l'arrivée
     // sans paramètre, qui doit masquer.
-    $filter = '<form method="get" action="/deposits" class="deposit-filter">'
+    $filter = '<form method="get" action="/deposits" class="deposit-filter hors-app">'
         . '<input type="hidden" name="finalises" value="' . ($showFinalized ? '0' : '1') . '">'
         . '<label><input type="checkbox" onchange="this.form.submit()"'
         . ($showFinalized ? '' : ' checked') . '> Masquer les dépôts finalisés</label>'
@@ -147,11 +173,14 @@ if ($path === '/deposits' && $method === 'GET') {
         : 'Aucun dépôt.';
     layout($isAdmin ? 'Dépôts du groupe' : 'Mes dépôts',
         '<h1>' . ($isAdmin ? 'Dépôts du groupe' : 'Mes dépôts') . '</h1>'
-        . '<p class="actions"><a class="button primary" href="/deposits/new">Déposer une partition (PDF ou DOCX)</a>'
+        . '<p class="actions hors-app"><a class="button primary" href="/deposits/new">Déposer une partition (PDF ou DOCX)</a>'
         . ' <a class="button primary" href="/deposits/photo">Photographier une partition</a>'
         . ($isAdmin ? ' <a class="button" href="/deposits/texte">Analyser un texte collé</a>' : '') . '</p>'
         . $filter
-        . '<ul class="songs">' . ($rows ?: '<li class="muted">' . $empty . '</li>') . '</ul>', $user);
+        . app_segment_links_html([['/deposits', $isAdmin ? 'À relire' : 'En cours', !$showFinalized],
+            ['/deposits?finalises=seuls', 'Terminés', $onlyFinalized]], 'Dépôts affichés')
+        . '<ul class="songs">' . ($rows ?: '<li class="muted">' . $empty . '</li>') . '</ul>' . app_add_song_html($user),
+        $user, ['titre' => 'Dépôts']);
     exit;
 }
 // Téléchargement du fichier déposé : déposant ou administrateur uniquement.
@@ -201,7 +230,7 @@ if ($path === '/deposits/texte' && in_array($method, ['GET', 'POST'], true)) {
         }
     }
     layout('Analyser un texte collé',
-        '<p><a href="/deposits">← Dépôts</a></p><h1>Analyser un texte collé</h1>'
+        '<p class="hors-app"><a href="/deposits">← Dépôts</a></p><h1>Analyser un texte collé</h1>'
         . '<p class="muted">Rien n’est enregistré avant de créer la partition. Les accords doivent être '
         . 'alignés au-dessus des paroles par des espaces, ou déjà écrits entre crochets.</p>'
         . '<form method="post" action="/deposits/texte">' . csrf_field()
@@ -210,7 +239,9 @@ if ($path === '/deposits/texte' && in_array($method, ['GET', 'POST'], true)) {
         . '<label>Auteur (optionnel) <input name="author" value="' . e($input['author']) . '"></label>'
         . '<label class="field-wide">Texte de la partition <textarea name="text" rows="14" required wrap="off"'
         . ' spellcheck="false" style="font-family:monospace;overflow-x:auto">' . "\n" . e($input['text']) . '</textarea></label>'
-        . '</div><button class="primary">Analyser</button></form>' . $content, $user);
+        . '</div>' . ($content === '' ? '<div class="pied"><button class="primary">Analyser</button></div>'
+            : '<button class="primary">Analyser</button>') . '</form>' . $content, $user,
+        ['titre' => 'Coller un texte', 'retour' => '/deposits', 'modale' => true, 'classe' => 'sans-h1']);
     exit;
 }
 // Annulation d'un dépôt dont la relecture n'a pas commencé (déposant ou admin).
@@ -289,11 +320,11 @@ if ($path === '/deposits/new') {
             . '<div class="form-grid">'
             . '<label class="field-wide">Fichier PDF ou DOCX <input type="file" name="file" accept=".pdf,.docx" required id="deposit-file"></label>'
             . deposit_common_fields() . '</div>' . deposit_visibility_field()
-            . '<button class="primary">Déposer</button></form>'
+            . '<div class="pied"><button class="primary">Déposer</button></div></form>'
             . '<script>document.getElementById("deposit-file").addEventListener("change",function(){'
             . 'var t=document.getElementById("deposit-title");'
             . 'if(!t.value&&this.files[0]){t.value=this.files[0].name.replace(/\.(pdf|docx)$/i,"").replace(/[-_]+/g," ");}});</script>',
-            $user);
+            $user, ['titre' => 'Importer un fichier', 'retour' => '/deposits', 'modale' => true, 'classe' => 'sans-h1']);
         exit;
     }
     csrf_check();
@@ -315,7 +346,7 @@ if ($path === '/deposits/new') {
         redirect('/deposits/new');
     }
     if ($similars !== []) {
-        layout('Partition similaire détectée', deposit_similar_html($pending, $similars), $user);
+        layout('Partition similaire détectée', deposit_similar_html($pending, $similars), $user, ['titre' => 'Déposer', 'modale' => true]);
         exit;
     }
     flash('Dépôt enregistré, statut : à relire. Merci !');
@@ -330,7 +361,8 @@ if ($path === '/deposits/photo' && in_array($method, ['GET', 'POST'], true)) {
         header(str_replace("img-src 'self' data:", "img-src 'self' data: blob:",
             'Content-Security-Policy: ' . security_headers(config())['Content-Security-Policy']));
         header('Cache-Control: no-store');
-        layout('Photographier une partition', photo_deposit_html($user), $user);
+        layout('Photographier une partition', photo_deposit_html($user), $user,
+            ['titre' => 'Photographier', 'retour' => '/deposits', 'modale' => true, 'classe' => 'sans-h1']);
         exit;
     }
     json_csrf_check([]);
@@ -364,7 +396,8 @@ if ($path === '/deposits/confirm' && $method === 'GET') {
         redirect('/deposits');
     }
     layout('Partition similaire détectée', deposit_similar_html($pending,
-        find_similar_partitions($pending['title'], null, (int)$user['member_id'], $user['role'] === 'admin')), $user);
+        find_similar_partitions($pending['title'], null, (int)$user['member_id'], $user['role'] === 'admin')), $user,
+        ['titre' => 'Déposer', 'modale' => true]);
     exit;
 }
 // Confirmation après l'écran « partition similaire » : mise à jour déclarée,

@@ -23,7 +23,12 @@ if ($path === '/admin' && $method === 'GET') {
         if (!$mm['active']) {
             $badges .= ' <span class="badge danger">inactif</span>';
         }
-        $rows .= '<li class="member-row"><div class="member-head">' . avatar_html($mm, 'md')
+        $rows .= '<li class="member-row" data-cherche="' . e($mm['display_name'] . ' ' . $mm['instruments']) . '">'
+            . app_row_html(avatar_html($mm, 'md'), $mm['display_name'], (string)$mm['instruments'], '<span class="f">'
+                . (!$mm['active'] ? 'Inactif' : (!$mm['user_id'] ? 'Sans compte' : ($mm['disabled_at'] ? 'Désactivé'
+                    : ($mm['role'] === 'admin' ? 'Admin' : '')))) . '</span>' . app_icon('suite'),
+                '/admin/members/' . (int)$mm['id'] . '/edit')
+            . '<div class="hors-app"><div class="member-head">' . avatar_html($mm, 'md')
             . '<strong>' . e($mm['display_name']) . '</strong> '
             . $badges . '</div>'
             . '<div class="muted">' . e($mm['instruments'] ?? '')
@@ -38,7 +43,7 @@ if ($path === '/admin' && $method === 'GET') {
                 : '<form method="post" action="/admin/members/' . (int)$mm['id'] . '/invite" class="inline invite-inline">'
                   . csrf_field() . '<input type="email" name="email" placeholder="e-mail" required>'
                   . '<button class="small">Inviter</button></form>')
-            . '</div></li>';
+            . '</div></div></li>';
     }
     $inv = db()->query('SELECT i.*, m.display_name FROM partitions_invitations i
                           JOIN partitions_members m ON m.id = i.member_id
@@ -48,7 +53,15 @@ if ($path === '/admin' && $method === 'GET') {
         $state = $i['accepted_at'] ? 'acceptée'
             : (!empty($i['revoked_at']) ? 'révoquée'
             : ($i['expires_at'] < now() ? 'expirée' : 'en attente'));
-        $invRows .= '<li class="member-row"><div class="member-head">' . e($i['display_name'])
+        $open = $state === 'en attente';
+        $menu = !$open && $state !== 'expirée' ? '' : app_menu_button('invitation-' . (int)$i['id'], 'Invitation de ' . $i['display_name'], [
+            ['icone' => 'mail', 'nom' => 'Renvoyer', 'sous' => 'Un nouveau lien, l’ancien ne marche plus',
+             'post' => '/admin/invitations/' . (int)$i['id'] . '/resend'],
+            $open ? ['icone' => 'croix', 'nom' => 'Révoquer', 'danger' => true,
+             'post' => '/admin/invitations/' . (int)$i['id'] . '/revoke'] : null,
+        ], 'Actions pour l’invitation de ' . $i['display_name']);
+        $invRows .= '<li class="member-row">' . app_row_html(app_badge_icon('mail'), $i['display_name'], $i['email'] . ' · ' . $state, $menu)
+                  . '<div class="hors-app"><div class="member-head">' . e($i['display_name'])
                   . ' <span class="badge">' . $state . '</span></div>'
                   . '<div class="muted">' . e($i['email']) . ' · expire ' . e($i['expires_at']) . '</div>';
         if ($state === 'en attente' || $state === 'expirée') {
@@ -61,7 +74,7 @@ if ($path === '/admin' && $method === 'GET') {
             }
             $invRows .= '</div>';
         }
-        $invRows .= '</li>';
+        $invRows .= '</div></li>';
     }
     $variantBubbles = '';
     foreach (variant_catalogue() as $opt) {
@@ -87,7 +100,7 @@ if ($path === '/admin' && $method === 'GET') {
                 : ' title="Supprimer « ' . e($opt['label']) . ' »"')
             . '>×</button></form></span>';
     }
-    $variantSection = '<h2>Variantes de jeu '
+    $variantSection = '<p class="muted app-only">Touchez une variante pour changer son nom ou sa couleur.</p><h2 class="hors-app">Variantes de jeu '
         . hint_html('Variantes de jeu',
             'Liste globale du groupe, par ordre alphabétique : guitare Normal, Slide, 12 Cordes, '
             . 'Cajon, Shake… Chaque membre coche les siennes dans son profil ; seules les cochées '
@@ -129,14 +142,20 @@ if ($path === '/admin' && $method === 'GET') {
         . 'label.addEventListener("input",refresh);color.addEventListener("input",refresh);'
         . 'document.getElementById("variant-edit-cancel").addEventListener("click",function(){d.close();});'
         . '})();</script>';
-    layout('Administration', '<h1>Membres du groupe</h1>'
-        . '<form method="get" action="/admin" class="transpose"><label for="q">Rechercher</label>'
+    layout('Administration', '<h1 class="app-only">Gestion</h1><h1 class="hors-app">Membres du groupe</h1>'
+        . app_segments_html(['partie-membres' => 'Membres', 'partie-variantes' => 'Variantes', 'partie-invitations' => 'Invitations'],
+            'Partie de la gestion')
+        . '<div id="partie-membres">'
+        . ($q !== '' ? '' : '<label class="cherche app-only">' . app_icon('loupe')
+            . '<input type="search" data-filtre="#membres" placeholder="Nom ou instrument" aria-label="Rechercher un membre"></label>')
+        . '<form method="get" action="/admin" class="transpose hors-app"><label for="q">Rechercher</label>'
         . '<input id="q" name="q" value="' . e($q) . '" placeholder="Nom…">'
         . '<button>Filtrer</button>'
         . ($q !== '' ? '<a class="button" href="/admin">Tout afficher</a>' : '') . '</form>'
-        . '<ul class="songs">' . ($rows ?: '<li class="muted">Aucun membre ne correspond.</li>') . '</ul>'
-        . $variantSection
-        . '<h2>Ajouter un membre (avec ou sans compte) '
+        . '<ul class="songs" id="membres">' . ($rows ?: '<li class="muted">Aucun membre ne correspond.</li>') . '</ul>'
+        . app_fab_html('Ajouter un membre', '#panneau-ajout', 'data-panneau="panneau-ajout"') . '</div>'
+        . '<div id="partie-variantes" class="partie-cachee">' . $variantSection . '</div>'
+        . app_panel_html('panneau-ajout', 'Ajouter un membre', '<h2>Ajouter un membre (avec ou sans compte) '
         . hint_html('Ajouter un membre',
             'Un membre sans compte apparaît dans les annotations et les sets, '
             . 'sans pouvoir se connecter. L’invitation, quand vous la lancerez, se rattachera à sa fiche.')
@@ -144,9 +163,10 @@ if ($path === '/admin' && $method === 'GET') {
         . '<form method="post" action="/admin/members">' . csrf_field()
         . '<label class="field-medium">Nom affiché <input name="display_name" required></label>'
         . instruments_fields('')
-        . '<button>Ajouter le membre</button></form>'
-        . '<h2>Invitations récentes</h2><ul class="songs">' . ($invRows ?: '<li class="muted">Aucune.</li>') . '</ul>',
-        $user);
+        . '<button>Ajouter le membre</button></form>')
+        . '<div id="partie-invitations" class="partie-cachee"><h2 class="hors-app">Invitations récentes</h2><ul class="songs">'
+        . ($invRows ?: '<li class="muted">Aucune.</li>') . '</ul></div>',
+        $user, ['titre' => 'Gestion', 'actions' => app_icon_button('horloge', 'Journal', '/journal')]);
     exit;
 }
 if ($path === '/admin/members' && $method === 'POST') {
@@ -194,7 +214,9 @@ if (preg_match('#^/admin/members/(\d+)/impersonate$#', $path, $m) && $method ===
 if (preg_match('#^/admin/members/(\d+)/edit$#', $path, $m) && $method === 'GET') {
     $user = require_admin();
     $member = member_or_404((int)$m[1]);
-    $body = '<p><a href="/admin">← Membres</a></p><h1>Éditer ' . e($member['display_name']) . '</h1>';
+    $url = '/admin/members/' . (int)$member['id'];
+    $body = '<p class="hors-app"><a href="/admin">← Membres</a></p><h1>Éditer ' . e($member['display_name']) . '</h1>'
+        . app_identity_html($member, $member['user_id'] ? (string)$member['email'] : 'Sans compte');
     // Navigation en tant que ce musicien (compte ou non) : tout le site
     // bascule à ses droits, « Sortir (retour admin) » ramène ici.
     if ((int)$member['id'] === (int)$user['member_id']) {
@@ -203,13 +225,14 @@ if (preg_match('#^/admin/members/(\d+)/edit$#', $path, $m) && $method === 'GET')
         $body .= '<p class="muted">Navigation en tant que ' . e($member['display_name'])
                . ' indisponible : membre inactif ou compte désactivé.</p>';
     } else {
-        $body .= '<form method="post" action="/admin/members/' . (int)$member['id'] . '/impersonate"'
-               // Nom libre du membre : jamais dans du JavaScript, l'échappement
-               // HTML n'y protège pas. Il passe par data-confirm.
-               . ' data-confirm="' . e('Naviguer sur tout le site en tant que '
-                   . $member['display_name'] . ', avec ses seuls droits de musicien ?'
-                   . ' Le bouton Sortir vous ramènera à votre compte admin.') . '"'
-               . ' onsubmit="return confirm(this.dataset.confirm)">'
+        // Nom libre du membre : jamais dans du JavaScript, l'échappement
+        // HTML n'y protège pas. Il passe par data-confirm.
+        $confirm = 'Naviguer sur tout le site en tant que ' . $member['display_name']
+            . ', avec ses seuls droits de musicien ? Le bouton ';
+        $body .= app_settings_html('', [['icone' => 'oeil', 'nom' => 'Naviguer en tant que ' . $member['display_name'],
+                'post' => $url . '/impersonate', 'confirm' => $confirm . 'Quitter vous ramènera à votre compte admin.']])
+               . '<form method="post" class="hors-app" action="' . $url . '/impersonate"'
+               . app_confirm_attr($confirm . 'Sortir vous ramènera à votre compte admin.') . '>'
                . csrf_field()
                . '<p><button class="primary">Se connecter en tant que '
                . e($member['display_name']) . '</button>'
@@ -220,17 +243,36 @@ if (preg_match('#^/admin/members/(\d+)/edit$#', $path, $m) && $method === 'GET')
                    . ' Aucun droit admin pendant ce temps ; clés d’accès et mot de passe bloqués.')
                . '</p></form>';
     }
-    $body .= '<h2>Avatar</h2>' . avatar_form($member, '/admin/members/' . (int)$member['id'] . '/avatar')
-        . avatar_style_form($member, '/admin/members/' . (int)$member['id'] . '/avatar-style')
-        . '<form method="post" action="/admin/members/' . (int)$member['id'] . '/edit">' . csrf_field()
-        . '<label class="field-medium">Nom affiché <input name="display_name" required value="' . e($member['display_name']) . '"></label>'
-        . instruments_fields($member['instruments'])
-        . '<label class="check"><input type="checkbox" name="active" value="1"'
-        . ($member['active'] ? ' checked' : '') . '> Membre actif du groupe</label>'
-        . '<p><button class="primary">Enregistrer le membre</button></p></form>';
+    $checked = count(member_variant_ids((int)$member['id']));
+    $body .= app_settings_html('Fiche', [
+            ['icone' => 'moi', 'nom' => 'Nom', 'valeur' => $member['display_name'], 'panneau' => 'panneau-nom'],
+            ['icone' => 'cercle', 'nom' => 'Avatar', 'panneau' => 'panneau-avatar'],
+            ['icone' => 'note', 'nom' => 'Instruments', 'valeur' => (string)$member['instruments'], 'panneau' => 'panneau-instruments'],
+            ['icone' => 'regle', 'nom' => 'Variantes de jeu', 'valeur' => $checked . ($checked > 1 ? ' cochées' : ' cochée'),
+             'panneau' => 'panneau-variantes'],
+            ['icone' => 'coche', 'nom' => 'Activité', 'valeur' => $member['active'] ? 'Actif' : 'Inactif', 'panneau' => 'panneau-actif'],
+        ])
+        . app_settings_html('Accès', [
+            ['icone' => 'mail', 'nom' => $member['user_id'] ? 'Compte' : 'Inviter', 'panneau' => 'panneau-compte',
+             'valeur' => !$member['user_id'] ? 'Sans compte' : ($member['disabled_at'] ? 'Désactivé'
+                : ($member['role'] === 'admin' ? 'Administrateur' : 'Membre'))],
+            $member['user_id'] ? ['icone' => 'cle', 'nom' => 'Clés d’accès', 'panneau' => 'panneau-cles',
+             'valeur' => (string)count(passkeys_for_user((int)$member['user_id']))] : null,
+        ])
+        . app_settings_html('', [['icone' => 'jeter', 'nom' => 'Supprimer ce membre', 'danger' => true, 'panneau' => 'panneau-supprimer']])
+        . app_panel_html('panneau-avatar', 'Avatar', '<h2>Avatar</h2>' . avatar_form($member, $url . '/avatar')
+            . avatar_style_form($member, $url . '/avatar-style'))
+        . '<form method="post" action="' . $url . '/edit">' . csrf_field()
+        . app_panel_html('panneau-nom', 'Nom', '<label class="field-medium">Nom affiché <input name="display_name" required value="'
+            . e($member['display_name']) . '"></label>' . app_save_button())
+        . app_panel_html('panneau-instruments', 'Instruments', instruments_fields($member['instruments']) . app_save_button())
+        . app_panel_html('panneau-actif', 'Activité', '<label class="check bascule"><input type="checkbox" name="active" value="1"'
+            . ($member['active'] ? ' checked' : '') . '> Membre actif du groupe</label>' . app_save_button())
+        . '<p class="hors-app"><button class="primary">Enregistrer le membre</button></p></form>';
 
+    $account = '';
     if ($member['user_id']) {
-        $body .= '<h2>Compte de connexion</h2>'
+        $account .= '<h2>Compte de connexion</h2>'
             . '<p class="muted">Dernière connexion : ' . e($member['last_login_at'] ?? 'jamais')
             . ($member['disabled_at'] ? ' · compte désactivé le ' . e($member['disabled_at']) : '') . '</p>'
             . '<form method="post" action="/admin/users/' . (int)$member['user_id'] . '/edit">' . csrf_field()
@@ -247,7 +289,7 @@ if (preg_match('#^/admin/members/(\d+)/edit$#', $path, $m) && $method === 'GET')
             . '<form method="post" action="/admin/users/' . (int)$member['user_id'] . '/reset-password" class="inline">'
             . csrf_field() . '<button class="small">Envoyer un lien de réinitialisation</button></form></div>';
     } else {
-        $body .= '<h2>Compte de connexion</h2><p class="muted">Sans compte pour le moment.</p>'
+        $account .= '<h2>Compte de connexion</h2><p class="muted">Sans compte pour le moment.</p>'
             . '<form method="post" action="/admin/members/' . (int)$member['id'] . '/invite" class="transpose">'
             . csrf_field() . '<label for="invite-email">Inviter par e-mail</label>'
             . '<input id="invite-email" type="email" name="email" required placeholder="e-mail">'
@@ -259,42 +301,46 @@ if (preg_match('#^/admin/members/(\d+)/edit$#', $path, $m) && $method === 'GET')
             $state = $i['accepted_at'] ? 'acceptée'
                 : (!empty($i['revoked_at']) ? 'révoquée'
                 : ($i['expires_at'] < now() ? 'expirée' : 'en attente'));
-            $body .= '<p class="muted">Invitation ' . $state . ' pour ' . e($i['email'])
+            $account .= '<p class="muted">Invitation ' . $state . ' pour ' . e($i['email'])
                    . ' (expire ' . e($i['expires_at']) . ')';
             if ($state === 'en attente' || $state === 'expirée') {
-                $body .= ' <form method="post" action="/admin/invitations/' . (int)$i['id'] . '/resend" class="inline">'
+                $account .= ' <form method="post" action="/admin/invitations/' . (int)$i['id'] . '/resend" class="inline">'
                        . csrf_field() . '<button class="small">Renvoyer</button></form>';
             }
             if ($state === 'en attente') {
-                $body .= ' <form method="post" action="/admin/invitations/' . (int)$i['id'] . '/revoke" class="inline">'
+                $account .= ' <form method="post" action="/admin/invitations/' . (int)$i['id'] . '/revoke" class="inline">'
                        . csrf_field() . '<button class="small">Révoquer</button></form>';
             }
-            $body .= '</p>';
+            $account .= '</p>';
         }
     }
 
-    $body .= passkeys_admin_html($member, $user);
+    $body .= app_panel_html('panneau-compte', $member['user_id'] ? 'Compte' : 'Inviter', $account);
+    if ($member['user_id']) {
+        $body .= app_panel_html('panneau-cles', 'Clés d’accès', passkeys_admin_html($member, $user));
+    }
 
     // Variantes cochées du membre (catalogue global, aussi sans compte).
-    $body .= '<h2>Variantes de jeu par morceau</h2>'
+    $body .= app_panel_html('panneau-variantes', 'Variantes de jeu', '<h2>Variantes de jeu par morceau</h2>'
         . '<form method="post" action="/admin/members/' . (int)$member['id'] . '/variants">'
         . csrf_field() . variant_fields((int)$member['id'])
         . '<p><button class="primary">Enregistrer les variantes de '
-        . e($member['display_name']) . '</button></p></form>';
+        . e($member['display_name']) . '</button></p></form>');
 
     // Suppression logique (membres sans compte et sans usage uniquement).
     $blockers = member_delete_blockers($member);
-    $body .= '<h2>Supprimer ce membre</h2>';
+    $delete = '<h2>Supprimer ce membre</h2>';
     if ($blockers) {
-        $body .= '<p class="muted">Suppression impossible : ' . e(implode(' ; ', $blockers)) . '.</p>';
+        $delete .= '<p class="muted">Suppression impossible : ' . e(implode(' ; ', $blockers)) . '.</p>';
     } else {
-        $body .= '<form method="post" action="/admin/members/' . (int)$member['id'] . '/delete">'
+        $delete .= '<form method="post" action="/admin/members/' . (int)$member['id'] . '/delete">'
             . csrf_field()
             . '<label class="check"><input type="checkbox" name="confirm" value="1" required> '
             . 'Je confirme la suppression de ' . e($member['display_name']) . ' de l’annuaire</label>'
             . '<p><button class="danger-btn">Supprimer le membre</button></p></form>';
     }
-    layout('Éditer un membre', $body, $user);
+    $body .= app_panel_html('panneau-supprimer', 'Supprimer', $delete);
+    layout('Éditer un membre', $body, $user, ['titre' => $member['display_name'], 'retour' => '/admin', 'classe' => 'sans-h1']);
     exit;
 }
 if (preg_match('#^/admin/members/(\d+)/edit$#', $path, $m) && $method === 'POST') {

@@ -38,7 +38,8 @@ avecSite('Dépôt par photo navigateur', Number(process.env.CHORDCOMMIT_PORT || 
   };
 
   await page.goto(base + '/deposits');
-  await page.click('text="Photographier une partition"');
+  await page.click('[aria-label="Ajouter une partition"]');
+  await page.click('dialog[open] >> text="Photographier"');
   await page.waitForSelector('#photo-camera:not([disabled])', { state: 'attached' });
   verifier('appareil photo arrière demandé', await page.getAttribute('#photo-camera', 'capture'), 'environment');
   verifier('envoi impossible sans page', await page.isDisabled('#photo-send'));

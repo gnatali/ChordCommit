@@ -5,6 +5,7 @@ require dirname(__DIR__) . '/src/pdf.php';
 require dirname(__DIR__) . '/src/webauthn.php';
 require_once dirname(__DIR__) . '/src/editor.php';
 require dirname(__DIR__) . '/src/chord_editor.php';
+require dirname(__DIR__) . '/src/app_shell.php';
 require dirname(__DIR__) . '/src/page.php';
 require dirname(__DIR__) . '/src/songs.php';
 require_once dirname(__DIR__) . '/src/pdf_fonts.php';

@@ -53,7 +53,7 @@ function ouvrir(html, adresse) {
     verifier('http : même adresse rouverte en https',
       ouvrir(page, 'http://site.fr/reset?token=a%2Bb#bas') === 'https://site.fr/reset?token=a%2Bb#bas');
     verifier('https : aucune redirection', ouvrir(page, 'https://site.fr/login') === null);
-    verifier('renvoi placé avant tout contenu', page.indexOf('location.protocol') < page.indexOf('<body>')
+    verifier('renvoi placé avant tout contenu', page.indexOf('location.protocol') < page.indexOf('<body')
       && page.indexOf('location.protocol') !== -1);
 
     // Le navigateur en HTTP n'a pas gardé le cookie : envoi sans session.

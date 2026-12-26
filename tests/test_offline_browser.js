@@ -114,7 +114,8 @@ const relais = http.createServer(async (req, res) => {
 
     // 1. Préparation : seul le set est ouvert, aucun morceau visité
     await page.goto(BASE + '/sets/1');
-    const bouton = page.locator('#set-offline-btn');
+    await page.click('[aria-label="Autres actions"]');
+    const bouton = page.locator('dialog[open] >> text="Préparer hors-ligne"');
     verifier('bouton de préparation visible', await bouton.isVisible());
     if (await bouton.isVisible()) {
       await bouton.click();
@@ -203,7 +204,7 @@ const relais = http.createServer(async (req, res) => {
     await page.click('text="Enregistrer les informations"');
     await page.waitForLoadState();
     reseau.mode = 'lent';
-    await page.click('text="Terminer"', { noWaitAfter: true });
+    await page.click('text="Terminer" >> visible=true', { noWaitAfter: true });
     await page.waitForURL((u) => u.pathname === '/sets/1', { timeout: 15000 }).catch(() => {});
     verifier('réseau lent : lecture à jour après l’édition', (await page.locator('h1').innerText()) === 'Concert renommé');
 
@@ -228,17 +229,22 @@ const relais = http.createServer(async (req, res) => {
 
     // 5. Déconnexion
     const sortir = async () => {
-      await page.locator('nav button').last().click({ timeout: 3000 }).catch(() => {});
+      await page.locator('nav button >> visible=true').last().click({ timeout: 3000 }).catch(() => {});
       await page.waitForLoadState().catch(() => {});
       await pause(500);
     };
+    await page.setViewportSize({ width: 1280, height: 800 }); // « Sortir » dans la barre de l'ordinateur
     await texte('/sets/1');
     await sortir(); // sans réseau : pas déconnecté, rien n'est perdu
     r = await texte(jouer(1));
     verifier('« Sortir » sans réseau : partitions conservées', r.t.includes('Morceau 1'), r.t.slice(0, 80));
     reseau.mode = 'normal';
-    await page.goto(BASE + '/sets/1');
-    await sortir();
+    await page.setViewportSize({ width: 390, height: 844 }); // sur téléphone : par le profil
+    await page.goto(BASE + '/profile');
+    await page.click('text="Se déconnecter"');
+    await page.click('dialog[open] button.danger-btn');
+    await page.waitForLoadState().catch(() => {});
+    await pause(500);
     verifier('déconnexion : page de connexion', page.url().includes('/login'), page.url());
     const restes = await page.evaluate(async () => {
       const urls = [];

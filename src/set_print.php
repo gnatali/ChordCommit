@@ -34,7 +34,7 @@ function set_print_html(array $set, array $sections, array $items): string
         $choices .= '<label class="print-format"><input type="radio" name="format" value="' . $format . '"'
             . ($format === 'affiche' ? ' checked' : '') . '><span><strong>' . $name . '</strong>'
             . '<span class="muted">' . $detail . '</span></span></label>';
-        $options .= '<fieldset data-format="' . $format . '"' . ($format === 'affiche' ? '' : ' hidden')
+        $options .= '<fieldset class="a-puces" data-format="' . $format . '"' . ($format === 'affiche' ? '' : ' hidden')
             . '><legend>À imprimer</legend>';
         foreach ($defaults as $key => $on) {
             foreach ($key === 'membres' ? $members : [$key => SET_PRINT_OPTIONS[$key]] as $k => $label) {
@@ -48,15 +48,17 @@ function set_print_html(array $set, array $sections, array $items): string
     $title = '<header data-opt="titre"><h1>' . e($set['name']) . '</h1><p>'
         . e(implode(' · ', array_filter([set_date_text($set['event_date']), (string)($set['place'] ?? '')])))
         . '</p></header>';
-    return '<link rel="stylesheet" href="/assets/set-print.css?v=74">'
+    return '<link rel="stylesheet" href="/assets/set-print.css?v=75">'
         . '<div class="print-panel"><p class="set-back"><a href="' . $url . '">‹ ' . e($set['name']) . '</a></p>'
         . '<h1>Imprimer</h1><form id="set-print-form"><div class="print-formats">' . $choices . '</div>' . $options
-        . '<div class="set-actions"><button class="primary">Imprimer ou enregistrer en PDF</button>'
-        . '<a class="button" href="' . $url . '/pdf">Livret PDF avec paroles et accords</a></div></form></div>'
+        . '<ul class="groupe app-only"><li><a class="rang" href="' . $url . '/pdf">' . app_badge_icon('pdf')
+        . '<span class="c"><strong>Livret PDF</strong><span class="s">Avec paroles et accords</span></span>' . app_icon('suite') . '</a></li></ul>'
+        . '<div class="set-actions pied"><button class="primary">Imprimer ou enregistrer en PDF</button>'
+        . '<a class="button hors-app" href="' . $url . '/pdf">Livret PDF avec paroles et accords</a></div></form></div>'
         . '<div class="print-preview" role="region" aria-label="Aperçu avant impression" tabindex="0"><div class="print-pages">'
         . set_print_affiche($title, $sections) . set_print_conducteur($title, $sections, $items, $members)
         . set_print_scene($title, $sections) . '</div></div>'
-        . '<script src="/assets/set-print.js?v=74" defer></script>';
+        . '<script src="/assets/set-print.js?v=75" defer></script>';
 }
 
 function set_print_title(array $it): string

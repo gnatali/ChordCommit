@@ -4,12 +4,14 @@ declare(strict_types=1);
 // Réponses communes : page HTML du site et réponses JSON.
 
 // ---------- Présentation ----------
-function layout(string $title, string $body, ?array $user = null): void
+/** $app : réglages de la présentation sur téléphone, voir app_bar_html() ; classe : classe du corps. */
+function layout(string $title, string $body, ?array $user = null, array $app = []): void
 {
     $flash = take_flash();
     $nav = '';
     if ($user !== null) {
-        $nav = '<nav><a href="/songs">Partitions</a><a href="/sets">Sets</a>'
+        $tab = app_tab_of($GLOBALS['path'] ?? '/songs');
+        $nav = '<nav class="hors-app"><a href="/songs">Partitions</a><a href="/sets">Sets</a>'
              . '<a href="/deposits">Dépôts</a>'
              . ($user['role'] === 'admin' ? '<a href="/journal">Journal</a><a href="/admin">Admin</a>' : '')
              . '<a class="who avatar-profile-link" href="/profile"'
@@ -26,25 +28,34 @@ function layout(string $title, string $body, ?array $user = null): void
              . '<button>' . (!empty($user['impersonating'])
                     ? 'Sortir (retour admin)' : 'Sortir') . '</button></form></nav>'
              . (!empty($user['impersonating'])
-                    ? '<p class="impersonation-banner" role="status">Vous naviguez en tant que '
+                    ? '<p class="impersonation-banner hors-app" role="status">Vous naviguez en tant que '
                       . '<strong>' . e($user['display_name']) . '</strong> (admin '
                       . e($user['impersonator_name'] ?? '') . '). '
                       . '« Sortir (retour admin) » vous ramène à votre compte.</p>'
-                    : '');
+                      . '<div class="entant app-only" role="status"><span>En tant que ' . e($user['display_name']) . '</span>'
+                      . '<form method="post" action="/logout" class="inline">' . csrf_field() . '<button>Quitter</button></form></div>'
+                    : '')
+             . app_bar_html($title, $app);
     }
     echo '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">'
        . https_upgrade_js(config())
-       . '<meta name="viewport" content="width=device-width, initial-scale=1">'
+       . '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
+       . '<meta name="theme-color" content="#14161a">'
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . e($title) . ' — Partitions du groupe</title>'
-       . '<link rel="stylesheet" href="/assets/style.css?v=74">'
+       . '<link rel="stylesheet" href="/assets/style.css?v=75">'
+       . '<link rel="stylesheet" href="/assets/app.css?v=75">'
+       // Dans l'en-tête : la page s'affiche tout de suite dans sa présentation finale.
+       . '<script src="/assets/app.js?v=75"></script>'
        . '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">'
        . '<link rel="manifest" href="/manifest.webmanifest">'
-       . '</head><body>' . $nav . '<main>'
+       . '</head><body class="app' . ($user === null ? ' public' : '') . (!empty($app['modale']) ? ' modale' : '')
+       . (isset($app['classe']) ? ' ' . e($app['classe']) : '') . '">' . $nav . '<main>'
        . ($flash ? '<p class="flash">' . e($flash) . '</p>' : '')
-       . $body . '</main>'
+       . ($user === null ? '<img class="logo app-only" src="/assets/favicon.svg" alt="">' : '') . $body . '</main>'
+       . ($user !== null && empty($app['modale']) ? app_tabs_html($user, $tab) : '')
        . hints_js()
-       . '<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("/sw.js?v=74").catch(function(){});}</script>'
+       . '<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("/sw.js?v=75").catch(function(){});}</script>'
        . '</body></html>';
 }
 

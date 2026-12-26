@@ -22,7 +22,7 @@ function editor_render_page(array $song, array $user, array $values,
     $dirty = $unsaved || $chordOverrides !== [] || $values !== editor_values_from_song($song);
     $v = fn(string $k): string => e((string)($values[$k] ?? ''));
     $body = '<h1>Éditer : ' . e($song['title']) . '</h1>'
-        . '<p><span class="badge">Édition réservée au propriétaire et à l’admin</span> '
+        . '<p class="hors-app"><span class="badge">Édition réservée au propriétaire et à l’admin</span> '
         . song_visibility_badge($song, $user) . '</p>'
         . ($error ? '<p class="flash flash-error" role="alert">' . e($error) . '</p>' : '')
         . '<form method="post" action="/songs/' . e($song['uuid']) . '/edit" id="editor-form">'
@@ -56,7 +56,7 @@ function editor_render_page(array $song, array $user, array $values,
               . '<label>Tablature (texte simple) <textarea name="tablature" rows="8" '
               . 'class="edit-tab">' . "\n" . $v('tablature') . '</textarea></label></section>'
             : '')
-        . '<p class="actions"><button class="primary">Enregistrer</button> '
+        . '<p class="actions hors-app"><button class="primary">Enregistrer</button> '
         . '<a class="button" href="/songs/' . e($song['uuid']) . '" id="edit-cancel">Annuler</a> '
         . '<a class="button" href="/songs/' . e($song['uuid']) . '/versions">Historique des versions</a></p>'
         . '</form>'
@@ -66,7 +66,9 @@ function editor_render_page(array $song, array $user, array $values,
         . ($text ? '' : chord_editor_html($song['uuid'], $user['role'] === 'admin'))
         . editor_unsaved_js($dirty)
         . ($text ? '' : editor_words_js());
-    layout('Éditer ' . $song['title'], $body, $user);
+    layout('Éditer ' . $song['title'], $body, $user, [
+        'titre' => $song['title'], 'retour' => '/songs/' . $song['uuid'], 'modale' => true, 'classe' => 'sans-h1',
+        'actions' => '<button class="tb" form="editor-form">Enregistrer</button>']);
 }
 
 /** Choix du mode. Changer de mode transmet la saisie en cours, sans l'enregistrer. */
@@ -226,9 +228,11 @@ function editor_unsaved_js(bool $dirty): string
         . 'window.addEventListener("beforeunload",function(ev){'
         . '  if(dirty){ev.preventDefault();ev.returnValue="";}});'
         . 'form.addEventListener("submit",function(){dirty=false;});'
-        . 'document.getElementById("edit-cancel").addEventListener("click",function(ev){'
-        . '  if(dirty&&!confirm("Des modifications ne sont pas enregistrées. Quitter sans enregistrer ?"))'
-        . '    ev.preventDefault();});'
+        // « Annuler » et la croix du téléphone : iPhone ignore beforeunload.
+        . 'document.querySelectorAll("#edit-cancel,#barre a").forEach(function(a){a.addEventListener("click",function(ev){'
+        . '  if(!dirty)return;'
+        . '  if(confirm("Des modifications ne sont pas enregistrées. Quitter sans enregistrer ?"))dirty=false;'
+        . '  else ev.preventDefault();});});'
         . '})();</script>';
 }
 

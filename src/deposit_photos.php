@@ -149,7 +149,7 @@ function photos_filename(string $title): string
 function photo_deposit_html(array $user): string
 {
     $limits = photo_limits();
-    return '<p><a href="/deposits">← Dépôts</a></p><h1>Photographier une partition</h1>'
+    return '<p class="hors-app"><a href="/deposits">← Dépôts</a></p><h1>Photographier une partition</h1>'
         . '<noscript><p class="note">Cet écran a besoin de JavaScript. '
         . '<a href="/deposits/new">Déposer un PDF ou un DOCX</a></p></noscript>'
         . '<form id="photo-form" data-account="' . e(offline_account_key($user)) . '"'
@@ -158,14 +158,14 @@ function photo_deposit_html(array $user): string
         . '<p class="muted">Une photo par page, feuille à plat et bien éclairée. '
         . $limits['pages'] . ' pages au plus.</p>'
         . '<ol class="photo-pages" id="photo-pages"></ol>'
-        . '<p class="actions">'
-        . '<label class="button primary photo-pick"><span id="photo-camera-label">Prendre une photo</span>'
+        . '<p class="actions photo-choix">'
+        . '<label class="button primary photo-pick"><span class="app-only">' . app_icon('photo') . '</span><span id="photo-camera-label">Prendre une photo</span>'
         . '<input type="file" id="photo-camera" accept="image/*" capture="environment"></label>'
-        . '<label class="button photo-pick"><span>Choisir dans mes photos</span>'
+        . '<label class="button photo-pick"><span class="app-only">' . app_icon('images') . '</span><span>Choisir dans mes photos</span>'
         . '<input type="file" id="photo-gallery" accept="image/*" multiple></label></p>'
         . '<p id="photo-status" class="photo-status" role="status" aria-live="polite"></p>'
         . '<div class="form-grid">' . deposit_common_fields() . '</div>' . deposit_visibility_field()
-        . '<button class="primary" id="photo-send" disabled>Déposer</button></form>'
+        . '<div class="pied"><button class="primary" id="photo-send" disabled>Déposer</button></div></form>'
         . '<dialog class="variant-dialog photo-dialog" id="photo-dialog" aria-labelledby="photo-dialog-title">'
         . '<h3 id="photo-dialog-title">Cadrer la page</h3>'
         . '<p class="muted">Placez les quatre coins sur ceux de la feuille.</p>'
@@ -181,5 +181,5 @@ function photo_deposit_html(array $user): string
         . '<p class="photo-crop-status" id="photo-crop-status" role="status"></p>'
         . '<div class="variant-dialog-actions"><button type="button" id="photo-cancel">Annuler</button>'
         . '<button type="button" class="primary" id="photo-ok">Valider la page</button></div></dialog>'
-        . '<script src="/assets/deposit-photo.js?v=74" defer></script>';
+        . '<script src="/assets/deposit-photo.js?v=75" defer></script>';
 }

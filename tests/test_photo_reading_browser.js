@@ -70,7 +70,9 @@ avecSite('Lecture des photos navigateur', Number(process.env.CHORDCOMMIT_PORT ||
 
   // « Relancer l'analyse » relit les photos ; une saisie faite entre-temps est respectée.
   page.on('dialog', (d) => (d.message().startsWith('Les photos sont lues') ? d.dismiss() : d.accept()));
-  await Promise.all([page.waitForNavigation(), page.click('text="Relancer l’analyse du fichier"')]);
+  await page.click('[aria-label="Autres actions"]');
+  await page.click('dialog[open] >> text="Relancer l’analyse"');
+  await Promise.all([page.waitForNavigation(), page.click('dialog[open] button >> text="Relancer l’analyse"')]);
   await page.fill('[name=lyrics]', 'Saisi à la main');
   await page.waitForFunction(() => document.querySelector('#photo-read').textContent.includes('votre saisie est gardée'), null, { timeout: 60000 });
   verifier('saisie pendant la lecture gardée', await page.inputValue('[name=lyrics]'), 'Saisi à la main');

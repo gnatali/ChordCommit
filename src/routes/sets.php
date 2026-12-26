@@ -28,7 +28,7 @@ if ($path === '/sets' && $method === 'GET') {
                   $user['member_id'], $user['id']]);
     $sets = $st->fetchAll();
     $first = set_first_items($user);
-    $body = '<div class="set-title-row"><h1>Sets</h1><a class="button primary" href="/sets/new">Nouveau set</a></div>';
+    $body = '<div class="set-title-row"><h1>Sets</h1><a class="button primary hors-app" href="/sets/new">Nouveau set</a></div>';
     foreach (set_groups($sets, date('Y-m-d')) as $label => $group) {
         $rows = '';
         foreach ($group as $s) {
@@ -45,12 +45,13 @@ if ($path === '/sets' && $method === 'GET') {
                 . '<span class="muted">' . e(implode(' · ', $infos)) . '</span></span></a>'
                 . (isset($first[$id])
                     ? '<a class="button play-icon-btn" href="' . e($first[$id]) . '" aria-label="Jouer '
-                      . e($s['name']) . '" title="Jouer">▶</a>' : '')
+                      . e($s['name']) . '" title="Jouer"><span class="hors-app">▶</span><span class="app-only">' . app_icon('joue') . '</span></a>' : '')
                 . '</li>';
         }
         $body .= '<h2 class="set-group">' . e($label) . '</h2><ul class="set-list">' . $rows . '</ul>';
     }
-    layout('Sets', $body . ($sets === [] ? '<p class="muted">Aucun set.</p>' : ''), $user);
+    layout('Sets', $body . ($sets === [] ? '<p class="muted">Aucun set.</p>' : '')
+        . app_fab_html('Nouveau set', '/sets/new'), $user);
     exit;
 }
 if ($path === '/sets/new') {
@@ -61,14 +62,16 @@ if ($path === '/sets/new') {
                                     OR created_by_member_id = ? OR created_by = ?)
                               ORDER BY created_at DESC, id DESC");
         $st->execute([$user['member_id'], $user['id']]);
-        $sources = implode('', array_map(fn($s) => '<option value="' . (int)$s['id'] . '">Copie de '
+        $sources = implode('', array_map(fn($s) => '<option value="' . (int)$s['id'] . '"'
+            . ((int)$s['id'] === (int)($_GET['copie'] ?? 0) ? ' selected' : '') . '>Copie de '
             . e($s['name']) . '</option>', $st->fetchAll()));
         layout('Nouveau set', '<h1>Nouveau set</h1>'
             . '<form method="post" action="/sets/new">' . csrf_field()
             . set_infos_fields(null, true)
             . ($sources !== '' ? '<label class="field-medium">Partir de <select name="copy_from">'
                 . '<option value="">Un set vide</option>' . $sources . '</select></label>' : '')
-            . '<button class="primary">Créer</button></form>', $user);
+            . '<div class="pied"><button class="primary">Créer</button></div></form>', $user,
+            ['titre' => 'Nouveau set', 'retour' => '/sets', 'modale' => true, 'classe' => 'sans-h1']);
         exit;
     }
     csrf_check();
@@ -98,11 +101,13 @@ if (preg_match('#^/sets/(\d+)$#', $path, $m) && $method === 'GET') {
     $set = set_or_404((int)$m[1], $user);
     $items = set_items((int)$set['id'], $user);
     $url = '/sets/' . (int)$set['id'];
-    $body = set_header_html($set, $items) . '<div class="set-actions">';
+    $sections = $items !== [] ? set_sections((int)$set['id'], $items) : [];
+    $editor = can_edit_set($set, $user);
+    $body = set_header_html($set, $items) . set_figures_html($set, $items, $sections) . '<div class="set-actions hors-app">';
     if (set_playable($items) !== []) {
         $body .= '<a class="button primary" href="' . e(set_play_url((int)$set['id'], set_playable($items)[0])) . '">Jouer le set</a> ';
     }
-    if (can_edit_set($set, $user)) {
+    if ($editor) {
         $body .= '<a class="button" href="' . $url . '/edit">Modifier</a> ';
     }
     if ($items !== []) {
@@ -111,7 +116,7 @@ if (preg_match('#^/sets/(\d+)$#', $path, $m) && $method === 'GET') {
     } else {
         $body .= '</div><p class="muted">Ce set ne contient encore aucun morceau.</p>';
     }
-    foreach ($items !== [] ? set_sections((int)$set['id'], $items) : [] as $group) {
+    foreach ($sections as $group) {
         if ($group['kind'] === 'pause') {
             $body .= set_pause_html($group);
             continue;
@@ -125,7 +130,20 @@ if (preg_match('#^/sets/(\d+)$#', $path, $m) && $method === 'GET') {
         }
         $body .= '</ol>';
     }
-    layout($set['name'], $body, $user);
+    if (set_playable($items) !== []) {
+        $body .= '<div class="pied app-only"><a class="button primary" href="'
+            . e(set_play_url((int)$set['id'], set_playable($items)[0])) . '">' . app_icon('joue') . 'Jouer le set</a></div>';
+    }
+    layout($set['name'], $body, $user, ['retour' => '/sets', 'actions' =>
+        ($editor ? app_icon_button('crayon', 'Modifier le set', $url . '/edit') : '')
+        . app_menu_button('actions-set', $set['name'], [
+            $items !== [] ? ['icone' => 'nuage', 'nom' => 'Préparer hors-ligne', 'sous' => 'Pour jouer sans réseau',
+                             'clic' => '#set-offline-btn'] : null,
+            $items !== [] ? ['icone' => 'imprime', 'nom' => 'Imprimer', 'sous' => 'Affiche, conducteur ou scène',
+                             'url' => $url . '/print'] : null,
+            ['icone' => 'liste', 'nom' => 'Dupliquer', 'sous' => 'Créer un set à partir de celui-ci',
+             'url' => '/sets/new?copie=' . (int)$set['id']],
+        ])]);
     exit;
 }
 
@@ -139,7 +157,8 @@ if (preg_match('#^/sets/(\d+)/print$#', $path, $m) && $method === 'GET') {
     }
     $sections = array_values(array_filter(set_sections((int)$set['id'], $items),
         fn($s) => $s['kind'] === 'pause' || $s['items'] !== []));
-    layout($set['name'], set_print_html($set, $sections, $items), $user);
+    layout($set['name'], set_print_html($set, $sections, $items), $user,
+        ['titre' => 'Imprimer', 'retour' => '/sets/' . (int)$set['id'], 'modale' => true, 'classe' => 'sans-h1']);
     exit;
 }
 
@@ -154,8 +173,8 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
     $items = set_items((int)$set['id'], $user);
     $editable = $set['status'] !== 'final';
     $url = '/sets/' . (int)$set['id'];
-    $body = set_header_html($set, $items)
-        . '<div class="set-actions"><a class="button" href="' . $url . '">Terminer</a></div>';
+    $body = set_header_html($set, $items, true)
+        . '<div class="set-actions hors-app"><a class="button" href="' . $url . '">Terminer</a></div>';
     if (!$editable) {
         $body .= '<p>Ce set est figé : repassez-le en brouillon pour le modifier.</p>';
     } else {
@@ -208,7 +227,8 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
             $body .= '<ol class="setlist" data-part="' . $group['id'] . '" data-label="'
                 . e($group['label']) . '">' . $list . '<li class="set-empty muted">Aucun morceau.</li></ol>';
         }
-        $body .= '<div class="set-add"><h2 id="ajouter">Ajouter un morceau</h2>'
+        $body .= '<div class="pied app-only"><a class="button primary" href="#ajouter">' . app_icon('plus') . 'Ajouter un morceau</a></div>'
+            . '<div class="set-add"><h2 id="ajouter">Ajouter un morceau</h2>'
             . ($added !== null ? '<p class="set-added" role="status">« ' . e($added['title']) . ' » ajouté à '
                 . e($added['part_label'] ?? '') . '.</p>' : '')
             . '<form method="post" action="' . $url . '/items" class="set-add-song-form">' . csrf_field()
@@ -221,7 +241,7 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
             . '<select name="song_uuid" required>' . $songOptions . '</select></label>'
             . '<label>Partie <select name="part_id">' . $partOptions . '</select></label></div>'
             . '<button type="submit">Ajouter</button></form></div>'
-            . '<script src="/assets/set-song-picker.js?v=74" defer></script>'
+            . '<script src="/assets/set-song-picker.js?v=75" defer></script>'
             . '<h2>Ajouter une partie</h2>'
             . '<form method="post" action="' . $url . '/parts">' . csrf_field()
             . '<label class="field-medium">Libellé <input name="label" placeholder="Set 2, Rappel…"></label>'
@@ -234,7 +254,7 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
             // Sans JavaScript, les flèches ↑ ↓ de chaque morceau restent le repli.
             . '<div id="set-order" data-url="' . $url . '" data-revision="' . (int)$set['revision']
             . '" data-csrf="' . e(csrf_token()) . '" hidden></div>'
-            . '<script src="/assets/set-order.js?v=74" defer></script>';
+            . '<script src="/assets/set-order.js?v=75" defer></script>';
     }
     $body .= '<h2>Gestion</h2><div class="set-actions">'
         . '<form method="post" action="' . $url . '/duplicate" class="inline">' . csrf_field()
@@ -266,7 +286,8 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
         . 'document.addEventListener("change",function(e){if(e.target.matches(".variant-member"))maj(e.target.form);});'
         . 'document.querySelectorAll(".set-item > details[open]").forEach(remplir);})();</script>';
     }
-    layout('Modifier ' . $set['name'], $body, $user);
+    layout('Modifier ' . $set['name'], $body, $user, ['titre' => 'Modifier le set', 'retour' => $url, 'modale' => true,
+        'actions' => '<a class="tb" href="' . $url . '">Terminer</a>']);
     exit;
 }
 

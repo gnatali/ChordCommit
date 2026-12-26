@@ -172,7 +172,9 @@ morceau suivant et précédent sans quitter le plein écran),
 `tests/test_play_text_size_browser.js` (taille du texte en mode Jouer),
 `tests/test_play_scroll_mode_browser.js` (défilement à vitesse réglable ou selon la durée),
 `tests/test_play_center_browser.js` (première et dernière ligne au milieu),
-`tests/test_play_wake_lock_browser.js` (pas de mise en veille) et
+`tests/test_play_wake_lock_browser.js` (pas de mise en veille),
+`tests/test_app_mobile_browser.js` (allure d'application sur téléphone,
+inchangée au-delà de 640 px) et
 `tests/test_set_songs_browser.js` (répertoire à côté du set).
 
 À chaque changement de `public/assets/` ou de `public/sw.js`, augmenter

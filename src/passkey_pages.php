@@ -100,7 +100,7 @@ function passkey_card_html(array $c, string $revokeAction, string $revokeConfirm
       . '<div class="passkey-card-main"><strong class="passkey-name">' . e($c['name']) . '</strong>'
       . '<span class="passkey-meta muted">' . e($meta) . '</span></div>'
       . '<form method="post" action="' . e($revokeAction) . '" class="passkey-revoke"'
-      . ' onsubmit="return confirm(\'' . e($revokeConfirm) . '\')">'
+      . app_confirm_attr($revokeConfirm) . '>'
       . csrf_field() . '<button class="passkey-revoke-btn">Révoquer</button></form></div>';
     if ($renameAction !== null) {
         $html .= '<details class="passkey-rename"><summary>' . $pencilSvg . ' Renommer</summary>'

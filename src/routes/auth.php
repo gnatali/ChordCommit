@@ -21,9 +21,9 @@ if ($path === '/login' && $method === 'GET') {
         . '<form method="post" action="/login" class="auth-form">' . csrf_field()
         . '<label>E-mail <input type="email" name="email" required autocomplete="username webauthn"></label>'
         . '<label>Mot de passe <input type="password" name="password" required autocomplete="current-password"></label>'
-        . '<div class="form-actions-row"><label class="check"><input type="checkbox" name="remember" value="1" id="remember-check"> Rester connecté</label>'
+        . '<div class="form-actions-row"><label class="check bascule"><input type="checkbox" name="remember" value="1" id="remember-check"> Rester connecté</label>'
         . '<button class="primary">Se connecter</button></div></form>'
-        . '<p><a href="/forgot">Mot de passe oublié</a></p>'
+        . '<p class="lien"><a href="/forgot">Mot de passe oublié</a></p>'
         . passkey_js()
         . '<script>(function(){var btn=document.getElementById("passkey-login"),msg=document.getElementById("passkey-msg");try{'
         . 'if(!pkSupported()){btn.disabled=true;msg.textContent="Clés d’accès non prises en charge par ce navigateur : utilisez votre mot de passe ci-dessous.";return;}'
@@ -101,7 +101,8 @@ if ($path === '/forgot' && $method === 'GET') {
     layout('Mot de passe oublié', '<h1>Mot de passe oublié</h1>'
         . '<form method="post" action="/forgot" class="auth-form">' . csrf_field()
         . '<label>E-mail <input type="email" name="email" required></label>'
-        . '<button class="primary">Recevoir un lien</button></form>');
+        . '<button class="primary">Recevoir un lien</button></form>'
+        . '<p class="lien app-only"><a href="/login">Retour à la connexion</a></p>');
     exit;
 }
 if ($path === '/forgot' && $method === 'POST') {

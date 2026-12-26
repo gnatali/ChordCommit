@@ -72,6 +72,20 @@ preg_match("/var VERSION = '(\\d+)'/", file_get_contents($root . '/public/sw.js'
 verifier('même version d\'assets partout, sw.js compris',
     array_map('strval', array_keys($versions)) === [$sw[1] ?? ''], json_encode($versions));
 
+require_once $root . '/src/app_shell.php';
+// Journal sur téléphone : chaque action enregistrée a son libellé en français.
+$sansLibelle = [];
+foreach ($presents as $f) {
+    preg_match_all('/\\bjournal\\((.*?);/s', file_get_contents("$root/$f"), $appels);
+    preg_match_all('/\'([a-z_]+\\.[a-z_.]+)\'/', implode("\n", $appels[1]), $actions);
+    foreach ($actions[1] as $action) {
+        if (!isset(APP_JOURNAL[$action])) {
+            $sansLibelle[$action] = "$action dans $f";
+        }
+    }
+}
+verifier('journal : un libellé pour chaque action', $sansLibelle === [], implode(', ', $sansLibelle));
+
 // index.php ne doit jamais arriver en production avant les fichiers qu'il charge.
 $deploy = file_get_contents($root . '/.github/scripts/deploy.sh');
 $src = strpos($deploy, "\nsync_dir src");
