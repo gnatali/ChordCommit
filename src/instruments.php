@@ -67,3 +67,20 @@ function ukulele_chord_fingering(string $chord): ?string
     $note = $roots[$m[1]] + ['' => 0, '#' => 1, 'b' => 11][$m[2]];
     return $shapes === null ? null : explode(' ', $shapes)[$note % 12];
 }
+
+/** Options d'une liste déroulante d'instruments. */
+function instrument_options(string $selected): string
+{
+    $html = '';
+    foreach (INSTRUMENTS as $name => $i) {
+        $html .= '<option value="' . $name . '"' . ($name === $selected ? ' selected' : '') . '>' . e($i['label']) . '</option>';
+    }
+    return $html;
+}
+
+/** Badge d'une partition qui n'est pas pour la guitare, instrument habituel du groupe. */
+function instrument_badge_html(array $song): string
+{
+    $instrument = song_instrument($song);
+    return $instrument === 'guitar' ? '' : '<span class="badge badge-instrument">' . e(INSTRUMENTS[$instrument]['label']) . '</span> ';
+}

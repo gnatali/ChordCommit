@@ -273,7 +273,7 @@ function deposit_publish(array $user, array $deposit, array $fields, ?array $rep
                     . 'rien n’a été remplacé. Comparez de nouveau avec la version actuelle ci-dessous.');
             }
             snapshot_song_version($song, $user);
-            apply_song_content($uuid, $fields + ['video_url' => $song['video_url']]);
+            apply_song_content($uuid, $fields + ['video_url' => $song['video_url'], 'instrument' => song_instrument($song)]);
             db()->prepare('UPDATE partitions_songs SET published_at = ? WHERE uuid = ?')->execute([now(), $uuid]);
         } else {
             $uuid = deposit_song_uuid((int)$deposit['id']);

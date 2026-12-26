@@ -52,6 +52,7 @@ function sync_song_canonical(array $song, ?int $duration, array $fileHashes): ar
 {
     $hashes = array_values(array_unique($fileHashes));
     sort($hashes, SORT_STRING);
+    $instrument = song_instrument($song);
     return [
         'uuid' => (string)$song['uuid'],
         'title' => trim((string)($song['title'] ?? '')),
@@ -72,7 +73,8 @@ function sync_song_canonical(array $song, ?int $duration, array $fileHashes): ar
         'visibility' => ($song['visibility'] ?? 'public') === 'private'
             ? 'private' : 'public',
         'file_hashes' => $hashes,
-    ];
+        // Absent pour la guitare : la révision de ces fiches ne change pas pour Muse.
+    ] + ($instrument === 'guitar' ? [] : ['instrument' => $instrument]);
 }
 
 function sync_song_revision(array $canonical): string

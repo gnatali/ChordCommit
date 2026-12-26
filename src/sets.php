@@ -60,7 +60,7 @@ function can_edit_set(array $set, array $user): bool
 function set_items(int $setId, ?array $user = null): array
 {
     $st = db()->prepare(
-        'SELECT i.*, s.title, s.author, s.song_key, s.capo AS song_capo, s.tempo, s.deleted_at AS song_deleted_at,
+        'SELECT i.*, s.title, s.author, s.song_key, s.capo AS song_capo, s.tempo, s.instrument, s.deleted_at AS song_deleted_at,
                 s.owner_member_id, s.visibility AS song_visibility,
                 g.duration_seconds AS ref_duration, p.label AS part_label, p.sort_order AS part_order
            FROM partitions_set_items i
@@ -395,7 +395,7 @@ function set_pause_html(array $section): string
 function set_item_html(array $set, array $it, int $number, array $user, bool $link = true): string
 {
     $title = $it['highlight'] ? '<mark>' . e($it['title']) . '</mark>' : e($it['title']);
-    $badges = [];
+    $badges = array_filter([trim(instrument_badge_html($it))]);
     foreach ($it['configs'] as $c) {
         $badges[] = '<span class="badge badge-member" style="background:'
                   . e($c['color'] ?: '#444') . '">' . avatar_html($c)

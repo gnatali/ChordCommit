@@ -220,8 +220,8 @@ function snapshot_song_version(array $song, array $user): void
         'INSERT INTO partitions_song_versions
             (song_uuid, editor_user_id, editor_member_id, editor_name, title,
              author, song_key, capo, tempo, duration_seconds, video_url,
-             lyrics, tablature, chords, chord_fingerings, created_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+             lyrics, tablature, chords, chord_fingerings, instrument, created_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
         ->execute([$song['uuid'],
                    !empty($user['id']) ? (int)$user['id'] : null,
                    !empty($user['member_id']) ? (int)$user['member_id'] : null,
@@ -231,6 +231,7 @@ function snapshot_song_version(array $song, array $user): void
                    song_group_duration($song['uuid']), $song['video_url'],
                    $song['lyrics'], $song['tablature'], $song['chords'],
                    json_encode(song_fingerings_snapshot($song['uuid']), JSON_UNESCAPED_UNICODE),
+                   song_instrument($song),
                    now()]);
 }
 
@@ -245,11 +246,11 @@ function apply_song_content(string $uuid, array $f): void
 {
     db()->prepare(
         'UPDATE partitions_songs SET title=?, author=?, song_key=?, capo=?,
-                tempo=?, lyrics=?, tablature=?, video_url=?, chords=?
+                tempo=?, lyrics=?, tablature=?, video_url=?, chords=?, instrument=?
           WHERE uuid=?')
         ->execute([$f['title'], $f['author'], $f['song_key'], $f['capo'],
                    $f['tempo'], $f['lyrics'], $f['tablature'], $f['video_url'],
-                   editor_chords_list((string)$f['lyrics']), $uuid]);
+                   editor_chords_list((string)$f['lyrics']), $f['instrument'], $uuid]);
     $st = db()->prepare(
         'SELECT comments, added_year FROM partitions_song_group WHERE song_uuid = ?');
     $st->execute([$uuid]);

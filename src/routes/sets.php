@@ -603,7 +603,7 @@ if (preg_match('#^/sets/(\d+)/pdf$#', $path, $m)) {
     // Paroles et doigtés de tout le set chargés en une fois. Un morceau
     // supprimé du répertoire reste au sommaire, sans paroles : il ne doit
     // pas faire perdre le livret entier.
-    $st = db()->prepare('SELECT uuid, title, author, lyrics FROM partitions_songs
+    $st = db()->prepare('SELECT uuid, title, author, lyrics, instrument FROM partitions_songs
                           WHERE deleted_at IS NULL AND uuid IN
                                 (SELECT song_uuid FROM partitions_set_items WHERE set_id = ?)');
     $st->execute([$set['id']]);
@@ -622,7 +622,7 @@ if (preg_match('#^/sets/(\d+)/pdf$#', $path, $m)) {
         ]);
         $setLyrics = transpose_lyrics($song['lyrics'] ?? '', (int)$it['transpose_semitones'], $it['song_key']);
         $fingeringLine = pdf_chord_fingerings_line(
-            $setLyrics, $song['uuid'], (int)$it['transpose_semitones']);
+            $setLyrics, $song['uuid'], (int)$it['transpose_semitones'], song_instrument($song));
         if ($fingeringLine !== null) {
             $lines[] = $fingeringLine;
             $lines[] = '';

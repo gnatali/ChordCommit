@@ -30,6 +30,7 @@ if ($path === '/songs' && $method === 'GET') {
     if (!in_array($view, ['all', 'mine', 'public'], true)) {
         $view = 'all';
     }
+    $instrument = isset(INSTRUMENTS[$_GET['instrument'] ?? '']) ? $_GET['instrument'] : '';
     $where = ['s.deleted_at IS NULL'];
     $params = [];
     if ($user['role'] !== 'admin') {
@@ -46,11 +47,15 @@ if ($path === '/songs' && $method === 'GET') {
         $where[] = '(s.title LIKE ? OR s.author LIKE ?)';
         $params[] = "%$q%"; $params[] = "%$q%";
     }
+    if ($instrument !== '') {
+        $where[] = 's.instrument = ?';
+        $params[] = $instrument;
+    }
     if ($year !== '') {
         $where[] = 'EXISTS (SELECT 1 FROM partitions_song_years y WHERE y.song_uuid = s.uuid AND y.year = ?)';
         $params[] = (int)$year;
     }
-    $st = db()->prepare('SELECT s.uuid, s.title, s.author, s.visibility, s.owner_member_id,
+    $st = db()->prepare('SELECT s.uuid, s.title, s.author, s.visibility, s.owner_member_id, s.instrument,
                                   g.duration_seconds, g.added_year, m.display_name AS owner_name
                            FROM partitions_songs s
                            LEFT JOIN partitions_song_group g ON g.song_uuid = s.uuid
@@ -156,7 +161,7 @@ if ($path === '/songs' && $method === 'GET') {
         $rows .= $header . '<li' . $anchorAttr . ' class="' . $classes . '" data-cherche="'
                . e($s['title'] . ' ' . $s['author']) . '">'
                . '<a class="song-title" href="/songs/' . e($s['uuid']) . '">' . e($s['title']) . '</a> '
-               . song_visibility_badge($s, $user)
+               . song_visibility_badge($s, $user) . instrument_badge_html($s)
                . ($meta !== [] ? ' <span class="song-meta muted">' . e(implode(' · ', $meta)) . '</span>' : '')
                . '<span class="s app-only">' . e(trim($s['author'] ?? '')) . '</span>'
                . '<span class="f app-only">' . ($s['duration_seconds'] !== null ? fmt_duration((int)$s['duration_seconds']) : '')
@@ -167,8 +172,8 @@ if ($path === '/songs' && $method === 'GET') {
                         . '>' . e($label) . '</option>',
         array_keys($sorts), $sorts));
     // Téléphone : recherche en direct, puces et tri en feuille du bas.
-    $link = function (array $change) use ($q, $year, $view, $sort): string {
-        $query = array_filter(array_merge(['q' => $q, 'year' => (string)$year, 'view' => $view, 'sort' => $sort], $change),
+    $link = function (array $change) use ($q, $year, $view, $sort, $instrument): string {
+        $query = array_filter(array_merge(['q' => $q, 'year' => (string)$year, 'view' => $view, 'sort' => $sort, 'instrument' => $instrument], $change),
             fn($v, $k) => $v !== (['view' => 'all', 'sort' => 'title_asc'][$k] ?? ''), ARRAY_FILTER_USE_BOTH);
         return '/songs' . ($query !== [] ? '?' . http_build_query($query) : '');
     };
@@ -176,12 +181,17 @@ if ($path === '/songs' && $method === 'GET') {
     foreach (['all' => 'Toutes', 'mine' => 'Mes partitions', 'public' => 'Publiques'] as $k => $label) {
         $chips .= '<a href="' . e($link(['view' => $k])) . '"' . ($k === $view ? ' aria-current="true"' : '') . '>' . $label . '</a>';
     }
+    foreach (INSTRUMENTS as $k => $i) {
+        $chips .= '<a href="' . e($link(['instrument' => $k === $instrument ? '' : $k])) . '"' . ($k === $instrument ? ' aria-current="true"' : '')
+            . '>' . e($i['label']) . '</a>';
+    }
     foreach (['q' => $q !== '' ? '« ' . $q . ' »' : '', 'year' => $year !== '' ? 'Répertoire ' . $year : ''] as $k => $label) {
         $chips .= $label === '' ? '' : '<a href="' . e($link([$k => ''])) . '" aria-label="Retirer le filtre ' . e($label) . '">'
             . e($label) . app_icon('croix') . '</a>';
     }
     $mobileSearch = '<form method="get" action="/songs" class="ligne-cherche app-only" role="search">'
         . '<input type="hidden" name="view" value="' . $view . '"><input type="hidden" name="sort" value="' . $sort . '">'
+        . ($instrument !== '' ? '<input type="hidden" name="instrument" value="' . $instrument . '">' : '')
         . '<label class="cherche">' . app_icon('loupe') . '<input type="search" name="q" placeholder="Titre ou auteur" aria-label="Rechercher"'
         // Liste déjà réduite par le serveur : la recherche repart de la liste entière, à l'envoi.
         . ($q === '' ? ' data-filtre="#partitions"' : '') . ' value="' . e($q) . '"></label>'
@@ -205,6 +215,8 @@ if ($path === '/songs' && $method === 'GET') {
         . '<option value="mine"' . ($view === 'mine' ? ' selected' : '') . '>Mes partitions</option>'
         . '<option value="public"' . ($view === 'public' ? ' selected' : '') . '>Publiques</option>'
         . '</select></label>'
+        . '<label class="sort-label">Instrument <select name="instrument" onchange="this.form.submit()">'
+        . '<option value="">Tous</option>' . instrument_options($instrument) . '</select></label>'
         . '<label class="sort-label">Trier <select name="sort" onchange="this.form.submit()">'
         . $sortOptions . '</select></label>'
         . '<button>Filtrer</button></form>'
@@ -223,7 +235,7 @@ if ($path === '/songs/new') {
     $user = require_login();
     $values = ['title' => '', 'author' => '', 'song_key' => '', 'capo' => '',
                'tempo' => '', 'duration' => '', 'video_url' => '',
-               'lyrics' => '', 'visibility' => 'private'];
+               'lyrics' => '', 'visibility' => 'private', 'instrument' => 'guitar'];
     $error = null;
     if ($method === 'POST') {
         csrf_check();
@@ -232,6 +244,7 @@ if ($path === '/songs/new') {
         }
         $values['lyrics'] = (string)($_POST['lyrics'] ?? '');
         $values['visibility'] = $values['visibility'] === 'public' ? 'public' : 'private';
+        $values['instrument'] = instrument_name($values['instrument']);
         $capo = $tempo = $durationSeconds = null;
         if ($values['title'] === '' || $values['author'] === '') {
             $error = 'Titre et auteur sont obligatoires.';
@@ -282,13 +295,13 @@ if ($path === '/songs/new') {
             db()->prepare('INSERT INTO partitions_songs
                 (uuid, title, author, song_key, capo, tempo, difficulty, rhythm,
                  chords, lyrics, tablature, video_url, content_hash, published_at,
-                 owner_member_id, visibility)
-                VALUES (?,?,?,?,?,?,NULL,NULL,?,?,NULL,?,?,?,?,?)')
+                 owner_member_id, visibility, instrument)
+                VALUES (?,?,?,?,?,?,NULL,NULL,?,?,NULL,?,?,?,?,?,?)')
                 ->execute([$uuid, $values['title'], $values['author'],
                     $values['song_key'] !== '' ? $values['song_key'] : null,
                     $capo, $tempo, editor_chords_list((string)$lyrics), $lyrics,
                     $values['video_url'] !== '' ? $values['video_url'] : null,
-                    $hash, now(), (int)$user['member_id'], $values['visibility']]);
+                    $hash, now(), (int)$user['member_id'], $values['visibility'], $values['instrument']]);
             if ($durationSeconds !== null) {
                 db()->prepare('INSERT INTO partitions_song_group
                     (song_uuid, duration_seconds, comments, added_year, updated_at)
@@ -322,6 +335,7 @@ if ($path === '/songs/new') {
         . '<label>Auteur (obligatoire) <input name="author" required value="'
         . e($values['author']) . '"></label></div>'
         . '<div class="edit-fields">'
+        . '<label>Instrument <select name="instrument">' . instrument_options($values['instrument']) . '</select></label>'
         . '<label>Tonalité <input name="song_key" placeholder="ex. G, Em" value="'
         . e($values['song_key']) . '"></label>'
         . '<label>Capo <input name="capo" inputmode="numeric" placeholder="vide = aucun" value="'
