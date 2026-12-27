@@ -89,7 +89,7 @@ check "jouer : retour à l'instrument de la partition, rien de gardé" "=0=" "=$
 poster $JAR2 /songs/$UKE/capo -d "capo=0&item=0" > /dev/null
 check "jouer : capo du ukulélé" "=D Bm G A7 =" "=$(accords "$(jouer $JAR2)")="
 choisir $JAR2 guitar > /dev/null
-check "jouer : un capo par instrument" "capo 2<" "$(jouer $JAR2)"
+check "jouer : un capo par instrument" "Guitare · capo 2 · sonne en" "$(jouer $JAR2)"
 check "instrument inconnu refusé" "422" "$(choisir $JAR2 banjo)"
 check "instrument illisible refusé" "422" "$(poster $JAR2 /songs/$UKE/instrument -d "instrument[]=guitar")"
 check "instrument : jeton CSRF exigé" "419" "$(code -b $JAR2 -d "instrument=guitar" $BASE/songs/$UKE/instrument)"
