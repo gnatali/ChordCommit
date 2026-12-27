@@ -918,8 +918,8 @@ button.photo-corner::after { content: ""; position: absolute; inset: 11px; borde
 .play-choice small.capo-easy { background: #274d2c; border-color: #5c9a63; color: #dff5e0; }
 .play-choice form[aria-busy] { opacity: .6; }
 
-/* Annotations (mode Répétition) : au-dessus de l'accord, dans la ligne, qu'elles
-   écartent au besoin. Bleu : à moi seul. Violet : partagée. */
+/* Annotations (mode Répétition) : au-dessus de l'accord. Par défaut dans la ligne,
+   dont elles écartent les paroles. Bleu : à moi seul. Violet : partagée. */
 .an { display: block; box-sizing: border-box; width: max-content; max-width: min(14em, 78vw); margin: 4px 8px 2px 0; padding: 2px 7px;
   border: 1px solid #1a5fb4; border-radius: 6px; background: #dfeafa; color: #123f7a; font-size: calc(16px * var(--text-size, 1));
   font-weight: 700; line-height: 1.2; text-align: left; overflow-wrap: anywhere; }
@@ -932,6 +932,12 @@ button.photo-corner::after { content: ""; position: absolute; inset: 11px; borde
 .an-top .an { margin: 0; max-width: 100%; }
 /* Les accords restent alignés entre eux. */
 .sheet .chord-line:has(.an) { align-items: flex-end; }
+/* Étiquettes : posées au-dessus de la rangée par play-annotate.js, qui réserve
+   leur hauteur et trace le trait vers le mot. Les paroles ne bougent pas. */
+.an-labels [data-at]:has(.an) { position: relative; }
+.an-labels [data-at] > .an { position: absolute; z-index: 2; left: 0; bottom: 0; margin: 0; }
+.an-stem { position: absolute; z-index: 1; left: 2px; width: 2px; background: #1a5fb4; pointer-events: none; }
+.an-stem.shared { background: #7a4bb8; }
 /* Options du mode Jouer, sans effet en répétition. */
 body.no-annotations:not(.rehearse) :is(.an, .an-top) { display: none; }
 body.no-chords:not(.rehearse) :is(#sheet .ch, details.chords-box, .chord-line:not(:has(.an)), .chord-line .bar, .chord-only:not(:has(.an))),
@@ -991,7 +997,8 @@ body.rehearse #sheet .an-target { background: #bcd3f3; outline: 2px solid #1a5fb
 /* Téléphone, debout ou couché : même modèle que « Aa » et ♩. */
 @media (max-width: 560px), (max-height: 500px) {
   .play-head { flex-wrap: wrap; }
-  .play-title { flex-basis: 0; }
+  /* Large base : les réglages passent dessous, même quand ils sont peu nombreux. */
+  .play-title { flex-basis: calc(100% - 220px); }
   #display-btn { display: block; order: 1; }
   #play-display { display: none; }
   #play-display.open { display: flex; flex: 1 0 100%; order: 2; }
@@ -1001,7 +1008,6 @@ body.rehearse #sheet .an-target { background: #bcd3f3; outline: 2px solid #1a5fb
 @media (max-width: 560px) {
   /* Titre et boutons, puis tonalité, capo et « Afficher » dessous. */
   .play-head { flex-wrap: wrap; }
-  .play-title { flex-basis: 0; }
   .play-badges { order: 1; flex: 1 1 auto; flex-wrap: wrap; }
   #rehearse-btn { width: 44px; padding: 0; font-size: 19px; }
   #rehearse-btn span { display: none; }

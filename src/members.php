@@ -59,6 +59,19 @@ function save_play_display(int $memberId, string $display): void
     db()->prepare('UPDATE partitions_members SET play_display = ? WHERE id = ?')->execute([$display, $memberId]);
 }
 
+// Présentation des annotations sur la partition.
+const PLAY_ANNOTATION_STYLES = ['labels' => 'Étiquettes reliées au mot', 'inline' => 'Texte dans la ligne'];
+
+function play_annotation_style(array $member): string
+{
+    return $member['play_annotation_style'] ?? 'labels'; // colonne absente avant la migration 027
+}
+
+function save_play_annotation_style(int $memberId, string $style): void
+{
+    db()->prepare('UPDATE partitions_members SET play_annotation_style = ? WHERE id = ?')->execute([$style, $memberId]);
+}
+
 /** Curseur de taille, commun au mode Jouer et à Mon profil. */
 function play_text_size_range(int $size, string $attributes): string
 {
@@ -75,12 +88,20 @@ function play_settings_fields(array $member): string
         $modes .= '<label class="check"><input type="radio" name="play_scroll_mode" value="' . $mode . '"'
             . ($mode === play_scroll_mode($member) ? ' checked' : '') . '> ' . e($label) . '</label>';
     }
+    $styles = '';
+    foreach (PLAY_ANNOTATION_STYLES as $style => $label) {
+        $styles .= '<label class="check"><input type="radio" name="play_annotation_style" value="' . $style . '"'
+            . ($style === play_annotation_style($member) ? ' checked' : '') . '> ' . e($label) . '</label>';
+    }
     return '<fieldset class="instruments"><legend>Mode Jouer '
         . hint_html('Mode Jouer',
-            'Défilement automatique et taille des paroles et des accords, sur tous vos appareils. 100 % est la taille normale. Se règlent aussi pendant le mode Jouer.')
+            'Défilement automatique, annotations et taille du texte, sur tous vos appareils. 100 % est la taille normale. Le défilement et la taille se règlent aussi pendant le mode Jouer.')
         . '</legend><div class="scroll-choice" role="radiogroup" aria-labelledby="scroll-choice-title">'
         . '<p id="scroll-choice-title">Défilement automatique :</p><div class="choix">' . $modes . '</div>'
         . '<p class="muted">Un morceau sans durée défile à vitesse réglable.</p></div>'
+        . '<div class="scroll-choice" role="radiogroup" aria-labelledby="annotation-style-title">'
+        . '<p id="annotation-style-title">Annotations sur la partition :</p><div class="choix">' . $styles . '</div>'
+        . '<p class="muted">Les étiquettes laissent les paroles en place. Le texte dans la ligne les écarte.</p></div>'
         . '<label for="play-text-size">Taille du texte des partitions : <output id="play-text-size-value" for="play-text-size">'
         . $size . ' %</output></label>'
         . play_text_size_range($size, 'id="play-text-size" name="play_text_size"')

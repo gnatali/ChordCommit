@@ -85,6 +85,10 @@ if ($path === '/profile' && $method === 'POST') {
     if ($scrollMode !== null) {
         save_play_scroll_mode((int)$user['member_id'], $scrollMode);
     }
+    $annotationStyle = $_POST['play_annotation_style'] ?? null;
+    if (is_string($annotationStyle) && isset(PLAY_ANNOTATION_STYLES[$annotationStyle])) {
+        save_play_annotation_style((int)$user['member_id'], $annotationStyle);
+    }
     journal((int)$user['id'], 'profile.update', 'member', $user['member_id'],
         ['name' => $name, 'instruments' => $instruments]);
     save_member_variants((int)$user['member_id'],

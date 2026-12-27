@@ -17,7 +17,7 @@ const SEMIS = String.raw`
   $p->exec("INSERT INTO partitions_annotations (member_id,song_uuid,line_key,line_text,char_pos,body,shared,updated_at)
     SELECT MAX(id),'00000001-1111-4111-8111-111111111111','general','',0,'Entrée au 3e temps',1,'$n' FROM partitions_members");`;
 
-avecSite('Mode Répétition navigateur', Number(process.env.CHORDCOMMIT_PORT || 8824), SEMIS, async ({ page, base, sql, capture }) => {
+avecSite('Mode Répétition navigateur', Number(process.env.CHORDCOMMIT_PORT || 8824), SEMIS, async ({ page, base, sql, php, capture }) => {
   const morceau = base + '/songs/00000001-1111-4111-8111-111111111111';
   const url = morceau + '/play?set=1&item=1';
   const mot = (texte) => page.locator('#sheet .w', { hasText: texte }).first();
@@ -47,6 +47,13 @@ avecSite('Mode Répétition navigateur', Number(process.env.CHORDCOMMIT_PORT || 
     }
   }
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('about:blank');
+  await page.goto(url);
+  verifier('sans tonalité, le titre garde sa place', await page.evaluate(() => {
+    document.querySelector('.play-badges > span.badge').remove();
+    return document.querySelector('.play-title').getBoundingClientRect().width > 150
+      && document.querySelector('#fs-btn').getBoundingClientRect().bottom <= document.querySelector('#capo-btn').getBoundingClientRect().top;
+  }));
 
   // Entrée depuis la fiche, sans effet du toucher hors du mode Répétition
   await page.goto(url);
@@ -131,6 +138,48 @@ avecSite('Mode Répétition navigateur', Number(process.env.CHORDCOMMIT_PORT || 
   await ecrire('Second');
   verifier('morceau suivant : au bon morceau', sql("SELECT song_uuid FROM partitions_annotations WHERE body='Second'")[0][0], '00000002-1111-4111-8111-111111111111');
 
+  // Présentation : étiquettes par défaut, texte dans la ligne au choix
+  const places = () => page.evaluate(() => {
+    const boites = [...document.querySelectorAll('#sheet .an')].map((e) => e.getBoundingClientRect());
+    const croise = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    const textes = [...document.querySelectorAll('#sheet [data-at]')].flatMap((e) => {
+      const r = document.createRange();
+      return [...e.childNodes].filter((n) => n.nodeType === 3 || n.className === 'ch').filter((n) => n.textContent.trim())
+        .flatMap((n) => { r.selectNodeContents(n); return [...r.getClientRects()]; });
+    });
+    const s = document.getElementById('sheet');
+    return { croisements: boites.filter((a, i) => boites.some((b, j) => i < j && croise(a, b))
+      || textes.some((t) => croise(a, { left: t.left, right: t.right, top: t.top + 4, bottom: t.bottom - 4 }))).length, deborde: s.scrollWidth > s.clientWidth };
+  });
+  const rang = (texte) => mot(texte).evaluate((e) => Math.round(e.getBoundingClientRect().left));
+  await page.goto('about:blank');
+  await page.goto(url + '#repeter');
+  for (const [texte, note] of [['Les', 'début'], ['barques', 'une annotation nettement plus longue que les autres'], ['dorment', 'nuance']]) {
+    await mot(texte).click();
+    await ecrire(note);
+  }
+  for (const [width, height] of [[320, 640], [390, 844], [844, 390], [820, 1180], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    for (const taille of [100, 150]) {
+      await page.locator('#text-size-range').evaluate((e, t) => { e.value = t; e.dispatchEvent(new Event('input')); }, taille);
+      verifier(`étiquettes, ${width} px, texte à ${taille} % : ni chevauchement ni débordement`, await places(), { croisements: 0, deborde: false });
+    }
+  }
+  await page.locator('#text-size-range').evaluate((e) => { e.value = 100; e.dispatchEvent(new Event('input')); });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('#sheet').evaluate((e) => { e.scrollTop = 120; });
+  await capture('etiquettes');
+  const avecNotes = await rang('dorment');
+  await page.goto(base + '/profile');
+  await Promise.all([ // attendre la réponse : la page suivante lit le réglage
+    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/profile')),
+    page.locator('[name=play_annotation_style][value=inline]').evaluate((e) => { e.checked = true; e.form.requestSubmit(); }),
+  ]);
+  await page.waitForLoadState('load');
+  await page.goto(url);
+  verifier('texte dans la ligne : les paroles s’écartent', [await rang('dorment') !== avecNotes, await page.locator('.an-stem').count()], [true, 0]);
+  php('$p->exec("UPDATE partitions_members SET play_annotation_style=\'labels\'");');
+
   // Options du mode Jouer
   await page.goto('about:blank');
   await page.goto(url);
@@ -147,6 +196,7 @@ avecSite('Mode Répétition navigateur', Number(process.env.CHORDCOMMIT_PORT || 
   await page.locator('#sheet').evaluate((e) => { e.scrollTop = 120; });
   await capture('sans-accords');
   await page.click('#show-annotations');
+  verifier('étiquettes masquées : aucune place réservée', await page.locator('[data-at]').evaluateAll((l) => l.filter((e) => e.style.paddingTop).length), 0);
   verifier('paroles seules', [await an('Arpège').isVisible(), await visible('.an-top'), await visible('.chord-line')], [false, false, false]);
   const facteur = await page.evaluate(() => { document.querySelector('#text-size-btn').click(); document.querySelector('#text-size [data-step="10"]').click(); return window.playScrollFactor; });
   verifier('première ligne masquée : vitesse encore juste', facteur > 1 && facteur < 1.4);

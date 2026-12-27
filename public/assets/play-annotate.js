@@ -33,6 +33,52 @@
     sheet.scrollTop += now.bottom - middle() - Math.min(before, now.height);
   }
 
+  // ---------- Étiquettes reliées au mot ----------
+  // Chaque étiquette prend la place libre la plus basse au-dessus de sa rangée,
+  // de droite à gauche : celles de gauche passent au-dessus et leur trait ne
+  // traverse pas les autres. Appelée par play-text-size.js à chaque changement
+  // de taille ou de largeur.
+  window.placeAnnotations = function () {
+    each(sheet.querySelectorAll('.an-stem'), function (stem) { stem.remove(); });
+    each(sheet.querySelectorAll('[data-at][style]'), function (t) { t.style.paddingTop = ''; });
+    if (!body.classList.contains('an-labels')) return;
+    var style = getComputedStyle(sheet), edge = sheet.getBoundingClientRect().left;
+    var min = edge + parseFloat(style.paddingLeft), max = edge + sheet.clientWidth - parseFloat(style.paddingRight);
+    var rows = {};
+    each(sheet.querySelectorAll('[data-at]'), function (t) {
+      var labels = Array.prototype.filter.call(t.querySelectorAll('.an'), function (a) { return a.getClientRects().length; });
+      if (!labels.length) return;
+      var r = t.getBoundingClientRect(), row = Math.round(r.bottom);
+      (rows[row] = rows[row] || []).push({ target: t, rect: r, labels: labels.reverse() });
+    });
+    Object.keys(rows).forEach(function (row) {
+      var placed = [];
+      rows[row].sort(function (a, b) { return b.rect.left - a.rect.left; }).forEach(function (word) {
+        var top = 0;
+        word.labels.forEach(function (label) {
+          label.style.maxWidth = Math.min(max - min, 14 * parseFloat(getComputedStyle(label).fontSize)) + 'px';
+          var w = label.offsetWidth, h = label.offsetHeight, x = Math.max(min, Math.min(word.rect.left, max - w)), y = 3;
+          for (var i = 0; i < placed.length; i++) {
+            var p = placed[i];
+            if (x < p.x + p.w + 4 && p.x < x + w + 4 && y < p.y + p.h + 3 && p.y < y + h + 3) { y = p.y + p.h + 3; i = -1; }
+          }
+          placed.push({ x: x, y: y, w: w, h: h });
+          label.style.left = (x - word.rect.left) + 'px';
+          label.style.bottom = (word.rect.height + y) + 'px';
+          // Sans accord au-dessus du mot, le trait descend jusqu'au mot.
+          var chord = word.target.querySelector('.ch'), gap = chord && !chord.textContent ? chord.offsetHeight : 0;
+          var stem = document.createElement('span');
+          stem.className = 'an-stem' + (label.classList.contains('shared') ? ' shared' : '');
+          stem.style.bottom = (word.rect.height - gap) + 'px';
+          stem.style.height = (y + gap + 2) + 'px';
+          word.target.prepend(stem);
+          top = Math.max(top, y + h);
+        });
+        word.target.style.paddingTop = (top + 3) + 'px';
+      });
+    });
+  };
+
   // ---------- Options du mode Jouer ----------
   var DISPLAYS = ['all', 'no-chords', 'no-annotations', 'lyrics'];
   var setting = window.playSetting('play-display', 'display', options.dataset.display,
@@ -312,6 +358,7 @@
     showDisplay();
     rehearse(rehearsing);
   });
-  showDisplay();
+  keepLine(showDisplay);
+  if (document.fonts) document.fonts.ready.then(function () { window.dispatchEvent(new Event('resize')); });
   if (location.hash === '#repeter') rehearse(true);
 })();

@@ -113,12 +113,21 @@ check "annotations : sans CSRF refusé" "419" "$(code -b $JAR2 -d "line=general&
 check "annotations : connexion exigée" "302" "$(code -d "line=general&text=x" $BASE/songs/$AN/play/annotations)"
 
 # Options du mode Jouer
-check "affichage : tout, par défaut" '<body class="play">' "$(an_page $JAR2)"
+check "affichage : tout, par défaut" '<body class="play an-labels">' "$(an_page $JAR2)"
 check "affichage : accords masqués" "200" "$(poster $JAR2 /profile/play-display -d "display=no-chords")"
-check "affichage : gardé au profil" '<body class="play no-chords">' "$(an_page $JAR2)"
-check "affichage : propre à chaque membre" '<body class="play">' "$(an_page $JAR3)"
+check "affichage : gardé au profil" '<body class="play no-chords an-labels">' "$(an_page $JAR2)"
+check "affichage : propre à chaque membre" '<body class="play an-labels">' "$(an_page $JAR3)"
 check "affichage : inconnu refusé" "422" "$(poster $JAR2 /profile/play-display -d "display=rien")"
 poster $JAR2 /profile/play-display -d "display=all" > /dev/null
+MOI=$(sql "SELECT display_name FROM partitions_members WHERE id=3")
+profil_style() { sql "SELECT play_annotation_style FROM partitions_members WHERE id=3"; }
+poster $JAR2 /profile --data-urlencode "display_name=$MOI" -d "play_annotation_style=inline" > /dev/null
+check "annotations : texte dans la ligne, choisi au profil" '<body class="play">' "$(an_page $JAR2)"
+check "annotations : choix coché dans le profil" 'value="inline" checked' "$(page $JAR2 /profile)"
+poster $JAR2 /profile --data-urlencode "display_name=$MOI" -d "play_annotation_style=autre" > /dev/null
+check "annotations : présentation inconnue ignorée" "inline" "$(profil_style)"
+poster $JAR2 /profile --data-urlencode "display_name=$MOI" -d "play_annotation_style=labels" > /dev/null
+check "annotations : étiquettes de nouveau" 'an-labels' "$(an_page $JAR2)"
 
 poster $JAR2 /sets/$ASET/items/$ALIGNE/remove > /dev/null
 poster $JAR2 /songs/$AN/trash > /dev/null; poster $JAR /songs/$AN/purge > /dev/null
