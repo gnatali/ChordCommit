@@ -213,7 +213,7 @@ config.example.php   modèle de configuration (copier en config.php)
 public/              racine web (seul dossier exposé)
   index.php          point d'entrée : charge src/, puis essaie les routes
   assets/            style.css, play.js (métronome, défilement),
-                     play-capo.js, play-annotate.js (capo, instrument, mode Répétition),
+                     play-menu.js, play-annotate.js (instrument, capo, mode Répétition),
                      set-offline.js (préparation d'un set),
                      deposit-photo.js (dépôt par photo),
                      photo-read.js (lecture des photos), tesseract-7.0.0/, favicon.svg
@@ -224,7 +224,7 @@ src/routes/          une page ou action par bloc, un fichier par domaine
 src/page.php         gabarit HTML commun et réponses JSON
 src/songs.php, sets.php, set_print.php, deposits.php, deposit_photos.php, photo_reading.php, deposit_review.php, members.php, avatars.php,
     variants.php, sync.php, passkey_pages.php, editor_page.php,
-    song_trash.php, concurrent_edit.php, capo.php, instruments.php, annotations.php
+    song_trash.php, concurrent_edit.php, capo.php, play_menu.php, instruments.php, annotations.php
                      fonctions de chaque domaine, utilisées par les routes
 src/editor.php       modèle d'édition sans perte des accords/paroles
 src/chord_editor.php éditeur visuel de diagrammes d'accords

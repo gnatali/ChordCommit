@@ -23,6 +23,7 @@ require dirname(__DIR__) . '/src/set_print.php';
 require dirname(__DIR__) . '/src/song_trash.php';
 require dirname(__DIR__) . '/src/concurrent_edit.php';
 require dirname(__DIR__) . '/src/capo.php';
+require dirname(__DIR__) . '/src/play_menu.php';
 require dirname(__DIR__) . '/src/annotations.php';
 require dirname(__DIR__) . '/src/avatars.php';
 require dirname(__DIR__) . '/src/variants.php';

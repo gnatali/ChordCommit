@@ -234,7 +234,6 @@ html:not(.appli) .app-only { display: none !important; }
   body.play .play-head { border-bottom:1px solid var(--trait); }
   body.play .sheet { border-radius:0; }
   body.play :is(button,.button).play-icon-btn { border-color:transparent; border-radius:12px; }
-  body.play .play-badges .badge { background:#f7f3e8; font-size:15px; }
   body.play button.play-icon-btn.active { background:var(--accent); color:var(--encre); }
 
   /* Retouches après relecture des écrans */

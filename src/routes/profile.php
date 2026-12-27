@@ -131,6 +131,17 @@ if ($path === '/profile/play-display' && $method === 'POST') {
     json_out(['display' => $display, 'time' => time()]);
 }
 
+if ($path === '/profile/play-annotation-style' && $method === 'POST') {
+    $user = require_login();
+    csrf_check();
+    $style = $_POST['style'] ?? null;
+    if (!is_string($style) || !isset(PLAY_ANNOTATION_STYLES[$style])) {
+        json_out(['error' => 'Présentation inconnue.'], 422);
+    }
+    save_play_annotation_style((int)$user['member_id'], $style);
+    json_out(['style' => $style, 'time' => time()]);
+}
+
 if ($path === '/profile/avatar-style' && $method === 'POST') {
     $user = require_login();
     csrf_check();

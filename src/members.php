@@ -95,7 +95,7 @@ function play_settings_fields(array $member): string
     }
     return '<fieldset class="instruments"><legend>Mode Jouer '
         . hint_html('Mode Jouer',
-            'Défilement automatique, annotations et taille du texte, sur tous vos appareils. 100 % est la taille normale. Le défilement et la taille se règlent aussi pendant le mode Jouer.')
+            'Défilement automatique, annotations et taille du texte, sur tous vos appareils. 100 % est la taille normale. Se règlent aussi pendant le mode Jouer.')
         . '</legend><div class="scroll-choice" role="radiogroup" aria-labelledby="scroll-choice-title">'
         . '<p id="scroll-choice-title">Défilement automatique :</p><div class="choix">' . $modes . '</div>'
         . '<p class="muted">Un morceau sans durée défile à vitesse réglable.</p></div>'

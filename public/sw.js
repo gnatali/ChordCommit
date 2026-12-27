@@ -20,7 +20,7 @@ var PAGES = 'partitions-pages-';
 var ETAT = 'partitions-etat';
 var CLE_COMPTE = '/__compte-hors-ligne';
 var EN_TETE_COMPTE = 'X-Hors-Ligne-Compte';
-var VERSIONNES = ['/assets/style.css', '/assets/play.js', '/assets/play-setting.js', '/assets/play-text-size.js', '/assets/play-capo.js', '/assets/play-annotate.js', '/assets/set-song-picker.js', '/assets/set-offline.js', '/assets/set-order.js',
+var VERSIONNES = ['/assets/style.css', '/assets/play.js', '/assets/play-setting.js', '/assets/play-text-size.js', '/assets/play-menu.js', '/assets/play-annotate.js', '/assets/set-song-picker.js', '/assets/set-offline.js', '/assets/set-order.js',
   '/assets/set-print.js', '/assets/set-print.css', '/assets/app.css', '/assets/app.js'];
 var CORE = VERSIONNES.map(function (p) { return p + '?v=' + VERSION; })
   .concat(['/assets/favicon.svg', '/manifest.webmanifest']);
@@ -282,7 +282,7 @@ self.addEventListener('fetch', function (e) {
   if (e.request.method !== 'GET') {
     // Les réglages du mode Jouer sont gardés sur l'appareil : inutile
     // d'attendre le réseau au morceau suivant, en plein concert.
-    if (!/^\/profile\/play-(text-size|scroll-mode|display)$/.test(url.pathname)) ecriture = Date.now();
+    if (!/^\/profile\/play-(text-size|scroll-mode|display|annotation-style)$/.test(url.pathname)) ecriture = Date.now();
     if (url.pathname === '/logout' && e.request.mode === 'navigate') {
       // Redirection reçue = déconnexion faite. Sans réseau, le compte reste
       // connecté : ne pas perdre les partitions du concert.

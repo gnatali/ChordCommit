@@ -127,6 +127,10 @@ check "annotations : choix coché dans le profil" 'value="inline" checked' "$(pa
 poster $JAR2 /profile --data-urlencode "display_name=$MOI" -d "play_annotation_style=autre" > /dev/null
 check "annotations : présentation inconnue ignorée" "inline" "$(profil_style)"
 poster $JAR2 /profile --data-urlencode "display_name=$MOI" -d "play_annotation_style=labels" > /dev/null
+check "annotations : présentation enregistrée depuis le menu" "200" "$(poster $JAR2 /profile/play-annotation-style -d "style=inline")"
+check "annotations : choix du menu gardé au profil" "inline" "$(profil_style)"
+check "annotations : présentation inconnue refusée" "422" "$(poster $JAR2 /profile/play-annotation-style -d "style=autre")"
+poster $JAR2 /profile/play-annotation-style -d "style=labels" > /dev/null
 check "annotations : étiquettes de nouveau" 'an-labels' "$(an_page $JAR2)"
 
 poster $JAR2 /sets/$ASET/items/$ALIGNE/remove > /dev/null

@@ -25,27 +25,44 @@ avecSite('Capo navigateur', Number(process.env.CHORDCOMMIT_PORT || 8821), SEMIS,
   for (const [nom, width, height] of [['petit téléphone', 340, 640], ['téléphone', 390, 844], ['téléphone couché', 844, 390], ['tablette', 820, 1180]]) {
     await page.setViewportSize({ width, height });
     await page.goto(url);
-    verifier(`${nom} : tout tient`, [await dansEcran('#capo-btn'), await dansEcran('#rehearse-btn'), await dansEcran('#fs-btn'), await dansEcran('#scroll-btn'),
+    verifier(`${nom} : tout tient`, [await dansEcran('#menu-btn'), await dansEcran('#rehearse-btn'), await dansEcran('#fs-btn'), await dansEcran('#scroll-btn'),
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)], [true, true, true, true, true]);
   }
   await capture('capo-tablette');
   await page.setViewportSize({ width: 390, height: 844 });
-  verifier('téléphone : titre et boutons sur une ligne, capo dessous', await page.evaluate(() => {
+  verifier('téléphone : en-tête sur une rangée, titre lisible', await page.evaluate(() => {
     const y = (s) => document.querySelector(s).getBoundingClientRect();
-    return y('.play-title').bottom <= y('#capo-btn').top && y('#fs-btn').bottom <= y('#capo-btn').top && y('.play-head').height < 115;
+    return y('.play-title').width > 150 && y('.play-head').height < 70;
   }));
   await page.setViewportSize({ width: 390, height: 844 });
 
   // Capo
+  await page.click('#menu-btn');
   await page.click('#capo-btn');
-  verifier('liste des capos ouverte sur le choix en cours', [await dansEcran('#capo-dialog'), await page.locator('#capo-dialog [aria-current]').getAttribute('value')], [true, '2']);
+  verifier('liste des capos ouverte sur le choix en cours', [await dansEcran('#play-menu'), await page.locator('#menu-capo [aria-current]').getAttribute('value')], [true, '2']);
   await capture('capo-liste');
   await page.context().setOffline(true);
-  await page.click('#capo-dialog button[value="5"]');
-  await page.locator('#capo-error').waitFor();
-  verifier('sans réseau : dit, et la partition reste', [await page.locator('#capo-dialog').isVisible(), await accords()], [true, 'G D/F# Em7 C']);
+  await page.click('#menu-capo button[value="5"]');
+  await page.locator('#menu-capo [role=alert]').waitFor();
+  verifier('sans réseau : dit, et la partition reste', [await page.locator('#menu-capo').isVisible(), await accords()], [true, 'G D/F# Em7 C']);
   await page.context().setOffline(false);
-  await Promise.all([page.waitForEvent('load'), page.click('#capo-dialog button[value="5"]')]);
+  await Promise.all([page.waitForEvent('load'), page.click('#menu-capo button[value="5"]')]);
   verifier('capo 5 : autres positions', await accords(), 'E B/D# C#m7 A');
-  verifier('capo 5 : bouton', (await page.locator('#capo-btn').innerText()).trim(), 'Capo 5 · sonne en A ▾');
+  verifier('capo 5 : sous le titre', await page.locator('.play-summary').innerText(), 'E · Guitare · capo 5 · sonne en A');
+  verifier('capo 5 : point sur le bouton', await page.locator('#menu-btn').evaluate((e) => getComputedStyle(e, '::after').content), '""');
+
+  // Fermer le menu : bouton retour, Échap, toucher la partition
+  await page.click('#menu-btn');
+  await page.click('#capo-btn');
+  await page.click('#menu-back');
+  verifier('retour au menu', [await page.locator('#menu-main').isVisible(), await page.locator('#capo-btn .v').innerText()], [true, 'Case 5']);
+  await page.keyboard.press('Escape');
+  verifier('Échap ferme le menu', [await page.locator('#play-menu').isVisible(), await page.evaluate(() => document.activeElement.id)], [false, 'menu-btn']);
+  await page.click('#rehearse-btn');
+  await page.click('#menu-btn');
+  await page.mouse.click(60, 650);
+  verifier('toucher la partition ferme le menu, sans annoter', [await page.locator('#play-menu').isVisible(), await page.locator('#an-dialog').isVisible()], [false, false]);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.click('#menu-btn');
+  verifier('téléphone couché : menu entier', await dansEcran('#play-menu'));
 });

@@ -140,7 +140,7 @@ accords() { grep -o '<div id="sheet".*<div id="metro-dots"' <<<"$1" | grep -o '<
 choix() { grep -o "name=\"capo\" value=\"$2\".*" <<<"$1" | sed 's/<\/li>.*//'; }
 P=$(capo_page $JAR2)
 check "capo : sans choix, accords du groupe" "G D/F# Em7 C " "$(accords "$P")"
-check "capo : bouton du groupe" '>Capo 2 <' "$P"
+check "capo : celui du groupe sous le titre" '>G · Guitare · capo 2<' "$P"
 check "capo : hauteur entendue" "sonne en A" "$P"
 check "capo : capo du groupe repéré" "capo du groupe" "$(choix "$P" 2)"
 check "capo : accords montrés pour chaque choix" "F C/E Dm7 Bb" "$(choix "$P" 4)"
@@ -149,7 +149,7 @@ check_absent "capo : barrés non signalés" "accords à vide" "$(choix "$P" 1)"
 check "capo : choix enregistré" "302" "$(poster $JAR2 /songs/$CAPO/capo -d "capo=5&item=0")"
 P=$(capo_page $JAR2)
 check "capo : accords suivent (capo 5 au lieu de 2)" "=E B/D# C#m7 A =" "=$(accords "$P")="
-check "capo : bouton du choix" '>Capo 5 · sonne en A <' "$P"
+check "capo : son choix sous le titre" '>E · Guitare · capo 5 · sonne en A<' "$P"
 check "capo : même hauteur entendue" "sonne en A" "$P"
 check "capo : propre à chaque membre" "G D/F# Em7 C " "$(accords "$(capo_page $JAR3)")"
 check "capo : la fiche garde celui du groupe" "Capo 2</span>" "$(page $JAR2 /songs/$CAPO)"
@@ -164,7 +164,7 @@ check "capo : choix pour ce set" "302" "$(poster $JAR2 /songs/$CAPO/capo -d "cap
 check "capo : accords dans ce set" "G D/F# Em7 C " "$(accords "$(capo_page $JAR2 "$DANS")")"
 check "capo : le morceau garde le sien" "E B/D# C#m7 A " "$(accords "$(capo_page $JAR2)")"
 poster $JAR2 /songs/$CAPO/capo -d "capo=1&item=$CLIGNE" > /dev/null
-check "capo : revenir au groupe dans ce set malgré le choix du morceau" ">Capo 1 <" "$(capo_page $JAR2 "$DANS")"
+check "capo : revenir au groupe dans ce set malgré le choix du morceau" "capo 1<" "$(capo_page $JAR2 "$DANS")"
 CPDF=$(page $JAR2 /sets/$CSET/pdf | head -c 4); check "capo : livret du set intact" "%PDF" "$CPDF"
 poster $JAR2 /sets/$CSET/duplicate > /dev/null; CSET2=$(sql "SELECT MAX(id) FROM partitions_sets")
 check "capo : copié avec le set" "=1=" "=$(sql "SELECT c.capo FROM partitions_member_capos c JOIN partitions_set_items i ON i.id=c.set_item_id WHERE i.set_id=$CSET2")="

@@ -17,7 +17,7 @@ const SEMIS = String.raw`
   $p->exec("INSERT INTO partitions_annotations (member_id,song_uuid,line_key,line_text,char_pos,body,shared,updated_at)
     SELECT MAX(id),'00000001-1111-4111-8111-111111111111','general','',0,'Entrée au 3e temps',1,'$n' FROM partitions_members");`;
 
-avecSite('Mode Répétition navigateur', Number(process.env.CHORDCOMMIT_PORT || 8824), SEMIS, async ({ page, base, sql, php, capture }) => {
+avecSite('Mode Répétition navigateur', Number(process.env.CHORDCOMMIT_PORT || 8824), SEMIS, async ({ page, base, sql, capture }) => {
   const morceau = base + '/songs/00000001-1111-4111-8111-111111111111';
   const url = morceau + '/play?set=1&item=1';
   const mot = (texte) => page.locator('#sheet .w', { hasText: texte }).first();
@@ -35,8 +35,8 @@ avecSite('Mode Répétition navigateur', Number(process.env.CHORDCOMMIT_PORT || 
   // Tout tient à l'écran, dans les deux modes
   for (const [nom, width, height] of [['petit téléphone', 320, 640], ['téléphone', 390, 844], ['téléphone couché', 844, 390], ['tablette', 820, 1180], ['ordinateur', 1280, 800]]) {
     await page.setViewportSize({ width, height });
-    for (const [mode, adresse, boutons] of [['Jouer', url, ['#capo-btn', '#rehearse-btn', '#fs-btn', width > 560 && height > 500 ? '#show-annotations' : '#display-btn', '#metro-open, #metro-btn']],
-      ['Répétition', url + '#repeter', ['#capo-btn', '#rehearse-end', '#annotate-top']]]) {
+    for (const [mode, adresse, boutons] of [['Jouer', url, ['#menu-btn', '#rehearse-btn', '#fs-btn', '.play-summary', '#metro-open, #metro-btn']],
+      ['Répétition', url + '#repeter', ['#menu-btn', '#rehearse-end', '#annotate-top']]]) {
       await page.goto('about:blank');
       await page.goto(adresse);
       const hors = await page.evaluate((sel) => sel.filter((s) => ![...document.querySelectorAll(s)].some((e) => {
@@ -44,16 +44,20 @@ avecSite('Mode Répétition navigateur', Number(process.env.CHORDCOMMIT_PORT || 
         return r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
       })).concat(document.documentElement.scrollWidth > innerWidth ? ['page trop large'] : []), boutons);
       verifier(`${nom}, ${mode} : tout tient`, hors, []);
+      await page.click('#menu-btn');
+      verifier(`${nom}, ${mode} : menu entier à l'écran`, await page.locator('#play-menu').evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && e.scrollWidth <= e.clientWidth
+          && [...e.querySelectorAll('button')].every((b) => b.scrollWidth <= b.clientWidth + 1);
+      }));
+      await capture(`menu-${width}-${mode === 'Jouer' ? 'jouer' : 'repeter'}`);
     }
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('about:blank');
   await page.goto(url);
-  verifier('sans tonalité, le titre garde sa place', await page.evaluate(() => {
-    document.querySelector('.play-badges > span.badge').remove();
-    return document.querySelector('.play-title').getBoundingClientRect().width > 150
-      && document.querySelector('#fs-btn').getBoundingClientRect().bottom <= document.querySelector('#capo-btn').getBoundingClientRect().top;
-  }));
+  verifier('téléphone : une seule rangée, titre lisible', await page.evaluate(() =>
+    document.querySelector('.play-title').getBoundingClientRect().width > 150 && document.querySelector('.play-head').getBoundingClientRect().height < 70));
 
   // Entrée depuis la fiche, sans effet du toucher hors du mode Répétition
   await page.goto(url);
@@ -178,18 +182,25 @@ avecSite('Mode Répétition navigateur', Number(process.env.CHORDCOMMIT_PORT || 
   await page.waitForLoadState('load');
   await page.goto(url);
   verifier('texte dans la ligne : les paroles s’écartent', [await rang('dorment') !== avecNotes, await page.locator('.an-stem').count()], [true, 0]);
-  php('$p->exec("UPDATE partitions_members SET play_annotation_style=\'labels\'");');
+  await page.click('#menu-btn');
+  await page.click('[data-annotation-style=labels]');
+  verifier('étiquettes choisies dans le menu : appliquées aussitôt', [await rang('dorment') === avecNotes, await page.locator('.an-stem').count() > 0], [true, true]);
+  await page.click('[data-annotation-style=inline]');
+  verifier('retour au texte dans la ligne : plus rien de réservé', [await rang('dorment') !== avecNotes, await page.locator('#sheet .an[style]').count()], [true, 0]);
+  await page.click('[data-annotation-style=labels]');
+  await page.waitForTimeout(700);
+  verifier('présentation enregistrée au profil', sql('SELECT play_annotation_style FROM partitions_members WHERE id=1')[0][0], 'labels');
 
   // Options du mode Jouer
   await page.goto('about:blank');
   await page.goto(url);
-  await page.click('#display-btn');
   await page.locator('#sheet').evaluate((e) => { e.scrollTop = 900; });
   const milieu = () => page.locator('#sheet').evaluate((s) => {
     const y = s.getBoundingClientRect().top + s.clientHeight / 2;
     return [...s.querySelectorAll('[data-line]')].find((l) => l.getBoundingClientRect().bottom > y).textContent.replace(/\s+/g, ' ');
   });
   const ligne = await milieu();
+  await page.click('#menu-btn');
   await page.click('#show-chords');
   verifier('accords masqués, annotations gardées', [await visible('#sheet .ch'), await visible('details.chords-box'), await an('Arpège').isVisible(), await an('deux fois').isVisible()], [false, false, true, true]);
   verifier('la ligne du milieu reste au milieu', await milieu(), ligne);

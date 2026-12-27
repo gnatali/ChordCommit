@@ -30,7 +30,7 @@ avecSite('Métronome navigateur', Number(process.env.CHORDCOMMIT_PORT || 8815), 
   verifier('sans tempo : 80 bpm sur le bouton', await texte('#metro-open-tempo'), '80');
   await page.goto(url(2));
   verifier('téléphone : ♩ seul, au tempo du morceau',
-    [await visible('#metro-open'), await visible('#metro'), await texte('#metro-open-tempo'), await visible('.tempo-badge')], [true, false, '112', false]);
+    [await visible('#metro-open'), await visible('#metro'), await texte('#metro-open-tempo')], [true, false, '112']);
   verifier('téléphone : vitesse avec − et +, sans curseur',
     [await visible('#speed-down'), await visible('#speed-up'), await visible('#scroll-speed')], [true, true, false]);
   await page.click('#text-size-btn');
