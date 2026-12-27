@@ -376,12 +376,14 @@ if (str_starts_with($path, '/api/')) {
                        now(), $d['id']]);
         draft_delete((int)$d['id']);
         journal(null, 'deposit.' . $status, 'deposit', $d['id'], ['title' => $d['title']]);
-        if (!empty($d['email'])) send_mail($d['email'],
-            $status === 'integre' ? 'Votre partition est en ligne' : 'Votre dépôt de partition',
-            $status === 'integre'
-                ? "« {$d['title']} » a été relue et publiée dans la bibliothèque du groupe.\n"
-                : "« {$d['title']} » n'a pas été retenue." . (!empty($json['refusal_reason'])
-                    ? "\nMotif : " . $json['refusal_reason'] : '') . "\n");
+        if (!empty($d['email'])) {
+            in_language(email_language($d['email']), fn() => send_mail($d['email'],
+                $status === 'integre' ? t('Votre partition est en ligne') : t('Votre dépôt de partition'),
+                ($status === 'integre'
+                    ? t('« %s » a été relue et publiée dans la bibliothèque du groupe.', $d['title'])
+                    : (empty($json['refusal_reason']) ? t("« %s » n'a pas été retenue.", $d['title'])
+                        : t("« %s » n'a pas été retenue.\nMotif : %s", $d['title'], $json['refusal_reason']))) . "\n"));
+        }
         echo json_encode(['ok' => true]);
         exit;
     }

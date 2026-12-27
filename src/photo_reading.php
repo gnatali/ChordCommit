@@ -11,9 +11,9 @@ const PHOTO_TO_READ = 'Les photos de ce dépôt n’ont pas encore été lues.';
 function photo_reading_html(int $id, int $pages): string
 {
     return '<div class="photo-read" id="photo-read" data-url="/deposits/' . $id . '" data-pages="' . $pages . '">'
-        . '<p role="status">Lecture des photos…</p><progress></progress>'
-        . '<button type="button" hidden>Réessayer</button></div>'
-        . '<script src="/assets/photo-read.js?v=79" defer></script>';
+        . '<p role="status">' . t('Lecture des photos…') . '</p><progress></progress>'
+        . '<button type="button" hidden>' . t('Réessayer') . '</button></div>'
+        . '<script src="/assets/photo-read.js?v=80" defer></script>';
 }
 
 /** Contrôle les mots reçus du navigateur. Null si la forme n'est pas la bonne. */
@@ -71,7 +71,7 @@ function analyse_photos(array $pages, string $title = '', string $author = ''): 
             }
             foreach ($words as $word) {
                 if ($chords === null && $word['c'] < 60 && preg_match('/[\p{L}\d]/u', $word['t'])) {
-                    $doubts[] = '« ' . $word['t'] . ' »';
+                    $doubts[] = t('« %s »', $word['t']);
                 }
                 // Seule la place du mot est sûre : ses lettres y sont réparties
                 // selon leurs largeurs dans une police courante.
@@ -88,11 +88,10 @@ function analyse_photos(array $pages, string $title = '', string $author = ''): 
             }
         }
         if ($doubts !== []) {
-            $notes[] = 'Page ' . ($n + 1) . ', mots peu sûrs : ' . implode(', ', array_slice(array_unique($doubts), 0, 15)) . '.';
+            $notes[] = t('Page %s, mots peu sûrs : %s.', ($n + 1), implode(', ', array_slice(array_unique($doubts), 0, 15)));
         }
         if ($dropped !== []) {
-            $notes[] = 'Page ' . ($n + 1) . ', non repris car illisible (écriture à la main ?) : « '
-                . mb_strimwidth(implode(' / ', $dropped), 0, 160, '…') . ' ».';
+            $notes[] = t('Page %s, non repris car illisible (écriture à la main ?) : « %s ».', ($n + 1), mb_strimwidth(implode(' / ', $dropped), 0, 160, '…'));
         }
     }
     $lines = array_map(fn($line) => $line + ['photo' => true, 'snap' => 0.6], sheet_lines($glyphs, $notes));
@@ -181,7 +180,7 @@ function photo_chord_words(array $words, array &$notes): ?array
         if ($isChord) {
             $text = implode('-', $parts) . $frets;
             if ($text !== $word['t']) {
-                $fixed[] = "Accord lu « {$word['t']} », compris $text : à vérifier.";
+                $fixed[] = t('Accord lu « %s », compris %s : à vérifier.', $word['t'], $text);
             }
             $kept[] = ['t' => $text] + $word;
         } elseif (sheet_is_separator($word['t'])) {

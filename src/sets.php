@@ -21,7 +21,7 @@ function set_or_404(int $id, array $user): array
     // Set privé : propriétaire seul, admin compris (décision 21/12/2026).
     if (!$set || ($set['visibility'] === 'private' && !owns_set($set, $user))) {
         http_response_code(404);
-        exit('Set introuvable.');
+        exit(t('Set introuvable.'));
     }
     return $set;
 }
@@ -44,9 +44,9 @@ function set_offline_html(array $set, array $items, array $user): string
              'pages' => ['/sets/' . (int)$set['id'], '/sets', '/sets/' . (int)$set['id'] . '/print'], 'morceaux' => $songs];
     return '<div class="set-offline" id="set-offline" data-set="'
         . e(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '" hidden>'
-        . '<button type="button" id="set-offline-btn" class="hors-app">Préparer le set hors-ligne</button> '
+        . '<button type="button" id="set-offline-btn" class="hors-app">' . t('Préparer le set hors-ligne') . '</button> '
         . '<span class="muted" id="set-offline-msg" role="status"></span></div>'
-        . '<script src="/assets/set-offline.js?v=79" defer></script>';
+        . '<script src="/assets/set-offline.js?v=80" defer></script>';
 }
 
 function can_edit_set(array $set, array $user): bool
@@ -128,7 +128,7 @@ function set_items_by_part(array $items): array
     $groups = [];
     foreach ($items as $it) {
         $id = (int)($it['part_label'] !== null ? $it['part_id'] : 0);
-        $groups[$id] ??= ['part_id' => $id, 'label' => $it['part_label'] ?? 'Sans partie', 'items' => []];
+        $groups[$id] ??= ['part_id' => $id, 'label' => $it['part_label'] ?? t('Sans partie'), 'items' => []];
         $groups[$id]['items'][] = $it;
     }
     return array_values($groups);
@@ -158,10 +158,16 @@ function set_sections(int $setId, array $items): array
     return $sections;
 }
 
+/** « morceau » au singulier ou au pluriel : zéro est pluriel en anglais. */
+function songs_word(int $count): string
+{
+    return $count > 1 || ($count === 0 && language() === 'en') ? t('morceaux') : t('morceau');
+}
+
 /** « 12 morceaux · 40:04 + 2 sans durée » : une durée manquante se voit. */
 function set_count_text(int $count, int $seconds, int $missing): string
 {
-    $text = $count . ($count > 1 ? ' morceaux' : ' morceau');
+    $text = $count . ' ' . songs_word($count);
     $duration = set_duration_text($seconds, $count > 0 ? $missing : 0);
     return $text . ($duration !== '' ? ' · ' . $duration : '');
 }
@@ -175,7 +181,7 @@ function set_duration_text(int $seconds, int $missing): string
             : fmt_duration($seconds);
     }
     if ($missing > 0) {
-        $parts[] = $missing . ' sans durée';
+        $parts[] = $missing . ' ' . t('sans durée');
     }
     return implode(' + ', $parts);
 }
@@ -195,10 +201,10 @@ function set_date_text(?string $date): string
     if (!$t) {
         return '';
     }
-    $months = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet',
-               'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    $months = [t('janvier'), t('février'), t('mars'), t('avril'), t('mai'), t('juin'), t('juillet'),
+               t('août'), t('septembre'), t('octobre'), t('novembre'), t('décembre')];
     $day = (int)$t->format('j');
-    return ($day === 1 ? '1er' : $day) . ' ' . $months[(int)$t->format('n') - 1] . ' ' . $t->format('Y');
+    return ($day === 1 ? t('1er') : $day) . ' ' . $months[(int)$t->format('n') - 1] . ' ' . $t->format('Y');
 }
 
 /** Pavé date de la liste des sets. */
@@ -220,7 +226,7 @@ function set_day_html(?string $date): string
  */
 function set_groups(array $sets, string $today): array
 {
-    $groups = ['À venir' => [], 'Sans date' => [], 'Passés' => []];
+    $groups = ['À venir' => [], 'Sans date' => [], 'Passés' => []]; // clés, traduites à l'affichage
     foreach ($sets as $s) {
         $date = (string)($s['event_date'] ?? '');
         $groups[$date === '' ? 'Sans date' : ($date >= $today ? 'À venir' : 'Passés')][] = $s;
@@ -249,7 +255,7 @@ function set_play_bar_html(int $setId, array $items, array $sections, array $cur
     $prev = $playable[$index - 1] ?? null;
     $next = $playable[$index + 1] ?? null;
     if ($next === null) {
-        $announce = '<span class="play-next muted">Dernier morceau du set</span>';
+        $announce = '<span class="play-next muted">' . t('Dernier morceau du set') . '</span>';
     } else {
         // Changement de partie : l'annoncer, avec la pause qui les sépare.
         $before = [];
@@ -264,17 +270,16 @@ function set_play_bar_html(int $setId, array $items, array $sections, array $cur
             }
             $before[] = (string)$next['part_label'];
         }
-        $announce = '<a class="button play-next" href="' . e(set_play_url($setId, $next)) . '" aria-label="Morceau suivant du set : '
+        $announce = '<a class="button play-next" href="' . e(set_play_url($setId, $next)) . '" aria-label="' . t('Morceau suivant du set :') . ' '
             . e(implode(', ', [...$before, $next['title']])) . '"><span><small>'
-            . e($before !== [] ? implode(' · ', array_filter($before)) : 'Suivant') . '</small>' . e($next['title'])
+            . e($before !== [] ? implode(' · ', array_filter($before)) : t('Suivant')) . '</small>' . e($next['title'])
             . '</span><span aria-hidden="true">⏭</span></a>';
     }
     return '<div class="play-set">'
-        . '<button id="set-list-btn" class="play-list-btn" type="button" aria-haspopup="dialog" aria-label="Liste du set, morceau '
-        . ($index + 1) . ' sur ' . count($playable) . '" title="Liste du set"><span aria-hidden="true">☰</span> '
+        . '<button id="set-list-btn" class="play-list-btn" type="button" aria-haspopup="dialog" aria-label="' . t('Liste du set, morceau %s sur', ($index + 1)) . ' ' . count($playable) . '" title="' . t('Liste du set') . '"><span aria-hidden="true">☰</span> '
         . ($index + 1) . '/' . count($playable) . '</button>'
         . ($prev !== null ? '<a class="button play-icon-btn" href="' . e(set_play_url($setId, $prev))
-            . '" aria-label="Morceau précédent du set" title="Précédent : ' . e($prev['title']) . '">⏮</a>' : '')
+            . '" aria-label="' . t('Morceau précédent du set') . '" title="' . t('Précédent :') . ' ' . e($prev['title']) . '">⏮</a>' : '')
         . $announce . '</div>';
 }
 
@@ -289,8 +294,8 @@ function set_play_float_html(): string
         . $label . '" title="' . $label . '"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" '
         . 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' . $path . '"/></svg></button>';
     return '<div id="float-set" class="float-set">'
-        . $button('float-prev', 'Morceau précédent du set', 'M19 5v14L9 12ZM5 5v14')
-        . $button('float-next', 'Morceau suivant du set', 'M5 5v14l10-7ZM19 5v14')
+        . $button('float-prev', t('Morceau précédent du set'), 'M19 5v14L9 12ZM5 5v14')
+        . $button('float-next', t('Morceau suivant du set'), 'M5 5v14l10-7ZM19 5v14')
         . '</div><p id="play-status" class="play-status" role="status"></p>';
 }
 
@@ -317,9 +322,9 @@ function set_play_list_html(array $set, array $sections, array $current): string
         $html .= '</ol>';
     }
     return '<dialog id="set-list" class="play-list" aria-labelledby="set-list-title"><div class="play-list-head"><h2 id="set-list-title">'
-        . e($set['name']) . '</h2><button id="set-list-close" class="play-icon-btn" type="button" aria-label="Fermer la liste">✕</button></div>'
+        . e($set['name']) . '</h2><button id="set-list-close" class="play-icon-btn" type="button" aria-label="' . t('Fermer la liste') . '">✕</button></div>'
         . '<div class="play-list-body">' . $html . '<p><a class="button" href="/songs/' . e($current['song_uuid'])
-        . '">Fiche du morceau en cours</a></p></div></dialog>';
+        . '">' . t('Fiche du morceau en cours') . '</a></p></div></dialog>';
 }
 
 /** @return array<int, string> adresse du mode Jouer sur le premier morceau visible de chaque set */
@@ -348,8 +353,8 @@ function set_infos_text(array $set, array $items): string
         set_date_text($set['event_date']),
         (string)($set['place'] ?? ''),
         set_count_text(count(set_playable($items)), $seconds, $missing),
-        $set['visibility'] === 'shared' ? 'partagé' : 'privé',
-        $set['status'] === 'final' ? 'figé' : 'brouillon',
+        $set['visibility'] === 'shared' ? t('partagé') : t('privé'),
+        $set['status'] === 'final' ? t('figé') : t('brouillon'),
     ], fn($x) => $x !== ''));
 }
 
@@ -366,14 +371,14 @@ function set_figures_html(array $set, array $items, array $sections): string
     [$seconds, $missing] = set_durations($items);
     $count = count(set_playable($items));
     $pause = array_sum(array_column(array_filter($sections, fn($s) => $s['kind'] === 'pause'), 'duration'));
-    $figures = [[(string)$count, $count > 1 ? 'morceaux' : 'morceau'], [$seconds > 0 ? set_duration_text($seconds, 0) : '—',
-        $missing > 0 ? 'et ' . $missing . ' sans durée' : 'de musique']];
+    $figures = [[(string)$count, songs_word($count)], [$seconds > 0 ? set_duration_text($seconds, 0) : '—',
+        $missing > 0 ? t('et %s sans durée', $missing) : t('de musique')]];
     if ($pause > 0) {
-        $figures[] = [set_duration_text($pause, 0), 'de pause'];
+        $figures[] = [set_duration_text($pause, 0), t('de pause')];
     }
     return '<div class="app-only"><p class="muted">' . e(implode(' · ', array_filter([set_date_text($set['event_date']),
-            (string)($set['place'] ?? ''), $set['visibility'] === 'shared' ? 'Partagé avec le groupe' : 'Privé',
-            $set['status'] === 'final' ? 'Figé' : ''], fn($x) => $x !== ''))) . '</p><div class="chiffres">'
+            (string)($set['place'] ?? ''), $set['visibility'] === 'shared' ? t('Partagé avec le groupe') : t('Privé'),
+            $set['status'] === 'final' ? t('Figé') : ''], fn($x) => $x !== ''))) . '</p><div class="chiffres">'
         . implode('', array_map(fn($f) => '<div><b>' . e($f[0]) . '</b><small>' . e($f[1]) . '</small></div>', $figures)) . '</div></div>';
 }
 
@@ -416,10 +421,10 @@ function set_item_html(array $set, array $it, int $number, array $user, bool $li
             : '<span class="set-song">' . $title . '</span> ')
         . song_visibility_badge(['visibility' => $it['song_visibility'],
               'owner_member_id' => $it['owner_member_id']], $user)
-        . ($it['song_deleted_at'] !== null ? '<span class="badge">supprimé du répertoire</span>' : '')
+        . ($it['song_deleted_at'] !== null ? '<span class="badge">' . t('supprimé du répertoire') . '</span>' : '')
         . '<span class="muted set-time">' . ($it['effective_duration'] !== null
               ? fmt_duration((int)$it['effective_duration'])
-                . ($it['duration_override_seconds'] !== null ? ' (adaptée)' : '') : '') . '</span>'
+                . ($it['duration_override_seconds'] !== null ? ' (' . t('adaptée') . ')' : '') : '') . '</span>'
         . '<span class="set-key">' . ($it['song_key']
               ? e(transpose_chord($it['song_key'], (int)$it['transpose_semitones'], $it['song_key'])) : '') . '</span></div>'
         . ($badges !== [] ? '<div class="set-badges">' . implode(' ', $badges) . '</div>' : '')
@@ -434,31 +439,30 @@ function set_item_edit_html(array $set, array $it, int $number, array $user): st
         . '<details><summary>' . set_item_html($set, $it, $number, $user, false) . '</summary>'
         . '<form method="post" action="' . $action . '">' . csrf_field()
         . '<div class="form-grid form-grid-compact">'
-        . '<label>Transposition (demi-tons) <input type="number" name="transpose" value="' . (int)$it['transpose_semitones'] . '"></label>'
-        . '<label>Capo du set <input type="number" name="capo" value="' . e((string)($it['capo'] ?? '')) . '"></label>'
-        . '<label>Durée adaptée <input name="duration_override" placeholder="m:ss, vide = référence" value="'
+        . '<label>' . t('Transposition (demi-tons)') . ' <input type="number" name="transpose" value="' . (int)$it['transpose_semitones'] . '"></label>'
+        . '<label>' . t('Capo du set') . ' <input type="number" name="capo" value="' . e((string)($it['capo'] ?? '')) . '"></label>'
+        . '<label>' . t('Durée adaptée') . ' <input name="duration_override" placeholder="' . t('m:ss, vide = référence') . '" value="'
             . ($it['duration_override_seconds'] !== null ? fmt_duration((int)$it['duration_override_seconds']) : '') . '"></label>'
-        . '<label>Chœurs (0-3) <input type="number" name="choir_level" min="0" max="3" value="' . (int)$it['choir_level'] . '"></label>'
-        . '<label>Enregistrement <select name="recording"><option value="">—</option>'
+        . '<label>' . t('Chœurs (0-3)') . ' <input type="number" name="choir_level" min="0" max="3" value="' . (int)$it['choir_level'] . '"></label>'
+        . '<label>' . t('Enregistrement') . ' <select name="recording"><option value="">—</option>'
         . '<option' . ($it['recording'] === 'record' ? ' selected' : '') . '>record</option>'
         . '<option' . ($it['recording'] === 'multitrack' ? ' selected' : '') . '>multitrack</option></select></label>'
-        . '<label class="field-wide">Note libre <input name="note" value="' . e($it['note'] ?? '') . '"></label>'
+        . '<label class="field-wide">' . t('Note libre') . ' <input name="note" value="' . e($it['note'] ?? '') . '"></label>'
         . '<label class="check field-wide"><input type="checkbox" name="highlight" value="1"'
-        . ($it['highlight'] ? ' checked' : '') . '> Surligner dans la liste et à l’impression</label></div>'
-        . '<button>Enregistrer</button></form>'
+        . ($it['highlight'] ? ' checked' : '') . '> ' . t('Surligner dans la liste et à l’impression') . '</label></div>'
+        . '<button>' . t('Enregistrer') . '</button></form>'
         . '<form method="post" action="' . $action . '/override-config" class="variant-override-form">' . csrf_field()
         . '<div class="form-grid">'
-        . '<label>Surcharge variante — membre <select name="member_id" class="variant-member"></select></label>'
-        . '<label>Variante pour ce set '
-            . hint_html('Variante pour ce set',
-                'Remplace la variante habituelle de ce membre pour ce concert seulement, '
-            . 'parmi celles cochées dans son profil. « Aucune » retire la surcharge.')
+        . '<label>' . t('Surcharge variante — membre') . ' <select name="member_id" class="variant-member"></select></label>'
+        . '<label>' . t('Variante pour ce set') . ' '
+            . hint_html(t('Variante pour ce set'),
+                t('Remplace la variante habituelle de ce membre pour ce concert seulement, parmi celles cochées dans son profil. « Aucune » retire la surcharge.'))
         . ' <select name="config_option_id" class="variant-select"></select></label></div>'
-        . '<button>Surcharge</button></form>'
+        . '<button>' . t('Surcharge') . '</button></form>'
         . '<form method="post" action="' . $action . '/move" class="inline set-move">' . csrf_field()
         . '<button name="dir" value="up">↑</button><button name="dir" value="down">↓</button></form> '
         . '<form method="post" action="' . $action . '/remove" class="inline">' . csrf_field()
-        . '<button class="danger-btn">Retirer du set</button></form></details></li>';
+        . '<button class="danger-btn">' . t('Retirer du set') . '</button></form></details></li>';
 }
 
 /**
@@ -510,7 +514,7 @@ function save_set_order(array $set, array $body, array $user): array
         $ids = is_array($part) ? ($part['items'] ?? null) : null;
         if (!is_int($partId) || isset($order[$partId]) || !is_array($ids)
             || array_filter($ids, fn($id) => !is_int($id)) !== []) {
-            return [422, ['error' => 'Ordre du set illisible.']];
+            return [422, ['error' => t('Ordre du set illisible.')]];
         }
         $order[$partId] = array_values($ids);
         array_push($sent, ...$order[$partId]);
@@ -519,7 +523,7 @@ function save_set_order(array $set, array $body, array $user): array
     try {
         if (!set_touch($setId, is_int($body['revision'] ?? null) ? $body['revision'] : 0)) {
             db()->rollBack();
-            return [409, ['error' => 'Ce set a été modifié ailleurs entre-temps.']];
+            return [409, ['error' => t('Ce set a été modifié ailleurs entre-temps.')]];
         }
         $st = db()->prepare("SELECT id FROM partitions_set_parts WHERE set_id = ? AND kind = 'set'");
         $st->execute([$setId]);
@@ -530,7 +534,7 @@ function save_set_order(array $set, array $body, array $user): array
         sort($sent);
         if ($sent !== $expected || array_diff(array_keys($order), $partIds, [0]) !== []) {
             db()->rollBack();
-            return [422, ['error' => 'L’ordre envoyé ne correspond pas aux morceaux du set.']];
+            return [422, ['error' => t('L’ordre envoyé ne correspond pas aux morceaux du set.')]];
         }
         foreach (set_items_by_part(set_items($setId)) as $group) {
             foreach ($group['items'] as $rank => $it) {
@@ -560,12 +564,12 @@ function save_set_order(array $set, array $body, array $user): array
 function set_part_confirm(array $section): string
 {
     $songCount = count($section['items']);
-    return 'Supprimer ' . ($section['kind'] === 'pause' ? 'la pause' : 'la partie') . ' « ' . $section['label'] . ' »'
+    return t('Supprimer %s « %s »', ($section['kind'] === 'pause' ? t('la pause') : t('la partie')), $section['label'])
         . match (true) {
             $songCount === 0 => '',
-            $songCount === 1 => ' et retirer son morceau du set',
-            default => ' et retirer ses ' . $songCount . ' morceaux du set',
-        } . ' ?';
+            $songCount === 1 => ' ' . t('et retirer son morceau du set'),
+            default => ' ' . t('et retirer ses %s morceaux du set', $songCount),
+        } . t(' ?');
 }
 
 /** Renommer, déplacer ou supprimer une partie ou une pause. */
@@ -573,28 +577,28 @@ function set_part_form_html(string $url, array $section, bool $first, bool $last
 {
     $action = $url . '/parts/' . $section['id'];
     $pause = $section['kind'] === 'pause';
-    $what = $pause ? 'la pause' : 'la partie';
+    $what = $pause ? t('la pause') : t('la partie');
     $move = fn(string $dir, string $text, bool $on): string => $on
         ? '<form method="post" action="' . $action . '/move" class="inline">' . csrf_field()
           . '<button class="small" name="dir" value="' . $dir . '">' . $text . '</button></form> ' : '';
-    return '<details class="set-part-edit"><summary>Modifier ' . $what . '</summary>'
+    return '<details class="set-part-edit"><summary>' . t('Modifier') . ' ' . $what . '</summary>'
         . '<form method="post" action="' . $action . '">' . csrf_field()
-        . '<label class="field-medium">Nom de ' . $what . ' <input name="label" required maxlength="255" value="'
+        . '<label class="field-medium">' . t('Nom de') . ' ' . $what . ' <input name="label" required maxlength="255" value="'
         . e($section['label']) . '"></label>' . ($pause ? set_pause_minutes_field($section['duration']) : '')
-        . '<button>' . ($pause ? 'Enregistrer la pause' : 'Renommer') . '</button></form>'
+        . '<button>' . ($pause ? t('Enregistrer la pause') : t('Renommer')) . '</button></form>'
         . '<div class="set-actions">'
-        . $move('up', 'Placer avant', !$first) . $move('down', 'Placer après', !$last)
+        . $move('up', t('Placer avant'), !$first) . $move('down', t('Placer après'), !$last)
         . ($deletable
             ? '<form method="post" action="' . $action . '/delete" class="inline" data-part-delete="' . $section['id']
               . '" data-confirm="' . e(set_part_confirm($section))
               . '" onsubmit="return confirm(this.dataset.confirm)">' . csrf_field()
-              . '<button class="small danger-btn">Supprimer ' . $what . '</button></form>' : '')
+              . '<button class="small danger-btn">' . t('Supprimer') . ' ' . $what . '</button></form>' : '')
         . '</div></details>';
 }
 
 function set_pause_minutes_field(?int $seconds): string
 {
-    return '<label class="field-medium">Durée en minutes, facultative <input type="number" name="minutes" min="0" max="600" value="'
+    return '<label class="field-medium">' . t('Durée en minutes, facultative') . ' <input type="number" name="minutes" min="0" max="600" value="'
         . ($seconds ? intdiv($seconds, 60) : '') . '"></label>';
 }
 
@@ -605,7 +609,7 @@ function set_pause_seconds(array $post): ?int
     return ctype_digit($minutes) && (int)$minutes > 0 ? min(600, (int)$minutes) * 60 : null;
 }
 
-function set_part_label(array $post, string $default = 'Partie'): string
+function set_part_label(array $post, ?string $default = null): string
 {
     $label = mb_substr(trim((string)($post['label'] ?? '')), 0, 255);
     return $label !== '' ? $label : $default;
@@ -616,13 +620,13 @@ function set_infos_fields(?array $set, bool $withVisibility): string
 {
     $private = ($set['visibility'] ?? 'shared') === 'private';
     return '<div class="form-grid">'
-        . '<label class="field-wide">Nom <input name="name" required maxlength="255" placeholder="Concert du…" value="'
+        . '<label class="field-wide">' . t('Nom') . ' <input name="name" required maxlength="255" placeholder="' . t('Concert du…') . '" value="'
         . e($set['name'] ?? '') . '"></label>'
         . '<label>Date <input type="date" name="event_date" value="' . e($set['event_date'] ?? '') . '"></label>'
-        . '<label>Lieu <input name="place" maxlength="255" value="' . e($set['place'] ?? '') . '"></label>'
+        . '<label>' . t('Lieu') . ' <input name="place" maxlength="255" value="' . e($set['place'] ?? '') . '"></label>'
         . ($withVisibility
-            ? '<label>Visibilité <select name="visibility"><option value="shared">Partagé avec le groupe</option>'
-              . '<option value="private"' . ($private ? ' selected' : '') . '>Privé</option></select></label>' : '')
+            ? '<label>' . t('Visibilité') . ' <select name="visibility"><option value="shared">' . t('Partagé avec le groupe') . '</option>'
+              . '<option value="private"' . ($private ? ' selected' : '') . '>' . t('Privé') . '</option></select></label>' : '')
         . '</div>';
 }
 
@@ -643,15 +647,15 @@ function set_infos_from_post(array $post, ?array $set = null, ?array $user = nul
         'visibility' => $visibility === 'private' ? 'private' : 'shared',
     ];
     if ($infos['name'] === '') {
-        return [$infos, 'Donnez un nom au set.'];
+        return [$infos, t('Donnez un nom au set.')];
     }
     if ($date !== '' && !(preg_match('/^(\d{4})-(\d\d)-(\d\d)$/', $date, $d)
             && checkdate((int)$d[2], (int)$d[3], (int)$d[1]))) {
-        return [$infos, 'Date du set invalide.'];
+        return [$infos, t('Date du set invalide.')];
     }
     if ($set !== null && $infos['visibility'] !== $set['visibility']) {
         if (!owns_set($set, $user)) {
-            return [$infos, 'Seul le propriétaire du set peut changer sa visibilité.'];
+            return [$infos, t('Seul le propriétaire du set peut changer sa visibilité.')];
         }
         if ($infos['visibility'] === 'shared') {
             // Même règle qu'à l'ajout : pas de partition privée dans un set partagé.
@@ -660,7 +664,7 @@ function set_infos_from_post(array $post, ?array $set = null, ?array $user = nul
                                   WHERE i.set_id = ? AND s.visibility = 'private'");
             $st->execute([$set['id']]);
             if ((int)$st->fetchColumn() > 0) {
-                return [$infos, 'Ce set contient une partition privée : rendez-la publique ou retirez-la avant de partager le set.'];
+                return [$infos, t('Ce set contient une partition privée : rendez-la publique ou retirez-la avant de partager le set.')];
             }
         }
     }

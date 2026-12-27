@@ -30,7 +30,7 @@ function validate_partition_upload(array $file): array
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
         || empty($file['tmp_name'])
         || (int)($file['size'] ?? 0) > config()['max_upload_bytes']) {
-        return [null, 'Fichier trop gros ou envoi interrompu.'];
+        return [null, t('Fichier trop gros ou envoi interrompu.')];
     }
     $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
     $ext = strtolower(pathinfo($file['name'] ?? '', PATHINFO_EXTENSION));
@@ -40,7 +40,7 @@ function validate_partition_upload(array $file): array
         'application/zip', // certains serveurs détectent le DOCX comme zip
     ], true);
     if (!$isPdf && !$isDocx) {
-        return [null, 'Seuls les PDF et DOCX sont acceptés.'];
+        return [null, t('Seuls les PDF et DOCX sont acceptés.')];
     }
     return [$ext, null];
 }
@@ -56,30 +56,29 @@ function owns_deposit(array $d, array $user): bool
 /** Champs communs aux deux formulaires de dépôt (fichier et photo). */
 function deposit_common_fields(): string
 {
-    $variantSelect = '<option value="">— aucune —</option>' . implode('', array_map(
+    $variantSelect = '<option value="">— ' . t('aucune') . ' —</option>' . implode('', array_map(
         fn($o) => '<option value="' . e($o['label']) . '">' . e($o['label']) . '</option>',
         variant_catalogue()));
-    return '<label>Titre (obligatoire) <input name="title" required id="deposit-title"></label>'
-        . '<label>Auteur (obligatoire) <input name="author" required></label>'
-        . '<label>Durée (optionnel) <input name="duration" placeholder="m:ss, ex. 3:30"></label>'
-        . '<label>Variante de jeu (optionnel) '
-        . hint_html('Variante de jeu',
-            'Votre façon de jouer ce morceau, parmi la liste du groupe — guitare, Cajon, Shake…')
+    return '<label>' . t('Titre (obligatoire)') . ' <input name="title" required id="deposit-title"></label>'
+        . '<label>' . t('Auteur (obligatoire)') . ' <input name="author" required></label>'
+        . '<label>' . t('Durée (optionnel)') . ' <input name="duration" placeholder="' . t('m:ss, ex. 3:30') . '"></label>'
+        . '<label>' . t('Variante de jeu (optionnel)') . ' '
+        . hint_html(t('Variante de jeu'),
+            t('Votre façon de jouer ce morceau, parmi la liste du groupe — guitare, Cajon, Shake…'))
         . ' <select name="config_label">' . $variantSelect . '</select></label>'
-        . '<label class="field-wide">Commentaires (optionnel) <textarea name="comments" rows="2"></textarea></label>';
+        . '<label class="field-wide">' . t('Commentaires (optionnel)') . ' <textarea name="comments" rows="2"></textarea></label>';
 }
 
 function deposit_visibility_field(): string
 {
-    return '<fieldset><legend>Visibilité après publication '
-        . hint_html('Visibilité après publication',
-            'Privée par défaut : seul vous (et l’administrateur qui relit) '
-            . 'verrez la partition. Vous pourrez la rendre publique ensuite depuis sa fiche.')
+    return '<fieldset><legend>' . t('Visibilité après publication') . ' '
+        . hint_html(t('Visibilité après publication'),
+            t('Privée par défaut : seul vous (et l’administrateur qui relit) verrez la partition. Vous pourrez la rendre publique ensuite depuis sa fiche.'))
         . '</legend><div class="choix">'
         . '<label class="check"><input type="radio" name="visibility" value="private" checked> '
-        . 'Privée (moi seul)</label>'
+        . t('Privée (moi seul)') . '</label>'
         . '<label class="check"><input type="radio" name="visibility" value="public"> '
-        . 'Publique (tout le groupe)</label>'
+        . t('Publique (tout le groupe)') . '</label>'
         . '</div></fieldset>';
 }
 
@@ -137,9 +136,9 @@ function deposit_similar_html(array $pending, array $similars): string
     $items = '';
     foreach ($similars as $s) {
         $origin = $s['origin'] === 'song'
-            ? 'déjà dans la bibliothèque du groupe'
-            : 'dépôt en attente de relecture'
-              . (!empty($s['depositor']) ? ' par ' . e($s['depositor']) : '');
+            ? t('déjà dans la bibliothèque du groupe')
+            : t('dépôt en attente de relecture')
+              . (!empty($s['depositor']) ? ' ' . t('par') . ' ' . e($s['depositor']) : '');
         $value = $s['origin'] === 'song'
             ? 'song:' . $s['uuid'] : 'deposit:' . $s['deposit_id'];
         $items .= '<li class="deposit-row"><div class="deposit-head">'
@@ -148,17 +147,16 @@ function deposit_similar_html(array $pending, array $similars): string
             . '<div class="deposit-meta"><span class="muted">' . $origin . '</span></div>'
             . '<form method="post" action="/deposits/confirm">' . csrf_field()
             . '<button class="primary" name="choice" value="' . e($value) . '">'
-            . 'C’est une mise à jour de cette partition</button></form></li>';
+            . t('C’est une mise à jour de cette partition') . '</button></form></li>';
     }
-    return '<h1>Une partition similaire existe déjà</h1>'
-        . '<p>Vous déposez « ' . e($pending['title']) . ' » de ' . e($pending['author']) . '. '
-        . 'Est-ce une mise à jour d’une partition existante, ou une autre version ?</p>'
+    return '<h1>' . t('Une partition similaire existe déjà') . '</h1>'
+        . '<p>' . t('Vous déposez « %s » de %s. Est-ce une mise à jour d’une partition existante, ou une autre version ?', e($pending['title']), e($pending['author'])) . '</p>'
         . '<ul class="songs">' . $items . '</ul>'
         . '<form method="post" action="/deposits/confirm">' . csrf_field()
         . '<button class="primary" name="choice" value="independent">'
-        . 'C’est une autre version / un autre morceau</button></form>'
+        . t('C’est une autre version / un autre morceau') . '</button></form>'
         . '<form method="post" action="/deposits/confirm">' . csrf_field()
-        . '<button name="choice" value="cancel">Annuler le dépôt</button></form>';
+        . '<button name="choice" value="cancel">' . t('Annuler le dépôt') . '</button></form>';
 }
 
 /**
@@ -193,13 +191,12 @@ function finalize_deposit(array $user, array $p, ?array $updateTarget): int
         ]);
     }
     // Notification immédiate à l'administrateur (décision du 19/12/2026).
-    send_mail(config()['admin_email'], 'Nouveau dépôt de partition à relire',
-        $user['display_name'] . " a déposé « {$p['title']} » de {$p['author']}.\n"
-        . ($updateTarget
-            ? "Déclaré comme mise à jour de « {$updateTarget['title']} ».\n" : '')
-        . 'Visibilité demandée : '
-        . ((($p['visibility'] ?? 'private') === 'public') ? 'publique' : 'privée') . ".\n" 
-        . 'À relire sur le site : ' . rtrim(config()['base_url'], '/') . '/deposits/' . $id . "/relecture\n");
+    $adminEmail = (string)config()['admin_email'];
+    in_language(email_language($adminEmail), fn() => send_mail($adminEmail, t('Nouveau dépôt de partition à relire'),
+        t('%s a déposé « %s » de %s.', $user['display_name'], $p['title'], $p['author']) . "\n"
+        . ($updateTarget ? t('Déclaré comme mise à jour de « %s ».', $updateTarget['title']) . "\n" : '')
+        . t('Visibilité demandée : %s.', ($p['visibility'] ?? 'private') === 'public' ? t('publique') : t('privée')) . "\n"
+        . t('À relire sur le site :') . ' ' . rtrim(config()['base_url'], '/') . '/deposits/' . $id . "/relecture\n"));
     // En dernier : quoi qu'il arrive à l'analyse, le dépôt est enregistré.
     $deposit = review_deposit($id);
     if ($deposit !== null) {
@@ -226,28 +223,28 @@ function cleanup_pending_deposits(): void
 function sheet_draft_html(array $draft): string
 {
     $fields = [
-        'Instrument' => INSTRUMENTS[instrument_name($draft['instrument'])]['label'],
-        'Titre lu' => $draft['title'], 'Auteur lu' => $draft['author'],
-        'Tonalité' => $draft['song_key'], 'Capo' => $draft['capo'],
-        'Tempo' => $draft['tempo'] === null ? null : $draft['tempo'] . ' bpm',
-        'Accordage' => $draft['tuning'], 'Rythme suggéré' => $draft['rhythm'],
-        'Difficulté' => $draft['difficulty'] === null ? null : $draft['difficulty'] . '/5',
-        'Doigtés indiqués' => implode(', ', array_map(
+        t('Instrument') => instrument_label(instrument_name($draft['instrument'])),
+        t('Titre lu') => $draft['title'], t('Auteur lu') => $draft['author'],
+        t('Tonalité') => $draft['song_key'], 'Capo' => $draft['capo'],
+        t('Tempo') => $draft['tempo'] === null ? null : $draft['tempo'] . ' bpm',
+        t('Accordage') => $draft['tuning'], t('Rythme suggéré') => $draft['rhythm'],
+        t('Difficulté') => $draft['difficulty'] === null ? null : $draft['difficulty'] . '/5',
+        t('Doigtés indiqués') => implode(', ', array_map(
             fn($name, $frets) => "$name : $frets", array_keys($draft['fingerings']), $draft['fingerings'])),
     ];
     $rows = '';
     foreach ($fields as $label => $value) {
         if ($value !== null && $value !== '') {
-            $rows .= '<li>' . e($label) . ' : <strong>' . e((string)$value) . '</strong></li>';
+            $rows .= '<li>' . e($label) . t(' : ') . '<strong>' . e((string)$value) . '</strong></li>';
         }
     }
     $notes = implode('', array_map(fn($n) => '<li>' . e($n) . '</li>', $draft['notes']));
-    return ($rows !== '' ? '<h2>Informations trouvées</h2><ul>' . $rows . '</ul>' : '')
-        . ($notes !== '' ? '<h2>À vérifier</h2><ul class="note">' . $notes . '</ul>' : '')
-        . '<h2>Brouillon</h2><div class="sheet">' . render_lyrics($draft['lyrics']) . '</div>'
-        . ($draft['tablature'] !== '' ? '<h2>Tablature</h2><pre>' . e($draft['tablature']) . '</pre>' : '')
-        . '<details><summary>Texte du brouillon, à copier</summary>'
-        . '<textarea readonly rows="16" aria-label="Texte du brouillon">' . e($draft['lyrics']) . '</textarea></details>';
+    return ($rows !== '' ? '<h2>' . t('Informations trouvées') . '</h2><ul>' . $rows . '</ul>' : '')
+        . ($notes !== '' ? '<h2>' . t('À vérifier') . '</h2><ul class="note">' . $notes . '</ul>' : '')
+        . '<h2>' . t('Brouillon') . '</h2><div class="sheet">' . render_lyrics($draft['lyrics']) . '</div>'
+        . ($draft['tablature'] !== '' ? '<h2>' . t('Tablature') . '</h2><pre>' . e($draft['tablature']) . '</pre>' : '')
+        . '<details><summary>' . t('Texte du brouillon, à copier') . '</summary>'
+        . '<textarea readonly rows="16" aria-label="' . t('Texte du brouillon') . '">' . e($draft['lyrics']) . '</textarea></details>';
 }
 
 /** Création d'une partition depuis un texte analysé, par l'écran de création habituel. */
@@ -261,7 +258,7 @@ function text_draft_form(array $draft, string $title, string $author): string
         $hidden .= '<input type="hidden" name="' . $name . '" value="' . e((string)$value) . '">';
     }
     return '<form method="post" action="/songs/new">' . csrf_field() . $hidden
-        . '<button class="primary">Créer la partition avec ce brouillon</button></form>'
-        . '<p class="muted">Elle sera privée, à votre nom.'
-        . ($draft['tablature'] !== '' ? ' La tablature n’est pas reprise : copiez-la ensuite dans l’éditeur.' : '') . '</p>';
+        . '<button class="primary">' . t('Créer la partition avec ce brouillon') . '</button></form>'
+        . '<p class="muted">' . t('Elle sera privée, à votre nom.')
+        . ($draft['tablature'] !== '' ? ' ' . t('La tablature n’est pas reprise : copiez-la ensuite dans l’éditeur.') : '') . '</p>';
 }

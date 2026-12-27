@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__) . '/src/i18n.php';
 require dirname(__DIR__) . '/src/instruments.php';
 require dirname(__DIR__) . '/src/pdf.php';
 require dirname(__DIR__) . '/src/webauthn.php';
@@ -41,6 +42,9 @@ if (PHP_SAPI === 'cli-server' && $path !== '/'
     return false;
 }
 send_security_headers();
+if (!str_starts_with($path, '/api/')) { // l'API répond toujours en français
+    language(request_language());
+}
 
 // Routes, essayées dans cet ordre. Chaque fichier compare $path et $method,
 // répond puis termine le script ; sinon la main passe au fichier suivant.

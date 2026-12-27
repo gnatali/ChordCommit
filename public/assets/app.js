@@ -39,7 +39,7 @@
     const grave = !!bouton?.closest('.danger, .danger-btn, .non, .trash-btn, .passkey-revoke-btn');
     const nom = bouton && ($('strong', bouton)?.textContent || bouton.textContent.trim() || bouton.getAttribute('aria-label'));
     feuille(question.slice(0, i), question.slice(i).trim(),
-      [[nom && nom.length > 1 ? nom : 'Confirmer', grave ? 'danger-btn' : 'primary', oui], ['Annuler', '']]);
+      [[nom && nom.length > 1 ? nom : T('Confirmer'), grave ? 'danger-btn' : 'primary', oui], [T('Annuler'), '']]);
   }
 
   // ---------- Panneaux de réglages : le bouton Retour du téléphone les ferme ----------
@@ -116,7 +116,7 @@
     }
     racine.classList.toggle('filtre', q !== '');
     let vide = $('.vide', liste);
-    if (!vide) liste.append(vide = el('li', 'vide', 'Aucun résultat.'));
+    if (!vide) liste.append(vide = el('li', 'vide', T('Aucun résultat.')));
     vide.hidden = vus > 0;
   }
 
@@ -128,8 +128,8 @@
     let x;
     if ((x = vers('.hint-btn'))) {
       arreter(e);
-      feuille((x.getAttribute('aria-label') || 'Aide').replace(/^Aide\s*:\s*/, ''),
-        $('.hint-pop', x.parentElement).textContent, [['Compris', '']]);
+      feuille((x.getAttribute('aria-label') || T('Aide')).replace(/^(Aide|Help)\s*:\s*/, ''),
+        $('.hint-pop', x.parentElement).textContent, [[T('Compris'), '']]);
     } else if ((x = vers('button[data-confirm]')) && x !== accepte) {
       arreter(e);
       demander(x.dataset.confirm, x, () => {

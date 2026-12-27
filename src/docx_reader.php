@@ -30,7 +30,7 @@ final class DocxReader
     {
         $document = $this->part('word/document.xml');
         if ($document === null) {
-            throw new SheetUnreadable('Ce fichier n’est pas un document Word lisible.');
+            throw new SheetUnreadable(t('Ce fichier n’est pas un document Word lisible.'));
         }
         $this->readSettings();
         $this->readStyles();
@@ -54,7 +54,7 @@ final class DocxReader
         }
         // Aucune déclaration DOCTYPE dans un DOCX normal : entités refusées.
         if (stripos($xml, '<!DOCTYPE') !== false || str_contains($xml, "\0")) {
-            throw new SheetUnreadable('Ce document Word contient des éléments refusés.');
+            throw new SheetUnreadable(t('Ce document Word contient des éléments refusés.'));
         }
         $dom = new DOMDocument();
         return @$dom->loadXML($xml, LIBXML_NONET | LIBXML_COMPACT) ? $dom : null;
@@ -65,7 +65,7 @@ final class DocxReader
     {
         $end = strrpos($this->zip, "PK\x05\x06");
         if ($end === false || strlen($this->zip) < $end + 22) {
-            throw new SheetUnreadable('Ce fichier n’est pas un document Word lisible.');
+            throw new SheetUnreadable(t('Ce fichier n’est pas un document Word lisible.'));
         }
         $info = unpack('vcount/Vsize/Voffset', $this->zip, $end + 10);
         $pos = $info['offset'];
@@ -80,7 +80,7 @@ final class DocxReader
             }
             $local = $entry['local'];
             if (strlen($this->zip) < $local + 30 || ($entry['flags'] & 1) || $entry['size'] > self::MAX_PART) {
-                throw new SheetUnreadable('Ce document Word est protégé, endommagé ou trop volumineux.');
+                throw new SheetUnreadable(t('Ce document Word est protégé, endommagé ou trop volumineux.'));
             }
             $lengths = unpack('vname/vextra', $this->zip, $local + 26);
             $data = substr($this->zip, $local + 30 + $lengths['name'] + $lengths['extra'], $entry['packed']);
@@ -259,7 +259,7 @@ final class DocxReader
                     $text = str_replace("\u{A0}", ' ', $text);
                     foreach ($text === '' ? [] : mb_str_split($text) as $char) {
                         if (++$total > self::MAX_CHARS) {
-                            throw new SheetUnreadable('Ce document contient trop de texte pour une partition.');
+                            throw new SheetUnreadable(t('Ce document contient trop de texte pour une partition.'));
                         }
                         if ($char === "\n") {
                             $this->paragraphs[] = ['chars' => $chars] + $settings;

@@ -16,7 +16,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'GET
     $song = song_or_404($m[1], $user);
     if (!can_edit_song($song, $user)) {
         http_response_code(403);
-        exit('Édition réservée au propriétaire et à l’administrateur.');
+        exit(t('Édition réservée au propriétaire et à l’administrateur.'));
     }
     editor_render_page($song, $user, editor_values_from_song($song), [], null);
     exit;
@@ -28,7 +28,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
     $song = song_or_404($m[1], $user);
     if (!can_edit_song($song, $user)) {
         http_response_code(403);
-        exit('Édition réservée au propriétaire et à l’administrateur.');
+        exit(t('Édition réservée au propriétaire et à l’administrateur.'));
     }
     $values = [
         'title' => trim($_POST['title'] ?? ''),
@@ -59,13 +59,12 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
         $submitted = json_decode((string)$_POST['chords_json'], true);
         if (!is_array($submitted)) {
             $submitted = [];
-            $error = 'Accords reçus illisibles. Rien n’a été enregistré.';
+            $error = t('Accords reçus illisibles. Rien n’a été enregistré.');
         }
     } elseif (!$textMode && count($_POST, COUNT_RECURSIVE) - (isset($_POST['chords']) ? 1 : 0)
               >= (int)ini_get('max_input_vars')) {
         // Navigateur sans l'événement formdata : envoi tronqué par PHP.
-        $error = 'Partition trop longue pour ce navigateur : l’envoi a été tronqué. '
-            . 'Rien n’a été enregistré, utilisez un navigateur plus récent.';
+        $error = t('Partition trop longue pour ce navigateur : l’envoi a été tronqué. Rien n’a été enregistré, utilisez un navigateur plus récent.');
     }
     // Les ancres sont numérotées sur les paroles affichées : si elles ont
     // changé depuis, les accords tomberaient sur les mauvais mots.
@@ -76,16 +75,12 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
             // un second envoi reste refusé au lieu d'écraser l'autre version.
             $kept = $textMode ? $draft : (editor_apply_chords($draft, $submitted) ?? $draft);
             editor_render_page($song, $user, $values, [],
-                'Les paroles de cette partition ont changé depuis l’ouverture de la page '
-                . '(autre onglet ou autre personne). Rien n’a été enregistré : copiez votre '
-                . 'texte ci-dessous, puis rouvrez l’éditeur pour repartir de la version actuelle.',
+                t('Les paroles de cette partition ont changé depuis l’ouverture de la page (autre onglet ou autre personne). Rien n’a été enregistré : copiez votre texte ci-dessous, puis rouvrez l’éditeur pour repartir de la version actuelle.'),
                 $kept, true, (string)$_POST['base_hash'], $merge);
             exit;
         }
         editor_render_page($song, $user, $values, [],
-            'Les paroles de cette partition ont changé depuis l’ouverture de la page '
-            . '(autre onglet ou autre personne). Rien n’a été enregistré : la version '
-            . 'actuelle est affichée ci-dessous, reprenez vos accords puis enregistrez.', merge: $merge);
+            t('Les paroles de cette partition ont changé depuis l’ouverture de la page (autre onglet ou autre personne). Rien n’a été enregistré : la version actuelle est affichée ci-dessous, reprenez vos accords puis enregistrez.'), merge: $merge);
         exit;
     }
     $capo = $tempo = null;
@@ -95,7 +90,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
     } elseif ($switch !== null) {
         // Changement de mode : les champs seront contrôlés à l'enregistrement.
     } elseif ($values['title'] === '') {
-        $error = 'Le titre est obligatoire.';
+        $error = t('Le titre est obligatoire.');
     } else {
         $error = song_fields_error($values);
         $durationSeconds = parse_duration($values['duration']);
@@ -112,7 +107,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
         default => editor_apply_chords($draft ?? $stored, $submitted),
     };
     if ($error === null && $newLyrics === null) {
-        $error = 'Un accord saisi n’est pas reconnu (ex. G, Em7, D/F#). Rien n’a été enregistré.';
+        $error = t('Un accord saisi n’est pas reconnu (ex. G, Em7, D/F#). Rien n’a été enregistré.');
     }
     if ($error === null && $draft !== null) {
         $error = editor_text_error($newLyrics, $stored);
@@ -167,7 +162,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
         }
     }
     if ($changed === []) {
-        flash('Aucun changement : la partition est déjà dans cet état.');
+        flash(t('Aucun changement : la partition est déjà dans cet état.'));
         redirect('/songs/' . $song['uuid']);
     }
     $written = in_transaction(function () use ($song, $user, $fields, $changed, $saved): bool {
@@ -189,11 +184,10 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/edit$#', $path, $m) && $method === 'POS
     });
     if (!$written) {
         http_response_code(409);
-        editor_render_page($song, $user, $values, [], 'Une autre personne vient d’enregistrer cette partition. '
-            . 'Votre saisie est encore là : enregistrez de nouveau.', $newLyrics, $textMode, merge: $merge);
+        editor_render_page($song, $user, $values, [], t('Une autre personne vient d’enregistrer cette partition. Votre saisie est encore là : enregistrez de nouveau.'), $newLyrics, $textMode, merge: $merge);
         exit;
     }
-    flash('Partition enregistrée. La version d’avant est dans l’historique.');
+    flash(t('Partition enregistrée. La version d’avant est dans l’historique.'));
     redirect('/songs/' . $song['uuid']);
 }
 
@@ -202,41 +196,37 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/versions$#', $path, $m) && $method === 
     $song = song_or_404($m[1], $user);
     if (!can_edit_song($song, $user)) {
         http_response_code(403);
-        exit('Historique réservé au propriétaire et à l’administrateur.');
+        exit(t('Historique réservé au propriétaire et à l’administrateur.'));
     }
     $st = db()->prepare(
         'SELECT * FROM partitions_song_versions WHERE song_uuid = ? ORDER BY id DESC');
     $st->execute([$song['uuid']]);
     $rows = $st->fetchAll();
     $items = '';
-    $restoreConfirm = 'Restaurer cette version ? Le contenu actuel sera lui aussi conservé dans l’historique.';
+    $restoreConfirm = t('Restaurer cette version ? Le contenu actuel sera lui aussi conservé dans l’historique.');
     foreach ($rows as $r) {
-        $when = date('d/m/Y à H:i', strtotime((string)$r['created_at']));
-        $items .= '<li><div class="hors-app"><strong>Version du ' . e($when) . '</strong> — contenu d’avant '
-            . 'l’enregistrement de ' . e($r['editor_name'] ?? 'un membre')
+        $when = date_time_text((string)$r['created_at']);
+        $items .= '<li><div class="hors-app">' . t('<strong>Version du %s</strong> — contenu d’avant l’enregistrement de', e($when)) . ' ' . e($r['editor_name'] ?? t('un membre'))
             . ' <span class="muted">(' . e($r['title']) . ')</span>'
             . '<p class="actions"><a class="button" href="/songs/' . e($song['uuid'])
-            . '/versions/' . (int)$r['id'] . '">Voir cette version</a> '
+            . '/versions/' . (int)$r['id'] . '">' . t('Voir cette version') . '</a> '
             . '<form method="post" class="inline" action="/songs/' . e($song['uuid'])
             . '/versions/' . (int)$r['id'] . '/restore"' . app_confirm_attr(
                 $restoreConfirm) . '>'
-            . csrf_field() . '<button>Restaurer</button></form></p></div>'
-            . app_row_html(app_badge_icon('horloge'), $when, 'Avant l’enregistrement de ' . ($r['editor_name'] ?? 'un membre'),
+            . csrf_field() . '<button>' . t('Restaurer') . '</button></form></p></div>'
+            . app_row_html(app_badge_icon('horloge'), $when, t('Avant l’enregistrement de') . ' ' . ($r['editor_name'] ?? t('un membre')),
                 app_icon('suite'), '/songs/' . $song['uuid'] . '/versions/' . (int)$r['id']) . '</li>';
     }
-    layout('Historique — ' . $song['title'],
-        '<h1>Historique : ' . e($song['title']) . ' '
-        . hint_html('Historique',
-            'Chaque enregistrement depuis l’éditeur conserve ici le '
-            . 'contenu d’avant. Restaurer ne détruit rien : le contenu actuel devient '
-            . 'à son tour une version de l’historique.')
+    layout(t('Historique') . ' — ' . $song['title'],
+        '<h1>' . t('Historique :') . ' ' . e($song['title']) . ' '
+        . hint_html(t('Historique'),
+            t('Chaque enregistrement depuis l’éditeur conserve ici le contenu d’avant. Restaurer ne détruit rien : le contenu actuel devient à son tour une version de l’historique.'))
         . '</h1>'
         . ($rows === []
-            ? '<p>Aucune version pour le moment : l’historique commencera au premier '
-              . 'enregistrement depuis l’éditeur.</p>'
+            ? '<p>' . t('Aucune version pour le moment : l’historique commencera au premier enregistrement depuis l’éditeur.') . '</p>'
             : '<ul class="songs">' . $items . '</ul>')
-        . '<p class="hors-app"><a href="/songs/' . e($song['uuid']) . '">Retour à la fiche</a></p>',
-        $user, ['titre' => 'Historique', 'retour' => '/songs/' . $song['uuid']]);
+        . '<p class="hors-app"><a href="/songs/' . e($song['uuid']) . '">' . t('Retour à la fiche') . '</a></p>',
+        $user, ['titre' => t('Historique'), 'retour' => '/songs/' . $song['uuid']]);
     exit;
 }
 
@@ -245,7 +235,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/versions/(\d+)$#', $path, $m) && $metho
     $song = song_or_404($m[1], $user);
     if (!can_edit_song($song, $user)) {
         http_response_code(403);
-        exit('Historique réservé au propriétaire et à l’administrateur.');
+        exit(t('Historique réservé au propriétaire et à l’administrateur.'));
     }
     $st = db()->prepare(
         'SELECT * FROM partitions_song_versions WHERE id = ? AND song_uuid = ?');
@@ -253,30 +243,29 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/versions/(\d+)$#', $path, $m) && $metho
     $r = $st->fetch();
     if (!$r) {
         http_response_code(404);
-        exit('Version introuvable.');
+        exit(t('Version introuvable.'));
     }
-    $when = date('d/m/Y à H:i', strtotime((string)$r['created_at']));
-    layout('Version du ' . $when,
+    $when = date_time_text((string)$r['created_at']);
+    layout(t('Version du') . ' ' . $when,
         '<h1>' . e($r['title']) . '</h1>'
-        . '<p class="muted">' . e($r['author'] ?? '') . ' — version du ' . e($when)
-        . ', contenu d’avant l’enregistrement de ' . e($r['editor_name'] ?? 'un membre') . '.</p>'
+        . '<p class="muted">' . e($r['author'] ?? '') . ' — ' . t('version du %s, contenu d’avant l’enregistrement de %s.', e($when), e($r['editor_name'] ?? t('un membre'))) . '</p>'
         . '<p>' . instrument_badge_html($r)
-        . ($r['song_key'] ? '<span class="badge">Tonalité ' . e($r['song_key']) . '</span> ' : '')
+        . ($r['song_key'] ? '<span class="badge">' . t('Tonalité') . ' ' . e($r['song_key']) . '</span> ' : '')
         . ($r['capo'] !== null ? '<span class="badge">Capo ' . (int)$r['capo'] . '</span> ' : '')
         . ($r['tempo'] ? '<span class="badge">' . (int)$r['tempo'] . ' bpm</span> ' : '')
         . ($r['duration_seconds'] !== null
-            ? '<span class="badge">Durée ' . fmt_duration((int)$r['duration_seconds']) . '</span>' : '')
+            ? '<span class="badge">' . t('Durée') . ' ' . fmt_duration((int)$r['duration_seconds']) . '</span>' : '')
         . '</p>'
         . '<div class="sheet">' . render_lyrics((string)($r['lyrics'] ?? '')) . '</div>'
         . (!empty($r['tablature'])
-            ? '<h2>Tablature</h2><pre>' . e($r['tablature']) . '</pre>' : '')
+            ? '<h2>' . t('Tablature') . '</h2><pre>' . e($r['tablature']) . '</pre>' : '')
         . '<div class="pied pied-version"><form method="post" class="inline" action="/songs/'
         . e($song['uuid']) . '/versions/' . (int)$r['id'] . '/restore"'
-        . app_confirm_attr('Restaurer cette version ? Le contenu actuel sera lui aussi conservé dans l’historique.') . '>'
-        . csrf_field() . '<button class="primary">Restaurer cette version</button></form> '
-        . '<a class="button hors-app" href="/songs/' . e($song['uuid']) . '/versions">Historique</a> '
-        . '<a class="button hors-app" href="/songs/' . e($song['uuid']) . '">Fiche actuelle</a></div>',
-        $user, ['titre' => 'Version du ' . $when, 'retour' => '/songs/' . $song['uuid'] . '/versions']);
+        . app_confirm_attr(t('Restaurer cette version ? Le contenu actuel sera lui aussi conservé dans l’historique.')) . '>'
+        . csrf_field() . '<button class="primary">' . t('Restaurer cette version') . '</button></form> '
+        . '<a class="button hors-app" href="/songs/' . e($song['uuid']) . '/versions">' . t('Historique') . '</a> '
+        . '<a class="button hors-app" href="/songs/' . e($song['uuid']) . '">' . t('Fiche actuelle') . '</a></div>',
+        $user, ['titre' => t('Version du') . ' ' . $when, 'retour' => '/songs/' . $song['uuid'] . '/versions']);
     exit;
 }
 
@@ -287,7 +276,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/versions/(\d+)/restore$#', $path, $m)
     $song = song_or_404($m[1], $user);
     if (!can_edit_song($song, $user)) {
         http_response_code(403);
-        exit('Historique réservé au propriétaire et à l’administrateur.');
+        exit(t('Historique réservé au propriétaire et à l’administrateur.'));
     }
     $st = db()->prepare(
         'SELECT * FROM partitions_song_versions WHERE id = ? AND song_uuid = ?');
@@ -295,7 +284,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/versions/(\d+)/restore$#', $path, $m)
     $r = $st->fetch();
     if (!$r) {
         http_response_code(404);
-        exit('Version introuvable.');
+        exit(t('Version introuvable.'));
     }
     in_transaction(function () use ($song, $user, $r): void {
         snapshot_song_version($song, $user);
@@ -322,7 +311,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/versions/(\d+)/restore$#', $path, $m)
         journal(!empty($user['id']) ? (int)$user['id'] : 0, 'song.restore', 'song',
                 $song['uuid'], ['title' => $r['title'], 'version_id' => (int)$r['id']]);
     });
-    flash('Version restaurée. Le contenu remplacé est conservé dans l’historique.');
+    flash(t('Version restaurée. Le contenu remplacé est conservé dans l’historique.'));
     redirect('/songs/' . $song['uuid']);
 }
 
@@ -342,7 +331,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-fingering$#', $path, $m)
     $song = song_or_404($m[1], $user);
     if (!can_edit_song($song, $user)) {
         http_response_code(403);
-        exit('Édition réservée au propriétaire et à l’administrateur.');
+        exit(t('Édition réservée au propriétaire et à l’administrateur.'));
     }
     $originalName = trim($_POST['original_name'] ?? '');
     $creating = $originalName === '';
@@ -360,26 +349,25 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-fingering$#', $path, $m)
         || isset(shared_chord_fingerings($instrument)[$name]);
     $error = null;
     if (instrument_name($_POST['instrument'] ?? $instrument) !== $instrument) {
-        $error = 'L’instrument de cette partition a changé : rechargez la page.';
+        $error = t('L’instrument de cette partition a changé : rechargez la page.');
     } elseif ($creating && !editor_valid_chord($name)) {
-        $error = 'Nom d’accord non reconnu : « ' . $name . ' » (ex. G, Em7, D/F#).';
+        $error = t('Nom d’accord non reconnu : « %s » (ex. G, Em7, D/F#).', $name);
     } elseif ($creating && $alreadyDefined) {
-        $error = 'L’accord « ' . $name . ' » est déjà défini : utilisez son crayon '
-            . 'pour modifier son doigté.';
+        $error = t('L’accord « %s » est déjà défini : utilisez son crayon pour modifier son doigté.', $name);
     } elseif (!$creating && !$inLyrics && !editor_valid_chord($originalName)) {
         // Un accord valide placé dans l'éditeur mais pas encore enregistré
         // dans la partition peut recevoir son doigté dès maintenant.
-        $error = 'Accord introuvable dans cette partition.';
+        $error = t('Accord introuvable dans cette partition.');
     } elseif (!$creating && $name !== $originalName && !editor_valid_chord($name)) {
         // Nom inchangé toujours accepté : compléter le doigté d'un accord
         // au nom exotique (« doigté à compléter ») doit rester possible.
-        $error = 'Nom d’accord non reconnu : « ' . $name . ' » (ex. G, Em7, D/F#).';
+        $error = t('Nom d’accord non reconnu : « %s » (ex. G, Em7, D/F#).', $name);
     } elseif ($validated === null) {
-        $error = 'Doigté invalide : pose au moins une corde jouée, dans les 5 cases affichées.';
+        $error = t('Doigté invalide : pose au moins une corde jouée, dans les 5 cases affichées.');
     } elseif ($scope === 'shared' && $user['role'] !== 'admin') {
-        $error = 'La bibliothèque partagée est réservée à l’administrateur.';
+        $error = t('La bibliothèque partagée est réservée à l’administrateur.');
     } elseif (!$creating && $name !== $originalName && !$rename) {
-        $error = 'Le nom a changé sans renommer les paroles : rien n’a été enregistré.';
+        $error = t('Le nom a changé sans renommer les paroles : rien n’a été enregistré.');
     } elseif ($rename && $name !== $originalName && !editor_base_unchanged($song)) {
         $error = editor_base_error();
     }
@@ -428,14 +416,13 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-fingering$#', $path, $m)
                  'created' => $creating]);
     });
     $message = $creating
-        ? 'Accord ' . $name . ' créé'
+        ? t('Accord %s créé', $name)
           . ($scope === 'shared'
-              ? ' dans la bibliothèque partagée.'
-              : ' pour ce morceau. La version d’avant est dans l’historique.')
+              ? ' ' . t('dans la bibliothèque partagée.')
+              : ' ' . t('pour ce morceau. La version d’avant est dans l’historique.'))
         : ($scope === 'shared'
-            ? 'Doigté de ' . $name . ' enregistré dans la bibliothèque partagée.'
-            : 'Doigté de ' . $name . ' enregistré pour ce morceau. '
-              . 'La version d’avant est dans l’historique.');
+            ? t('Doigté de %s enregistré dans la bibliothèque partagée.', $name)
+            : t('Doigté de %s enregistré pour ce morceau. La version d’avant est dans l’historique.', $name));
     if ($ajax) {
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode([
@@ -471,20 +458,17 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-split$#', $path, $m)
     $song = song_or_404($m[1], $user);
     if (!can_edit_song($song, $user)) {
         http_response_code(403);
-        exit('Édition réservée au propriétaire et à l’administrateur.');
+        exit(t('Édition réservée au propriétaire et à l’administrateur.'));
     }
     $name = trim($_POST['name'] ?? '');
     $result = editor_split_chord((string)($song['lyrics'] ?? ''), $name);
     $error = null;
     if ($result === null) {
-        $error = '« ' . $name . ' » ne peut pas être séparé : chaque partie '
-            . 'doit être un accord valide reconnu (ex. C G, G Em). '
-            . 'Rien n’a été enregistré.';
+        $error = t('« %s » ne peut pas être séparé : chaque partie doit être un accord valide reconnu (ex. C G, G Em). Rien n’a été enregistré.', $name);
     } elseif (!editor_base_unchanged($song)) {
         $error = editor_base_error();
     } elseif ($result[1] === 0) {
-        $error = 'Aucune occurrence de « ' . $name . ' » à séparer dans les '
-            . 'paroles enregistrées de cette partition. Rien n’a été enregistré.';
+        $error = t('Aucune occurrence de « %s » à séparer dans les paroles enregistrées de cette partition. Rien n’a été enregistré.', $name);
     }
     if ($error !== null) {
         if ($ajax) {
@@ -516,10 +500,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/chord-split$#', $path, $m)
                  'parts' => $parts, 'occurrences' => $occurrences,
                  'before' => $before]);
     });
-    $message = 'Accord « ' . $name . ' » séparé en '
-        . implode(' et ', $parts) . ' sur ' . $occurrences
-        . ' occurrence' . ($occurrences > 1 ? 's' : '')
-        . '. La version d’avant est dans l’historique.';
+    $message = t('Accord « %s » séparé en %s sur %s occurrence%s. La version d’avant est dans l’historique.', $name, implode(' ' . t('et') . ' ', $parts), $occurrences, ($occurrences > 1 ? 's' : ''));
     if ($ajax) {
         $fingerings = [];
         foreach ($parts as $part) {

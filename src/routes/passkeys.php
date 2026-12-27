@@ -23,7 +23,7 @@ if ($path === '/passkeys/client-error' && $method === 'POST') {
 if ($path === '/passkeys/register/options' && $method === 'POST') {
     $user = require_login();
     if (!empty($user['impersonating'])) {
-        json_out(['error' => 'Création de clé indisponible en navigation en tant qu’autre musicien.'], 403);
+        json_out(['error' => t('Création de clé indisponible en navigation en tant qu’autre musicien.')], 403);
     }
     json_csrf_check(json_body());
     $exclude = [];
@@ -33,7 +33,7 @@ if ($path === '/passkeys/register/options' && $method === 'POST') {
     }
     json_out([
         'challenge' => passkey_issue_challenge('register', (int)$user['id']),
-        'rp' => ['id' => passkey_rp_id(), 'name' => 'Partitions du groupe'],
+        'rp' => ['id' => passkey_rp_id(), 'name' => t('Partitions du groupe')],
         'user' => ['id' => b64url_encode(passkey_user_handle((int)$user['id'])),
                    'name' => $user['email'], 'displayName' => $user['display_name']],
         // ES256 d'abord (Android/Windows Hello), RS256 en second ; EdDSA
@@ -54,34 +54,34 @@ if ($path === '/passkeys/register/options' && $method === 'POST') {
 if ($path === '/passkeys/register' && $method === 'POST') {
     $user = require_login();
     if (!empty($user['impersonating'])) {
-        json_out(['error' => 'Création de clé indisponible en navigation en tant qu’autre musicien.'], 403);
+        json_out(['error' => t('Création de clé indisponible en navigation en tant qu’autre musicien.')], 403);
     }
     $body = json_body();
     json_csrf_check($body);
     try {
         $stored = passkey_consume_challenge('register');
         if (($stored['user_id'] ?? null) !== (int)$user['id']) {
-            throw new RuntimeException('Défi émis pour un autre compte');
+            throw new RuntimeException(t('Défi émis pour un autre compte'));
         }
         $cred = $body['credential'] ?? [];
         $clientData = b64url_decode((string)($cred['response']['clientDataJSON'] ?? ''));
         $attestation = b64url_decode((string)($cred['response']['attestationObject'] ?? ''));
         if ($clientData === null || $attestation === null) {
-            throw new RuntimeException('Réponse de l’appareil illisible');
+            throw new RuntimeException(t('Réponse de l’appareil illisible'));
         }
         verify_client_data($clientData, 'webauthn.create', $stored['challenge']);
         [$att] = cbor_decode($attestation);
         if (!is_array($att) || ($att['fmt'] ?? '') !== 'none' || !isset($att['authData'])) {
-            throw new RuntimeException('Attestation non prise en charge (seule « none » est acceptée)');
+            throw new RuntimeException(t('Attestation non prise en charge (seule « none » est acceptée)'));
         }
         $parsed = parse_authenticator_data($att['authData']);
         verify_auth_data_common($parsed);
         if ($parsed['credential_id'] === null || $parsed['cose_key'] === null) {
-            throw new RuntimeException('Clé publique absente de la réponse');
+            throw new RuntimeException(t('Clé publique absente de la réponse'));
         }
         $credentialId = b64url_encode($parsed['credential_id']);
         if (($cred['id'] ?? '') !== '' && !hash_equals($credentialId, (string)$cred['id'])) {
-            throw new RuntimeException('Identifiant de clé incohérent');
+            throw new RuntimeException(t('Identifiant de clé incohérent'));
         }
         [$pem, $alg] = cose_key_to_pem($parsed['cose_key']);
         $transports = array_values(array_intersect(
@@ -89,14 +89,14 @@ if ($path === '/passkeys/register' && $method === 'POST') {
             ['internal', 'hybrid', 'usb', 'nfc', 'ble', 'smart-card']));
         $name = mb_substr(trim((string)($body['name'] ?? '')), 0, 120);
         if ($name === '') {
-            $name = 'Clé d’accès du ' . date('d/m/Y');
+            $name = t('Clé d’accès du') . ' ' . date('d/m/Y');
         }
         $existing = passkey_by_credential_id($credentialId);
         if ($existing !== null && (int)$existing['user_id'] !== (int)$user['id']) {
-            throw new RuntimeException('Cette clé appartient déjà à un autre compte');
+            throw new RuntimeException(t('Cette clé appartient déjà à un autre compte'));
         }
         if ($existing !== null && empty($existing['revoked_at'])) {
-            throw new RuntimeException('Cette clé est déjà enregistrée');
+            throw new RuntimeException(t('Cette clé est déjà enregistrée'));
         }
         if ($existing !== null) { // ré-enregistrement après révocation, même compte
             db()->prepare('UPDATE partitions_passkey_credentials
@@ -147,25 +147,25 @@ if ($path === '/passkeys/login' && $method === 'POST') {
         $authData = b64url_decode((string)($cred['response']['authenticatorData'] ?? ''));
         $signature = b64url_decode((string)($cred['response']['signature'] ?? ''));
         if ($credentialId === '' || $clientData === null || $authData === null || $signature === null) {
-            throw new RuntimeException('Réponse de l’appareil illisible');
+            throw new RuntimeException(t('Réponse de l’appareil illisible'));
         }
         verify_client_data($clientData, 'webauthn.get', $stored['challenge']);
         $parsed = parse_authenticator_data($authData);
         verify_auth_data_common($parsed);
         $row = passkey_by_credential_id($credentialId);
         if ($row === null || !empty($row['revoked_at'])) {
-            throw new RuntimeException('Clé inconnue ou révoquée. Connectez-vous avec votre mot de passe, puis enregistrez une nouvelle clé dans Mon profil.');
+            throw new RuntimeException(t('Clé inconnue ou révoquée. Connectez-vous avec votre mot de passe, puis enregistrez une nouvelle clé dans Mon profil.'));
         }
         $userHandle = $cred['response']['userHandle'] ?? null;
         if ($userHandle !== null && $userHandle !== '') {
             $handle = b64url_decode((string)$userHandle);
             if ($handle === null || !hash_equals(passkey_user_handle((int)$row['user_id']), $handle)) {
-                throw new RuntimeException('Clé rattachée à un autre compte');
+                throw new RuntimeException(t('Clé rattachée à un autre compte'));
             }
         }
         $message = $authData . hash('sha256', $clientData, true);
         if (!passkey_verify_signature((int)$row['alg'], $row['public_key_pem'], $message, $signature)) {
-            throw new RuntimeException('Signature invalide');
+            throw new RuntimeException(t('Signature invalide'));
         }
         // Compteur anti-clonage : il ne doit jamais reculer ni stagner
         // (sauf authenticators qui le laissent toujours à 0).
@@ -173,7 +173,7 @@ if ($path === '/passkeys/login' && $method === 'POST') {
         if (($newCount > 0 || (int)$row['sign_count'] > 0) && $newCount <= (int)$row['sign_count']) {
             journal((int)$row['user_id'], 'passkey.login_failed', 'user', $row['user_id'],
                 ['reason' => 'counter_regression', 'name' => $row['name']]);
-            throw new RuntimeException('Compteur de clé incohérent (clone possible) : connexion refusée, prévenez l\'administrateur.');
+            throw new RuntimeException(t('Compteur de clé incohérent (clone possible) : connexion refusée, prévenez l\'administrateur.'));
         }
         $st = db()->prepare('SELECT * FROM partitions_users WHERE id = ? AND disabled_at IS NULL');
         $st->execute([$row['user_id']]);
@@ -181,7 +181,7 @@ if ($path === '/passkeys/login' && $method === 'POST') {
         if (!$user) {
             journal((int)$row['user_id'], 'passkey.login_failed', 'user', $row['user_id'],
                 ['reason' => 'account_disabled', 'name' => $row['name']]);
-            throw new RuntimeException('Compte désactivé : connexion refusée.');
+            throw new RuntimeException(t('Compte désactivé : connexion refusée.'));
         }
         db()->prepare('UPDATE partitions_passkey_credentials
                           SET sign_count = ?, last_used_at = ? WHERE id = ?')
@@ -204,7 +204,7 @@ if (preg_match('#^/profile/passkeys/(\d+)/(revoke|rename)$#', $path, $m) && $met
     $user = require_login();
     if (!empty($user['impersonating'])) {
         http_response_code(403);
-        exit('Gestion des clés indisponible en navigation en tant qu’autre musicien.');
+        exit(t('Gestion des clés indisponible en navigation en tant qu’autre musicien.'));
     }
     csrf_check();
     $st = db()->prepare('SELECT * FROM partitions_passkey_credentials WHERE id = ? AND user_id = ?');
@@ -213,13 +213,13 @@ if (preg_match('#^/profile/passkeys/(\d+)/(revoke|rename)$#', $path, $m) && $met
     if ($cred) {
         if ($m[2] === 'revoke') {
             revoke_passkey($cred, (int)$user['id']);
-            flash('Clé « ' . $cred['name'] . ' » révoquée.');
+            flash(t('Clé « %s » révoquée.', $cred['name']));
         } else {
             $name = mb_substr(trim($_POST['name'] ?? ''), 0, 120);
             if ($name !== '') {
                 db()->prepare('UPDATE partitions_passkey_credentials SET name = ? WHERE id = ?')
                     ->execute([$name, $cred['id']]);
-                flash('Clé renommée.');
+                flash(t('Clé renommée.'));
             }
         }
     }
@@ -233,7 +233,7 @@ if (preg_match('#^/admin/members/(\d+)/passkeys/(\d+)/revoke$#', $path, $m) && $
     $st->execute([(int)$m[2], $member['id']]);
     if ($cred = $st->fetch()) {
         revoke_passkey($cred, (int)$admin['id'], 'admin');
-        flash('Clé du membre révoquée.');
+        flash(t('Clé du membre révoquée.'));
     }
     redirect('/admin/members/' . $member['id'] . '/edit');
 }
@@ -245,29 +245,27 @@ if ($path === '/welcome-passkey' && $method === 'GET') {
     if (passkeys_for_user((int)$user['id']) !== []) {
         redirect('/songs'); // déjà une clé : rien à proposer
     }
-    $body = '<h1>Crée ta clé d’accès pour te connecter sans mot de passe '
-        . hint_html('Clé d’accès',
-            'Avec une clé d’accès, tu te connecteras ensuite d’un toucher '
-            . '(empreinte ou code de ton téléphone), sans e-mail ni mot de passe à retenir. '
-            . 'Ton mot de passe reste valable en secours, et tu pourras toujours créer ta clé plus tard depuis Mon profil.')
+    $body = '<h1>' . t('Crée ta clé d’accès pour te connecter sans mot de passe') . ' '
+        . hint_html(t('Clé d’accès'),
+            t('Avec une clé d’accès, tu te connecteras ensuite d’un toucher (empreinte ou code de ton téléphone), sans e-mail ni mot de passe à retenir. Ton mot de passe reste valable en secours, et tu pourras toujours créer ta clé plus tard depuis Mon profil.'))
         . '</h1>'
-        . '<p><label class="field-medium">Nom de la clé <input id="passkey-name" maxlength="120" value="Mon téléphone"></label></p>'
-        . '<p><button type="button" class="primary" id="passkey-add">Créer ma clé d’accès</button> '
-        . '<a class="button" href="/songs">Plus tard</a></p>'
+        . '<p><label class="field-medium">' . t('Nom de la clé') . ' <input id="passkey-name" maxlength="120" value="' . t('Mon téléphone') . '"></label></p>'
+        . '<p><button type="button" class="primary" id="passkey-add">' . t('Créer ma clé d’accès') . '</button> '
+        . '<a class="button" href="/songs">' . t('Plus tard') . '</a></p>'
         . '<p class="muted" id="passkey-msg" role="status"></p>'
         . passkey_js()
         . '<script>(function(){var btn=document.getElementById("passkey-add"),msg=document.getElementById("passkey-msg");try{'
-        . 'if(!pkSupported()){btn.disabled=true;msg.textContent="Ce navigateur ne prend pas en charge les clés d’accès : clique sur « Plus tard », tu pourras la créer depuis Mon profil sur ton téléphone.";return;}'
-        . 'btn.addEventListener("click",async function(){btn.disabled=true;msg.textContent="Préparation… suivez ensuite les instructions de votre appareil.";'
+        . 'if(!pkSupported()){btn.disabled=true;msg.textContent=T("Ce navigateur ne prend pas en charge les clés d’accès : clique sur « Plus tard », tu pourras la créer depuis Mon profil sur ton téléphone.");return;}'
+        . 'btn.addEventListener("click",async function(){btn.disabled=true;msg.textContent=T("Préparation… suivez ensuite les instructions de votre appareil.");'
         . 'try{var name=document.getElementById("passkey-name").value.trim();'
         . 'var cred=await pkCreate(' . json_encode(csrf_token()) . ',msg);'
         . 'await pkPost("/passkeys/register",{csrf:' . json_encode(csrf_token()) . ',name:name,credential:{'
         . 'id:cred.id,type:cred.type,response:{clientDataJSON:pkB64(cred.response.clientDataJSON),'
         . 'attestationObject:pkB64(cred.response.attestationObject),'
         . 'transports:(cred.response.getTransports?cred.response.getTransports():[])}}});'
-        . 'msg.textContent="Clé créée ! À la prochaine connexion, touche « Se connecter avec une clé d’accès ».";'
+        . 'msg.textContent=T("Clé créée ! À la prochaine connexion, touche « Se connecter avec une clé d’accès ».");'
         . 'setTimeout(function(){location.href="/songs";},1200);'
-        . '}catch(e){pkReport(' . json_encode(csrf_token()) . ',"register",e);msg.textContent=pkError(e)+" Tu peux aussi cliquer sur « Plus tard ».";btn.disabled=false;}});' . '}catch(e){if(msg)msg.textContent="Erreur d’initialisation de la clé d’accès ("+((e&&e.name)||"Erreur")+"). Clique sur « Plus tard », tu pourras la créer depuis Mon profil.";}})();</script>';
-    layout('Bienvenue', $body, $user, ['modale' => true, 'classe' => 'bienvenue']);
+        . '}catch(e){pkReport(' . json_encode(csrf_token()) . ',"register",e);msg.textContent=pkError(e)+" "+T("Tu peux aussi cliquer sur « Plus tard ».");btn.disabled=false;}});' . '}catch(e){if(msg)msg.textContent=T("Erreur d’initialisation de la clé d’accès (%s).",(e&&e.name)||"Erreur")+" "+T("Clique sur « Plus tard », tu pourras la créer depuis Mon profil.");}})();</script>';
+    layout(t('Bienvenue'), $body, $user, ['modale' => true, 'classe' => 'bienvenue']);
     exit;
 }

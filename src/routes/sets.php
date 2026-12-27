@@ -28,7 +28,7 @@ if ($path === '/sets' && $method === 'GET') {
                   $user['member_id'], $user['id']]);
     $sets = $st->fetchAll();
     $first = set_first_items($user);
-    $body = '<div class="set-title-row"><h1>Sets</h1><a class="button primary hors-app" href="/sets/new">Nouveau set</a></div>';
+    $body = '<div class="set-title-row"><h1>' . t('Sets') . '</h1><a class="button primary hors-app" href="/sets/new">' . t('Nouveau set') . '</a></div>';
     foreach (set_groups($sets, date('Y-m-d')) as $label => $group) {
         $rows = '';
         foreach ($group as $s) {
@@ -36,22 +36,22 @@ if ($path === '/sets' && $method === 'GET') {
             $infos = array_filter([
                 (string)($s['place'] ?? ''),
                 set_count_text((int)$s['item_count'], (int)$s['total_duration'], (int)$s['missing_count']),
-                $s['status'] === 'final' ? 'figé' : '',
-                $s['visibility'] === 'private' ? 'privé' : '',
+                $s['status'] === 'final' ? t('figé') : '',
+                $s['visibility'] === 'private' ? t('privé') : '',
             ], fn($x) => $x !== '');
             $rows .= '<li class="set-row"><a class="set-link" href="/sets/' . $id . '">'
                 . set_day_html($s['event_date'])
                 . '<span class="set-name"><strong>' . e($s['name']) . '</strong>'
                 . '<span class="muted">' . e(implode(' · ', $infos)) . '</span></span></a>'
                 . (isset($first[$id])
-                    ? '<a class="button play-icon-btn" href="' . e($first[$id]) . '" aria-label="Jouer '
-                      . e($s['name']) . '" title="Jouer"><span class="hors-app">▶</span><span class="app-only">' . app_icon('joue') . '</span></a>' : '')
+                    ? '<a class="button play-icon-btn" href="' . e($first[$id]) . '" aria-label="' . t('Jouer') . ' '
+                      . e($s['name']) . '" title="' . t('Jouer') . '"><span class="hors-app">▶</span><span class="app-only">' . app_icon('joue') . '</span></a>' : '')
                 . '</li>';
         }
-        $body .= '<h2 class="set-group">' . e($label) . '</h2><ul class="set-list">' . $rows . '</ul>';
+        $body .= '<h2 class="set-group">' . e(t($label)) . '</h2><ul class="set-list">' . $rows . '</ul>';
     }
-    layout('Sets', $body . ($sets === [] ? '<p class="muted">Aucun set.</p>' : '')
-        . app_fab_html('Nouveau set', '/sets/new'), $user);
+    layout(t('Sets'), $body . ($sets === [] ? '<p class="muted">' . t('Aucun set.') . '</p>' : '')
+        . app_fab_html(t('Nouveau set'), '/sets/new'), $user);
     exit;
 }
 if ($path === '/sets/new') {
@@ -63,15 +63,15 @@ if ($path === '/sets/new') {
                               ORDER BY created_at DESC, id DESC");
         $st->execute([$user['member_id'], $user['id']]);
         $sources = implode('', array_map(fn($s) => '<option value="' . (int)$s['id'] . '"'
-            . ((int)$s['id'] === (int)($_GET['copie'] ?? 0) ? ' selected' : '') . '>Copie de '
+            . ((int)$s['id'] === (int)($_GET['copie'] ?? 0) ? ' selected' : '') . '>' . t('Copie de') . ' '
             . e($s['name']) . '</option>', $st->fetchAll()));
-        layout('Nouveau set', '<h1>Nouveau set</h1>'
+        layout(t('Nouveau set'), '<h1>' . t('Nouveau set') . '</h1>'
             . '<form method="post" action="/sets/new">' . csrf_field()
             . set_infos_fields(null, true)
-            . ($sources !== '' ? '<label class="field-medium">Partir de <select name="copy_from">'
-                . '<option value="">Un set vide</option>' . $sources . '</select></label>' : '')
-            . '<div class="pied"><button class="primary">Créer</button></div></form>', $user,
-            ['titre' => 'Nouveau set', 'retour' => '/sets', 'modale' => true, 'classe' => 'sans-h1']);
+            . ($sources !== '' ? '<label class="field-medium">' . t('Partir de') . ' <select name="copy_from">'
+                . '<option value="">' . t('Un set vide') . '</option>' . $sources . '</select></label>' : '')
+            . '<div class="pied"><button class="primary">' . t('Créer') . '</button></div></form>', $user,
+            ['titre' => t('Nouveau set'), 'retour' => '/sets', 'modale' => true, 'classe' => 'sans-h1']);
         exit;
     }
     csrf_check();
@@ -105,16 +105,16 @@ if (preg_match('#^/sets/(\d+)$#', $path, $m) && $method === 'GET') {
     $editor = can_edit_set($set, $user);
     $body = set_header_html($set, $items) . set_figures_html($set, $items, $sections) . '<div class="set-actions hors-app">';
     if (set_playable($items) !== []) {
-        $body .= '<a class="button primary" href="' . e(set_play_url((int)$set['id'], set_playable($items)[0])) . '">Jouer le set</a> ';
+        $body .= '<a class="button primary" href="' . e(set_play_url((int)$set['id'], set_playable($items)[0])) . '">' . t('Jouer le set') . '</a> ';
     }
     if ($editor) {
-        $body .= '<a class="button" href="' . $url . '/edit">Modifier</a> ';
+        $body .= '<a class="button" href="' . $url . '/edit">' . t('Modifier') . '</a> ';
     }
     if ($items !== []) {
-        $body .= '<a class="button" href="' . $url . '/print">Imprimer</a></div>'
+        $body .= '<a class="button" href="' . $url . '/print">' . t('Imprimer') . '</a></div>'
                . set_offline_html($set, $items, $user);
     } else {
-        $body .= '</div><p class="muted">Ce set ne contient encore aucun morceau.</p>';
+        $body .= '</div><p class="muted">' . t('Ce set ne contient encore aucun morceau.') . '</p>';
     }
     foreach ($sections as $group) {
         if ($group['kind'] === 'pause') {
@@ -132,16 +132,16 @@ if (preg_match('#^/sets/(\d+)$#', $path, $m) && $method === 'GET') {
     }
     if (set_playable($items) !== []) {
         $body .= '<div class="pied app-only"><a class="button primary" href="'
-            . e(set_play_url((int)$set['id'], set_playable($items)[0])) . '">' . app_icon('joue') . 'Jouer le set</a></div>';
+            . e(set_play_url((int)$set['id'], set_playable($items)[0])) . '">' . app_icon('joue') . t('Jouer le set') . '</a></div>';
     }
     layout($set['name'], $body, $user, ['retour' => '/sets', 'actions' =>
-        ($editor ? app_icon_button('crayon', 'Modifier le set', $url . '/edit') : '')
+        ($editor ? app_icon_button('crayon', t('Modifier le set'), $url . '/edit') : '')
         . app_menu_button('actions-set', $set['name'], [
-            $items !== [] ? ['icone' => 'nuage', 'nom' => 'Préparer hors-ligne', 'sous' => 'Pour jouer sans réseau',
+            $items !== [] ? ['icone' => 'nuage', 'nom' => t('Préparer hors-ligne'), 'sous' => t('Pour jouer sans réseau'),
                              'clic' => '#set-offline-btn'] : null,
-            $items !== [] ? ['icone' => 'imprime', 'nom' => 'Imprimer', 'sous' => 'Affiche, conducteur ou scène',
+            $items !== [] ? ['icone' => 'imprime', 'nom' => t('Imprimer'), 'sous' => t('Affiche, conducteur ou scène'),
                              'url' => $url . '/print'] : null,
-            ['icone' => 'liste', 'nom' => 'Dupliquer', 'sous' => 'Créer un set à partir de celui-ci',
+            ['icone' => 'liste', 'nom' => t('Dupliquer'), 'sous' => t('Créer un set à partir de celui-ci'),
              'url' => '/sets/new?copie=' . (int)$set['id']],
         ])]);
     exit;
@@ -158,7 +158,7 @@ if (preg_match('#^/sets/(\d+)/print$#', $path, $m) && $method === 'GET') {
     $sections = array_values(array_filter(set_sections((int)$set['id'], $items),
         fn($s) => $s['kind'] === 'pause' || $s['items'] !== []));
     layout($set['name'], set_print_html($set, $sections, $items), $user,
-        ['titre' => 'Imprimer', 'retour' => '/sets/' . (int)$set['id'], 'modale' => true, 'classe' => 'sans-h1']);
+        ['titre' => t('Imprimer'), 'retour' => '/sets/' . (int)$set['id'], 'modale' => true, 'classe' => 'sans-h1']);
     exit;
 }
 
@@ -168,15 +168,15 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
     $set = set_or_404((int)$m[1], $user);
     if (!can_edit_set($set, $user)) {
         http_response_code(403);
-        exit('Set non modifiable par vous.');
+        exit(t('Set non modifiable par vous.'));
     }
     $items = set_items((int)$set['id'], $user);
     $editable = $set['status'] !== 'final';
     $url = '/sets/' . (int)$set['id'];
     $body = set_header_html($set, $items, true)
-        . '<div class="set-actions hors-app"><a class="button" href="' . $url . '">Terminer</a></div>';
+        . '<div class="set-actions hors-app"><a class="button" href="' . $url . '">' . t('Terminer') . '</a></div>';
     if (!$editable) {
-        $body .= '<p>Ce set est figé : repassez-le en brouillon pour le modifier.</p>';
+        $body .= '<p>' . t('Ce set est figé : repassez-le en brouillon pour le modifier.') . '</p>';
     } else {
         // Ajoutables : publiques ; set privé : + privées du propriétaire du set.
         $setOwner = !empty($set['created_by_member_id']) ? (int)$set['created_by_member_id'] : null;
@@ -188,7 +188,7 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
                     && (int)($x['owner_member_id'] ?? 0) === $setOwner));
         $songOptions = implode('', array_map(fn($s) => '<option value="' . e($s['uuid']) . '" data-title="' . e($s['title']) . '">'
             . e($s['title'] . ' — ' . ($s['author'] ?? '')
-                . (($s['visibility'] ?? 'public') === 'private' ? ' (privée)' : '')) . '</option>', $songs));
+                . (($s['visibility'] ?? 'public') === 'private' ? ' (' . t('privée') . ')' : '')) . '</option>', $songs));
         $sections = set_sections((int)$set['id'], $items);
         $placed = array_values(array_filter($sections, fn($s) => $s['id'] !== 0));
         $partRows = array_values(array_filter($placed, fn($s) => $s['kind'] === 'set'));
@@ -201,12 +201,12 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
         $memberOptions = implode('', array_map(fn($mm) => '<option value="' . (int)$mm['id'] . '">' . e($mm['display_name']) . '</option>', $members));
         $variantOptions = variant_member_options($members, member_variants_map());
 
-        $body .= '<details class="set-infos"><summary>Nom, date, lieu et visibilité</summary>'
+        $body .= '<details class="set-infos"><summary>' . t('Nom, date, lieu et visibilité') . '</summary>'
             . '<form method="post" action="' . $url . '/update">' . csrf_field()
             . set_infos_fields($set, owns_set($set, $user))
-            . '<button>Enregistrer les informations</button></form></details>';
+            . '<button>' . t('Enregistrer les informations') . '</button></form></details>';
         // Grand écran : set-order.js y place le répertoire, à côté des parties.
-        $body .= '<div class="set-edit"><aside class="set-songs" id="set-songs" aria-label="Répertoire" hidden></aside><div class="set-parts">';
+        $body .= '<div class="set-edit"><aside class="set-songs" id="set-songs" aria-label="' . t('Répertoire') . '" hidden></aside><div class="set-parts">';
         foreach ($sections as $group) {
             $pause = $group['kind'] === 'pause';
             $body .= $pause ? set_pause_html($group)
@@ -225,46 +225,43 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
             // La ligne « Aucun morceau » reste en dernier : le style la masque
             // dès qu'un morceau la précède, même déposé sans recharger.
             $body .= '<ol class="setlist" data-part="' . $group['id'] . '" data-label="'
-                . e($group['label']) . '">' . $list . '<li class="set-empty muted">Aucun morceau.</li></ol>';
+                . e($group['label']) . '">' . $list . '<li class="set-empty muted">' . t('Aucun morceau.') . '</li></ol>';
         }
-        $body .= '<div class="pied app-only"><a class="button primary" href="#ajouter">' . app_icon('plus') . 'Ajouter un morceau</a></div>'
-            . '<div class="set-add"><h2 id="ajouter">Ajouter un morceau</h2>'
-            . ($added !== null ? '<p class="set-added" role="status">« ' . e($added['title']) . ' » ajouté à '
-                . e($added['part_label'] ?? '') . '.</p>' : '')
+        $body .= '<div class="pied app-only"><a class="button primary" href="#ajouter">' . app_icon('plus') . t('Ajouter un morceau') . '</a></div>'
+            . '<div class="set-add"><h2 id="ajouter">' . t('Ajouter un morceau') . '</h2>'
+            . ($added !== null ? '<p class="set-added" role="status">' . t('« %s » ajouté à %s.', e($added['title']), e($added['part_label'] ?? '')) . '</p>' : '')
             . '<form method="post" action="' . $url . '/items" class="set-add-song-form">' . csrf_field()
             . '<div class="form-grid form-grid-main-side">'
-            . '<label>Morceau '
-            . hint_html('Ajouter un morceau',
-                'Tapez une partie du titre ou de l’auteur : la liste se filtre en direct, '
-                . 'sans tenir compte des accents ni de la casse. Choisissez ensuite le morceau '
-                . 'dans les résultats, au toucher ou au clavier, puis la partie du set.')
+            . '<label>' . t('Morceau') . ' '
+            . hint_html(t('Ajouter un morceau'),
+                t('Tapez une partie du titre ou de l’auteur : la liste se filtre en direct, sans tenir compte des accents ni de la casse. Choisissez ensuite le morceau dans les résultats, au toucher ou au clavier, puis la partie du set.'))
             . '<select name="song_uuid" required>' . $songOptions . '</select></label>'
-            . '<label>Partie <select name="part_id">' . $partOptions . '</select></label></div>'
-            . '<button type="submit">Ajouter</button></form></div>'
-            . '<script src="/assets/set-song-picker.js?v=79" defer></script>'
-            . '<h2>Ajouter une partie</h2>'
+            . '<label>' . t('Partie') . ' <select name="part_id">' . $partOptions . '</select></label></div>'
+            . '<button type="submit">' . t('Ajouter') . '</button></form></div>'
+            . '<script src="/assets/set-song-picker.js?v=80" defer></script>'
+            . '<h2>' . t('Ajouter une partie') . '</h2>'
             . '<form method="post" action="' . $url . '/parts">' . csrf_field()
-            . '<label class="field-medium">Libellé <input name="label" placeholder="Set 2, Rappel…"></label>'
-            . '<button>Ajouter la partie</button></form>'
-            . '<h2>Ajouter une pause</h2>'
+            . '<label class="field-medium">' . t('Libellé') . ' <input name="label" placeholder="' . t('Set 2, Rappel…') . '"></label>'
+            . '<button>' . t('Ajouter la partie') . '</button></form>'
+            . '<h2>' . t('Ajouter une pause') . '</h2>'
             . '<form method="post" action="' . $url . '/parts">' . csrf_field()
             . '<input type="hidden" name="kind" value="pause">'
-            . '<label class="field-medium">Nom <input name="label" maxlength="255" placeholder="Pause fraîcheur…"></label>'
-            . set_pause_minutes_field(null) . '<button>Ajouter la pause</button></form></div></div>'
+            . '<label class="field-medium">' . t('Nom') . ' <input name="label" maxlength="255" placeholder="' . t('Pause fraîcheur…') . '"></label>'
+            . set_pause_minutes_field(null) . '<button>' . t('Ajouter la pause') . '</button></form></div></div>'
             // Sans JavaScript, les flèches ↑ ↓ de chaque morceau restent le repli.
             . '<div id="set-order" data-url="' . $url . '" data-revision="' . (int)$set['revision']
             . '" data-csrf="' . e(csrf_token()) . '" hidden></div>'
-            . '<script src="/assets/set-order.js?v=79" defer></script>';
+            . '<script src="/assets/set-order.js?v=80" defer></script>';
     }
-    $body .= '<h2>Gestion</h2><div class="set-actions">'
+    $body .= '<h2>' . t('Gestion') . '</h2><div class="set-actions">'
         . '<form method="post" action="' . $url . '/duplicate" class="inline">' . csrf_field()
-        . '<button>Dupliquer (nouvelle version)</button></form> '
+        . '<button>' . t('Dupliquer (nouvelle version)') . '</button></form> '
         . '<form method="post" action="' . $url . '/toggle-status" class="inline">' . csrf_field()
-        . '<button>' . ($editable ? 'Figer le set' : 'Repasser en brouillon') . '</button></form> '
+        . '<button>' . ($editable ? t('Figer le set') : t('Repasser en brouillon')) . '</button></form> '
         . '<form method="post" action="' . $url . '/delete" class="inline"'
-        . ' data-confirm="' . e('Supprimer le set « ' . $set['name'] . ' » ?') . '"'
+        . ' data-confirm="' . e(t('Supprimer le set « %s » ?', $set['name'])) . '"'
         . ' onsubmit="return confirm(this.dataset.confirm)">' . csrf_field()
-        . '<button class="danger-btn">Supprimer</button></form></div>';
+        . '<button class="danger-btn">' . t('Supprimer') . '</button></form></div>';
     // Listes membres/variantes identiques pour chaque morceau : envoyées une
     // seule fois, copiées dans un formulaire quand on déplie son morceau.
     // Écouteurs sur le document : ils valent aussi pour un morceau ajouté
@@ -286,8 +283,8 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
         . 'document.addEventListener("change",function(e){if(e.target.matches(".variant-member"))maj(e.target.form);});'
         . 'document.querySelectorAll(".set-item > details[open]").forEach(remplir);})();</script>';
     }
-    layout('Modifier ' . $set['name'], $body, $user, ['titre' => 'Modifier le set', 'retour' => $url, 'modale' => true,
-        'actions' => '<a class="tb" href="' . $url . '">Terminer</a>']);
+    layout(t('Modifier') . ' ' . $set['name'], $body, $user, ['titre' => t('Modifier le set'), 'retour' => $url, 'modale' => true,
+        'actions' => '<a class="tb" href="' . $url . '">' . t('Terminer') . '</a>']);
     exit;
 }
 
@@ -297,11 +294,11 @@ if (preg_match('#^/sets/(\d+)/(items|parts|update|duplicate|toggle-status|delete
     $set = set_or_404((int)$m[1], $user);
     if (!can_edit_set($set, $user)) {
         http_response_code(403);
-        exit('Set non modifiable par vous.');
+        exit(t('Set non modifiable par vous.'));
     }
     if (in_array($m[2], ['items', 'parts', 'update'], true) && $set['status'] === 'final') {
         http_response_code(403);
-        exit('Set figé ou non modifiable.');
+        exit(t('Set figé ou non modifiable.'));
     }
     if ($m[2] === 'items') {
         // Depuis le répertoire latéral : sans recharger, réponse en JSON.
@@ -318,16 +315,15 @@ if (preg_match('#^/sets/(\d+)/(items|parts|update|duplicate|toggle-status|delete
         $st = db()->prepare("SELECT 1 FROM partitions_set_parts WHERE id = ? AND set_id = ? AND kind = 'set'");
         $st->execute([$partId, $set['id']]);
         if (!$st->fetch()) {
-            $refuse('Partie introuvable dans ce set.');
+            $refuse(t('Partie introuvable dans ce set.'));
         }
         if (($song['visibility'] ?? 'public') === 'private') {
             $setOwner = !empty($set['created_by_member_id']) ? (int)$set['created_by_member_id'] : null;
             if ($set['visibility'] === 'shared') {
-                $refuse('Partition privée : impossible de l’ajouter à un set partagé. '
-                    . 'Rendez-la d’abord publique, ou ajoutez-la à un set privé.');
+                $refuse(t('Partition privée : impossible de l’ajouter à un set partagé. Rendez-la d’abord publique, ou ajoutez-la à un set privé.'));
             }
             if ($setOwner === null || (int)($song['owner_member_id'] ?? 0) !== $setOwner) {
-                $refuse('Partition privée d’un autre musicien : impossible de l’ajouter à ce set privé.');
+                $refuse(t('Partition privée d’un autre musicien : impossible de l’ajouter à ce set privé.'));
             }
         }
         $revision = $ajax ? (int)($_POST['revision'] ?? 0) : null;
@@ -344,7 +340,7 @@ if (preg_match('#^/sets/(\d+)/(items|parts|update|duplicate|toggle-status|delete
             return $id;
         });
         if ($itemId === 0) {
-            $ajax ? json_out(['error' => 'Ce set a été modifié ailleurs entre-temps.'], 409) : $refuse('Set introuvable.');
+            $ajax ? json_out(['error' => t('Ce set a été modifié ailleurs entre-temps.')], 409) : $refuse(t('Set introuvable.'));
         }
         if ($ajax) {
             $group = array_values(array_filter(set_items((int)$set['id'], $user), fn($it) => (int)$it['part_id'] === $partId));
@@ -357,7 +353,7 @@ if (preg_match('#^/sets/(\d+)/(items|parts|update|duplicate|toggle-status|delete
         $st = db()->prepare('SELECT COALESCE(MAX(sort_order), -1) + 1 AS p FROM partitions_set_parts WHERE set_id = ?');
         $st->execute([$set['id']]);
         $pause = ($_POST['kind'] ?? '') === 'pause';
-        $label = set_part_label($_POST, $pause ? 'Pause' : 'Partie');
+        $label = set_part_label($_POST, $pause ? t('Pause') : t('Partie'));
         db()->prepare('INSERT INTO partitions_set_parts (set_id, label, sort_order, kind, duration_seconds) VALUES (?,?,?,?,?)')
             ->execute([$set['id'], $label, (int)$st->fetch()['p'], $pause ? 'pause' : 'set',
                        $pause ? set_pause_seconds($_POST) : null]);
@@ -376,7 +372,7 @@ if (preg_match('#^/sets/(\d+)/(items|parts|update|duplicate|toggle-status|delete
         db()->prepare('UPDATE partitions_sets SET name = ?, event_date = ?, place = ?, visibility = ? WHERE id = ?')
             ->execute([$infos['name'], $infos['event_date'], $infos['place'], $infos['visibility'], $set['id']]);
         journal((int)$user['id'], 'set.update', 'set', $set['id'], $infos);
-        flash('Informations du set enregistrées.');
+        flash(t('Informations du set enregistrées.'));
     } elseif ($m[2] === 'toggle-status') {
         $new = $set['status'] === 'final' ? 'draft' : 'final';
         db()->prepare('UPDATE partitions_sets SET status = ?, updated_at = ? WHERE id = ?')
@@ -399,7 +395,7 @@ if (preg_match('#^/sets/(\d+)/order$#', $path, $m) && $method === 'POST') {
     json_csrf_check($body);
     $set = set_or_404((int)$m[1], $user);
     if (!can_edit_set($set, $user) || $set['status'] === 'final') {
-        json_out(['error' => 'Set figé ou non modifiable.'], 403);
+        json_out(['error' => t('Set figé ou non modifiable.')], 403);
     }
     [$status, $data] = save_set_order($set, $body, $user);
     json_out($data, $status);
@@ -412,7 +408,7 @@ if (preg_match('#^/sets/(\d+)/parts/(\d+)(/(move|delete))?$#', $path, $m) && $me
     $set = set_or_404((int)$m[1], $user);
     if (!can_edit_set($set, $user) || $set['status'] === 'final') {
         http_response_code(403);
-        exit('Set figé ou non modifiable.');
+        exit(t('Set figé ou non modifiable.'));
     }
     $partId = (int)$m[2];
     $st = db()->prepare('SELECT * FROM partitions_set_parts WHERE set_id = ? ORDER BY sort_order, id');
@@ -420,13 +416,13 @@ if (preg_match('#^/sets/(\d+)/parts/(\d+)(/(move|delete))?$#', $path, $m) && $me
     $parts = array_column($st->fetchAll(), null, 'id');
     if (!isset($parts[$partId])) {
         http_response_code(404);
-        exit('Partie introuvable.');
+        exit(t('Partie introuvable.'));
     }
     $label = $parts[$partId]['label'];
     $action = $m[4] ?? 'rename';
     if ($action === 'rename') {
         $pause = $parts[$partId]['kind'] === 'pause';
-        $new = set_part_label($_POST, $pause ? 'Pause' : 'Partie');
+        $new = set_part_label($_POST, $pause ? t('Pause') : t('Partie'));
         db()->prepare('UPDATE partitions_set_parts SET label = ?, duration_seconds = ? WHERE id = ?')
             ->execute([$new, $pause ? set_pause_seconds($_POST) : null, $partId]);
         journal((int)$user['id'], 'set.part.rename', 'set', $set['id'], ['from' => $label, 'to' => $new]);
@@ -453,9 +449,9 @@ if (preg_match('#^/sets/(\d+)/parts/(\d+)(/(move|delete))?$#', $path, $m) && $me
         $hidden = array_filter($songs, fn($s) => !can_view_song($s, $user));
         $pause = $parts[$partId]['kind'] === 'pause';
         if (!$pause && count(array_filter($parts, fn($p) => $p['kind'] === 'set')) === 1) {
-            flash('Un set garde au moins une partie : renommez-la, ou supprimez le set.');
+            flash(t('Un set garde au moins une partie : renommez-la, ou supprimez le set.'));
         } elseif ($hidden !== []) {
-            flash('Partie non supprimée : elle contient une partition privée d’un autre musicien.');
+            flash(t('Partie non supprimée : elle contient une partition privée d’un autre musicien.'));
         } else {
             in_transaction(function () use ($partId, $set, $user, $label, $songs): void {
                 db()->prepare('DELETE FROM partitions_set_item_configs WHERE set_item_id IN
@@ -470,7 +466,7 @@ if (preg_match('#^/sets/(\d+)/parts/(\d+)(/(move|delete))?$#', $path, $m) && $me
                 journal((int)$user['id'], 'set.part.delete', 'set', $set['id'],
                     ['label' => $label, 'songs' => count($songs)]);
             });
-            flash(($pause ? 'Pause' : 'Partie') . ' « ' . $label . ' » supprimée.');
+            flash(($pause ? t('Pause') : t('Partie')) . ' ' . t('« %s » supprimée.', $label));
         }
     }
     set_touch((int)$set['id']);
@@ -483,7 +479,7 @@ if (preg_match('#^/sets/(\d+)/items/(\d+)(/(move|remove|override-config))?$#', $
     $set = set_or_404((int)$m[1], $user);
     if (!can_edit_set($set, $user) || $set['status'] === 'final') {
         http_response_code(403);
-        exit('Set figé ou non modifiable.');
+        exit(t('Set figé ou non modifiable.'));
     }
     $itemId = (int)$m[2];
     $action = $m[4] ?? 'update';
@@ -497,7 +493,7 @@ if (preg_match('#^/sets/(\d+)/items/(\d+)(/(move|remove|override-config))?$#', $
         if (!$row || !can_view_song(['visibility' => $row['song_visibility'],
                 'owner_member_id' => $row['owner_member_id']], $user)) {
             http_response_code(404);
-            exit('Élément introuvable.');
+            exit(t('Élément introuvable.'));
         }
     }
     if ($action === 'update') {
@@ -516,7 +512,7 @@ if (preg_match('#^/sets/(\d+)/items/(\d+)(/(move|remove|override-config))?$#', $
         db()->beginTransaction();
         if (!set_touch((int)$set['id'], $revision) && $revision !== null) {
             db()->rollBack();
-            json_out(['error' => 'Ce set a été modifié ailleurs entre-temps.'], 409);
+            json_out(['error' => t('Ce set a été modifié ailleurs entre-temps.')], 409);
         }
         db()->prepare('DELETE FROM partitions_set_item_configs WHERE set_item_id IN
                        (SELECT id FROM partitions_set_items WHERE id = ? AND set_id = ?)')
@@ -555,7 +551,7 @@ if (preg_match('#^/sets/(\d+)/items/(\d+)(/(move|remove|override-config))?$#', $
         $st->execute([$memberId]);
         $member = $st->fetch();
         if (!$member) {
-            flash('Membre introuvable.');
+            flash(t('Membre introuvable.'));
             redirect('/sets/' . $set['id'] . '/edit');
         }
         if ($optionId === 0) {
@@ -564,8 +560,7 @@ if (preg_match('#^/sets/(\d+)/items/(\d+)(/(move|remove|override-config))?$#', $
             journal((int)$user['id'], 'set.item.override_variant', 'set', $set['id'],
                 ['item' => $itemId, 'member_id' => $memberId, 'label' => null]);
         } elseif (!member_has_variant($memberId, $optionId)) {
-            flash('Variante non cochée pour ' . $member['display_name']
-                . ' : cochez-la d’abord dans son profil ou sa fiche admin.');
+            flash(t('Variante non cochée pour %s : cochez-la d’abord dans son profil ou sa fiche admin.', $member['display_name']));
             redirect('/sets/' . $set['id'] . '/edit');
         } else {
             $upsert = is_sqlite()
@@ -612,7 +607,7 @@ if (preg_match('#^/sets/(\d+)/pdf$#', $path, $m)) {
     foreach ($items as $it) {
         $song = $songs[$it['song_uuid']] ?? null;
         if ($song === null) {
-            $sections[] = ['title' => $it['title'], 'lines' => ['Partition supprimée du répertoire.']];
+            $sections[] = ['title' => $it['title'], 'lines' => [t('Partition supprimée du répertoire.')]];
             continue;
         }
         $lines = array_filter([

@@ -14,23 +14,23 @@ if ($path === '/login' && $method === 'GET') {
         ? '<script>if("serviceWorker" in navigator){navigator.serviceWorker.ready.then(function(r){'
           . 'if(r.active)r.active.postMessage("effacer-pages");});}</script>'
         : '';
-    layout('Connexion', '<h1>Partitions du groupe</h1>' . $effacer
-        . '<p><button type="button" class="primary" id="passkey-login">Se connecter avec une clé d’accès</button></p>'
+    layout(t('Connexion'), '<h1>' . t('Partitions du groupe') . '</h1>' . $effacer
+        . '<p><button type="button" class="primary" id="passkey-login">' . t('Se connecter avec une clé d’accès') . '</button></p>'
         . '<p class="muted" id="passkey-msg" role="status"></p>'
-        . '<p class="muted">ou avec votre mot de passe :</p>'
+        . '<p class="muted">' . t('ou avec votre mot de passe :') . '</p>'
         . '<form method="post" action="/login" class="auth-form">' . csrf_field()
         . '<label>E-mail <input type="email" name="email" required autocomplete="username webauthn"></label>'
-        . '<label>Mot de passe <input type="password" name="password" required autocomplete="current-password"></label>'
-        . '<div class="form-actions-row"><label class="check bascule"><input type="checkbox" name="remember" value="1" id="remember-check"> Rester connecté</label>'
-        . '<button class="primary">Se connecter</button></div></form>'
-        . '<p class="lien"><a href="/forgot">Mot de passe oublié</a></p>'
+        . '<label>' . t('Mot de passe') . ' <input type="password" name="password" required autocomplete="current-password"></label>'
+        . '<div class="form-actions-row"><label class="check bascule"><input type="checkbox" name="remember" value="1" id="remember-check"> ' . t('Rester connecté') . '</label>'
+        . '<button class="primary">' . t('Se connecter') . '</button></div></form>'
+        . '<p class="lien"><a href="/forgot">' . t('Mot de passe oublié') . '</a></p>'
         . passkey_js()
         . '<script>(function(){var btn=document.getElementById("passkey-login"),msg=document.getElementById("passkey-msg");try{'
-        . 'if(!pkSupported()){btn.disabled=true;msg.textContent="Clés d’accès non prises en charge par ce navigateur : utilisez votre mot de passe ci-dessous.";return;}'
-        . 'btn.addEventListener("click",async function(){btn.disabled=true;msg.textContent="Préparation… suivez ensuite les instructions de votre appareil.";'
+        . 'if(!pkSupported()){btn.disabled=true;msg.textContent=T("Clés d’accès non prises en charge par ce navigateur : utilisez votre mot de passe ci-dessous.");return;}'
+        . 'btn.addEventListener("click",async function(){btn.disabled=true;msg.textContent=T("Préparation… suivez ensuite les instructions de votre appareil.");'
         . 'try{var opts=await pkPost("/passkeys/login/options",{csrf:' . json_encode(csrf_token()) . '});'
         . 'opts.challenge=pkBuf(opts.challenge);opts.allowCredentials=[];'
-        . 'msg.textContent="Choisissez votre clé dans la fenêtre de Chrome (sur ordinateur : téléphone / QR code si votre clé est sur votre téléphone)…";'
+        . 'msg.textContent=T("Choisissez votre clé dans la fenêtre de Chrome (sur ordinateur : téléphone / QR code si votre clé est sur votre téléphone)…");'
         . 'var cred=await pkCeremony(function(signal){return navigator.credentials.get({publicKey:opts,signal:signal});});'
         . 'var remember=document.getElementById("remember-check").checked;'
         . 'await pkPost("/passkeys/login",{csrf:' . json_encode(csrf_token()) . ',remember:remember,credential:{'
@@ -38,7 +38,7 @@ if ($path === '/login' && $method === 'GET') {
         . 'authenticatorData:pkB64(cred.response.authenticatorData),signature:pkB64(cred.response.signature),'
         . 'userHandle:cred.response.userHandle?pkB64(cred.response.userHandle):null}}});'
         . 'location.href="/songs";'
-        . '}catch(e){pkReport(' . json_encode(csrf_token()) . ',"login",e);msg.textContent=pkError(e);btn.disabled=false;}});' . '}catch(e){if(msg)msg.textContent="Erreur d’initialisation de la clé d’accès ("+((e&&e.name)||"Erreur")+"). Rechargez la page, ou utilisez votre mot de passe ci-dessous.";}})();</script>');
+        . '}catch(e){pkReport(' . json_encode(csrf_token()) . ',"login",e);msg.textContent=pkError(e);btn.disabled=false;}});' . '}catch(e){if(msg)msg.textContent=T("Erreur d’initialisation de la clé d’accès (%s).",(e&&e.name)||"Erreur")+" "+T("Rechargez la page, ou utilisez votre mot de passe ci-dessous.");}})();</script>');
     exit;
 }
 if ($path === '/login' && $method === 'POST') {
@@ -51,7 +51,7 @@ if ($path === '/login' && $method === 'POST') {
     $st->execute([$email, $since]);
     if ((int)$st->fetch()['c'] >= 5) {
         http_response_code(429);
-        exit('Trop de tentatives, réessayez dans 15 minutes.');
+        exit(t('Trop de tentatives, réessayez dans 15 minutes.'));
     }
     $st = db()->prepare('SELECT * FROM partitions_users WHERE email = ? AND disabled_at IS NULL');
     $st->execute([$email]);
@@ -60,7 +60,7 @@ if ($path === '/login' && $method === 'POST') {
     db()->prepare('INSERT INTO partitions_login_attempts (email, ip, attempted_at, success) VALUES (?,?,?,?)')
         ->execute([$email, $_SERVER['REMOTE_ADDR'] ?? '', now(), $ok ? 1 : 0]);
     if (!$ok) {
-        flash('E-mail ou mot de passe incorrect.');
+        flash(t('E-mail ou mot de passe incorrect.'));
         redirect('/login');
     }
     open_user_session((int)$user['id'], $user['password_hash']);
@@ -87,7 +87,7 @@ if ($path === '/logout' && $method === 'POST') {
               $_SESSION['impersonated_name']);
         session_regenerate_id(true);
         $_SESSION['csrf'] = bin2hex(random_bytes(32));
-        flash('Retour à votre compte administrateur.');
+        flash(t('Retour à votre compte administrateur.'));
         redirect('/admin');
     }
     revoke_remember_token_current('logout');
@@ -98,37 +98,37 @@ if ($path === '/logout' && $method === 'POST') {
     redirect('/login?deconnexion=1');
 }
 if ($path === '/forgot' && $method === 'GET') {
-    layout('Mot de passe oublié', '<h1>Mot de passe oublié</h1>'
+    layout(t('Mot de passe oublié'), '<h1>' . t('Mot de passe oublié') . '</h1>'
         . '<form method="post" action="/forgot" class="auth-form">' . csrf_field()
         . '<label>E-mail <input type="email" name="email" required></label>'
-        . '<button class="primary">Recevoir un lien</button></form>'
-        . '<p class="lien app-only"><a href="/login">Retour à la connexion</a></p>');
+        . '<button class="primary">' . t('Recevoir un lien') . '</button></form>'
+        . '<p class="lien app-only"><a href="/login">' . t('Retour à la connexion') . '</a></p>');
     exit;
 }
 if ($path === '/forgot' && $method === 'POST') {
-    if (is_impersonating()) { http_response_code(403); exit('Indisponible en navigation en tant qu’autre musicien.'); }
+    if (is_impersonating()) { http_response_code(403); exit(t('Indisponible en navigation en tant qu’autre musicien.')); }
     csrf_check();
     $email = mb_strtolower(trim($_POST['email'] ?? ''));
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        flash('E-mail invalide.');
+        flash(t('E-mail invalide.'));
         redirect('/forgot');
     }
     if (!allow_reset_request($email, $_SERVER['REMOTE_ADDR'] ?? '')) {
         http_response_code(429);
-        exit('Trop de demandes, réessayez dans une heure. Les liens déjà reçus restent valables 1 heure.');
+        exit(t('Trop de demandes, réessayez dans une heure. Les liens déjà reçus restent valables 1 heure.'));
     }
     $st = db()->prepare('SELECT * FROM partitions_users WHERE email = ? AND disabled_at IS NULL');
     $st->execute([$email]);
     if ($user = $st->fetch()) {
         $token = issue_password_reset((int)$user['id']);
-        send_mail($email, 'Réinitialisation de votre mot de passe',
-            "Bonjour,\n\nLien valable 1 heure :\n" . config()['base_url'] . "/reset?token=$token\n");
+        in_language(member_language((int)$user['member_id']), fn() => send_mail($email, t('Réinitialisation de votre mot de passe'),
+            t("Bonjour,\n\nLien valable 1 heure :") . "\n" . config()['base_url'] . "/reset?token=$token\n"));
     }
-    flash('Si un compte existe pour cet e-mail, un lien vient d’être envoyé.');
+    flash(t('Si un compte existe pour cet e-mail, un lien vient d’être envoyé.'));
     redirect('/login');
 }
 if ($path === '/reset') {
-    if (is_impersonating()) { http_response_code(403); exit('Indisponible en navigation en tant qu’autre musicien.'); }
+    if (is_impersonating()) { http_response_code(403); exit(t('Indisponible en navigation en tant qu’autre musicien.')); }
     $token = $_GET['token'] ?? ($_POST['token'] ?? '');
     $st = db()->prepare('SELECT * FROM partitions_password_resets
                           WHERE token_hash = ? AND used_at IS NULL AND expires_at >= ?');
@@ -136,19 +136,19 @@ if ($path === '/reset') {
     $reset = $st->fetch();
     if (!$reset) {
         http_response_code(410);
-        exit('Lien invalide ou expiré.');
+        exit(t('Lien invalide ou expiré.'));
     }
     if ($method === 'GET') {
-        layout('Nouveau mot de passe', '<h1>Nouveau mot de passe</h1>'
+        layout(t('Nouveau mot de passe'), '<h1>' . t('Nouveau mot de passe') . '</h1>'
             . '<form method="post" action="/reset" class="auth-form">' . csrf_field()
             . '<input type="hidden" name="token" value="' . e($token) . '">'
-            . '<label>Mot de passe (10 caractères min.) <input type="password" name="password" required minlength="10"></label>'
-            . '<button class="primary">Enregistrer</button></form>');
+            . '<label>' . t('Mot de passe (10 caractères min.)') . ' <input type="password" name="password" required minlength="10"></label>'
+            . '<button class="primary">' . t('Enregistrer') . '</button></form>');
         exit;
     }
     csrf_check();
     if (mb_strlen($_POST['password'] ?? '') < 10) {
-        flash('Mot de passe trop court.');
+        flash(t('Mot de passe trop court.'));
         redirect('/reset?token=' . urlencode($token));
     }
     $passwordHash = password_hash($_POST['password'], PASSWORD_ARGON2ID);
@@ -163,7 +163,7 @@ if ($path === '/reset') {
         // Ses sessions ouvertes aussi, par leur empreinte (current_user()).
         revoke_all_remember_tokens((int)$reset['user_id'], 'password_reset');
     });
-    flash('Mot de passe modifié, connectez-vous.');
+    flash(t('Mot de passe modifié, connectez-vous.'));
     redirect('/login');
 }
 if ($path === '/invite') {
@@ -175,22 +175,23 @@ if ($path === '/invite') {
     $inv = $st->fetch();
     if (!$inv) {
         http_response_code(410);
-        exit('Invitation invalide ou expirée (7 jours). Demandez-en une nouvelle à l\'administrateur.');
+        exit(t('Invitation invalide ou expirée (7 jours). Demandez-en une nouvelle à l\'administrateur.'));
     }
+    language(request_language(member_language((int)$inv['member_id'])));
     if ($method === 'GET') {
-        layout('Invitation', '<h1>Bienvenue ' . e($inv['display_name']) . ' '
-            . hint_html('Invitation',
-                'Créez votre mot de passe pour ' . $inv['email'] . '.')
+        layout(t('Invitation'), '<h1>' . t('Bienvenue') . ' ' . e($inv['display_name']) . ' '
+            . hint_html(t('Invitation'),
+                t('Créez votre mot de passe pour %s.', $inv['email']))
             . '</h1>'
             . '<form method="post" action="/invite" class="auth-form">' . csrf_field()
             . '<input type="hidden" name="token" value="' . e($token) . '">'
-            . '<label>Mot de passe (10 caractères min.) <input type="password" name="password" required minlength="10"></label>'
-            . '<button class="primary">Créer mon compte</button></form>');
+            . '<label>' . t('Mot de passe (10 caractères min.)') . ' <input type="password" name="password" required minlength="10"></label>'
+            . '<button class="primary">' . t('Créer mon compte') . '</button></form>');
         exit;
     }
     csrf_check();
     if (mb_strlen($_POST['password'] ?? '') < 10) {
-        flash('Mot de passe trop court.');
+        flash(t('Mot de passe trop court.'));
         redirect('/invite?token=' . urlencode($token));
     }
     $passwordHash = password_hash($_POST['password'], PASSWORD_ARGON2ID);
@@ -198,6 +199,7 @@ if ($path === '/invite') {
                    VALUES (?,?,?,?,?)')
         ->execute([$inv['member_id'], $inv['email'], $passwordHash, 'member', now()]);
     $newUserId = (int)db()->lastInsertId();
+    save_member_language((int)$inv['member_id'], language()); // celle de la page d'invitation
     db()->prepare('UPDATE partitions_invitations SET accepted_at = ? WHERE id = ?')
         ->execute([now(), $inv['id']]);
     journal($newUserId, 'invitation.accept', 'member', $inv['member_id'], ['email' => $inv['email']]);
@@ -207,6 +209,6 @@ if ($path === '/invite') {
     open_user_session($newUserId, $passwordHash);
     db()->prepare('UPDATE partitions_users SET last_login_at = ? WHERE id = ?')
         ->execute([now(), $newUserId]);
-    flash('Compte créé, bienvenue !');
+    flash(t('Compte créé, bienvenue !'));
     redirect('/welcome-passkey');
 }

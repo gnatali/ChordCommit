@@ -182,7 +182,7 @@
     barre.hidden = false;
     barre.max = nombre;
     barre.value = 0;
-    dire('Chargement de l’outil de lecture (environ 7 Mo la première fois)…');
+    dire(T('Chargement de l’outil de lecture (environ 7 Mo la première fois)…'));
     try {
       await script(OUTIL + 'tesseract.min.js');
       // Tesseract attend sans fin si son worker ne se charge pas : essai avant.
@@ -199,7 +199,7 @@
       await outil.setParameters({ preserve_interword_spaces: '1', tessedit_pageseg_mode: '6' });
       const pages = [];
       for (; page < nombre; page++) {
-        dire('Lecture de la page ' + (page + 1) + ' sur ' + nombre + '…');
+        dire(T('Lecture de la page %s sur %s…', page + 1, nombre));
         const c = await preparer(zone.dataset.url + '/photos/' + (page + 1));
         const reconnaitre = async (toile) => (
           await Promise.race([enPanne, outil.recognize(toile, {}, { blocks: true, text: false })])).data.blocks;
@@ -214,23 +214,23 @@
         }
         pages.push(lue);
       }
-      if (saisie && !confirm('Les photos sont lues. Remplacer ce que vous avez saisi pendant la lecture ?')) {
-        dire('Lecture non reprise : votre saisie est gardée.');
+      if (saisie && !confirm(T('Les photos sont lues. Remplacer ce que vous avez saisi pendant la lecture ?'))) {
+        dire(T('Lecture non reprise : votre saisie est gardée.'));
         barre.hidden = true;
         return;
       }
-      dire('Placement des accords…');
+      dire(T('Placement des accords…'));
       const reponse = await fetch(zone.dataset.url + '/lecture', { method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': formulaire.elements.csrf.value },
         body: JSON.stringify({ revision: +formulaire.elements.revision.value, pages }) });
       const json = (reponse.headers.get('Content-Type') || '').includes('json') ? await reponse.json() : {};
       if (!reponse.ok || !json.location) {
-        throw Object.assign(new Error('envoi'), { affichable: json.error || 'Session expirée ou réponse inattendue : rechargez la page.' });
+        throw Object.assign(new Error('envoi'), { affichable: json.error || T('Session expirée ou réponse inattendue : rechargez la page.') });
       }
       location.replace(json.location);
     } catch (e) {
       console.warn('Lecture des photos :', e);
-      dire(e.affichable || 'Les photos n’ont pas pu être lues. Vérifiez le réseau et réessayez, ou saisissez le texte à la main.');
+      dire(e.affichable || T('Les photos n’ont pas pu être lues. Vérifiez le réseau et réessayez, ou saisissez le texte à la main.'));
       barre.hidden = true;
       relance.hidden = false;
     } finally {

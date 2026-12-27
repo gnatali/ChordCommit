@@ -136,7 +136,7 @@
   var moving = null;  // annotation qui attend son nouvel endroit
   function help(text) {
     if (!el('annotate-bar')) return;
-    el('annotate-bar').querySelector('p').textContent = text || 'Touchez un mot, un accord ou une annotation.';
+    el('annotate-bar').querySelector('p').textContent = text || T('Touchez un mot, un accord ou une annotation.');
     el('annotate-cancel').hidden = !moving;
   }
   // Clavier : une seule tabulation pour la partition, puis les flèches ; chaque
@@ -175,10 +175,10 @@
     current = annotation;
     var target = annotation.line === 'general' ? null : targetAt(annotation);
     var where = el('an-where');
-    el('an-title').textContent = author ? 'Annotation de ' + author : annotation.id ? 'Modifier l’annotation' : 'Nouvelle annotation';
-    where.textContent = target ? 'Sur ' : annotation.line === 'general' ? 'En haut de la partition' : 'Sa ligne a été réécrite : déplacez-la.';
-    if (author && annotation.line !== 'general' && !target) where.textContent = 'Sa ligne a été réécrite.';
-    if (target) where.appendChild(document.createElement('b')).textContent = wordAt(target) || 'la fin de la ligne';
+    el('an-title').textContent = author ? T('Annotation de %s', author) : annotation.id ? T('Modifier l’annotation') : T('Nouvelle annotation');
+    where.textContent = target ? T('Sur') + ' ' : annotation.line === 'general' ? T('En haut de la partition') : T('Sa ligne a été réécrite : déplacez-la.');
+    if (author && annotation.line !== 'general' && !target) where.textContent = T('Sa ligne a été réécrite.');
+    if (target) where.appendChild(document.createElement('b')).textContent = wordAt(target) || T('la fin de la ligne');
     aim(target);
     el('an-read').hidden = !author;
     el('an-read').textContent = author ? annotation.text : '';
@@ -187,7 +187,7 @@
     el('an-delete').hidden = !annotation.id || (author && !('admin' in controls.dataset));
     // Pas d'endroit où ajouter la sienne quand la ligne n'existe plus.
     el('an-mine').hidden = !author || (annotation.line !== 'general' && !target);
-    el('an-cancel').textContent = author ? 'Fermer' : 'Annuler';
+    el('an-cancel').textContent = author ? T('Fermer') : T('Annuler');
     field('text').value = author ? '' : annotation.text;
     field('shared').value = annotation.shared ? '1' : '0';
     el('an-error').hidden = true;
@@ -236,11 +236,11 @@
     el('an-error').hidden = true;
     fetch(song, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({
       csrf: form.elements.csrf.value, id: a.id, line: a.line, pos: a.pos, text: a.text, shared: a.shared ? '1' : '0' }) }).then(function (res) {
-      if (res.redirected) throw new Error('Session expirée : copiez votre texte, puis reconnectez-vous.');
+      if (res.redirected) throw new Error(T('Session expirée : copiez votre texte, puis reconnectez-vous.'));
       return res.json().then(function (data) {
         if (!res.ok) throw new Error(data.error);
         return data;
-      }, function () { throw new Error('Annotation non enregistrée : rechargez la page après avoir copié votre texte.'); });
+      }, function () { throw new Error(T('Annotation non enregistrée : rechargez la page après avoir copié votre texte.')); });
     }).then(function (data) {
       if (form.isConnected) {
         draw(a.id, data.html);
@@ -253,8 +253,8 @@
       if (!form.isConnected) return; // morceau suivant déjà ouvert
       if (!dialog.open) show(a);
       if (a.text) field('text').value = a.text;
-      el('an-error').textContent = e instanceof TypeError ? 'Rien n’est enregistré : pas de réseau. '
-        + (a.text ? 'Votre texte est encore là.' : 'L’annotation est toujours là.') : e.message;
+      el('an-error').textContent = e instanceof TypeError ? T('Rien n’est enregistré : pas de réseau.') + ' '
+        + (a.text ? T('Votre texte est encore là.') : T('L’annotation est toujours là.')) : e.message;
       el('an-error').hidden = false;
     }).then(function () { busy = false; form.removeAttribute('aria-busy'); });
   }
@@ -265,13 +265,13 @@
   toast.hidden = true;
   toast.setAttribute('role', 'status');
   function removed(a) {
-    toast.textContent = 'Annotation supprimée';
+    toast.textContent = T('Annotation supprimée');
     toast.style.bottom = (controls.offsetHeight + 12) + 'px';
     toast.hidden = false;
     if (a.undo) {
       var undo = toast.appendChild(document.createElement('button'));
       undo.type = 'button';
-      undo.textContent = 'Annuler';
+      undo.textContent = T('Annuler');
       undo.addEventListener('click', function () { toast.hidden = true; save(a.undo); });
     }
     clearTimeout(toastTimer);
@@ -323,7 +323,7 @@
     else if (at('#an-move')) {
       moving = { id: current.id, text: field('text').value.trim() || current.text, shared: field('shared').value === '1' };
       el('an-dialog').close();
-      help('Touchez le nouvel endroit de l’annotation.');
+      help(T('Touchez le nouvel endroit de l’annotation.'));
     } else if (rehearsing && at('#sheet') && String(window.getSelection()) === '') touch(e);
   });
   document.addEventListener('keydown', function (e) {

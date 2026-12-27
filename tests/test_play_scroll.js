@@ -49,6 +49,7 @@ const enregistres = [];
 const docHandlers = {}, winHandlers = {};
 const sandbox = {
   console,
+  T: (texte) => texte, // assets/lang.js : le français reste tel quel
   performance: { now: () => nowMs },
   navigator: {},
   requestAnimationFrame: fn => { rafQueue.push(fn); return rafQueue.length; },

@@ -175,11 +175,10 @@ avecSite('Mode Répétition navigateur', Number(process.env.CHORDCOMMIT_PORT || 
   await capture('etiquettes');
   const avecNotes = await rang('dorment');
   await page.goto(base + '/profile');
-  await Promise.all([ // attendre la réponse : la page suivante lit le réglage
-    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/profile')),
+  await Promise.all([ // attendre la page rechargée : la suivante lit le réglage
+    page.waitForEvent('load'),
     page.locator('[name=play_annotation_style][value=inline]').evaluate((e) => { e.checked = true; e.form.requestSubmit(); }),
   ]);
-  await page.waitForLoadState('load');
   await page.goto(url);
   verifier('texte dans la ligne : les paroles s’écartent', [await rang('dorment') !== avecNotes, await page.locator('.an-stem').count()], [true, 0]);
   await page.click('#menu-btn');

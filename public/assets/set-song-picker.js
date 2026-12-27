@@ -61,13 +61,13 @@
     var input = document.createElement('input');
     input.type = 'search';
     input.className = 'song-picker-input';
-    input.placeholder = 'Rechercher un titre ou un auteur…';
+    input.placeholder = T('Rechercher un titre ou un auteur…');
     input.autocomplete = 'off';
     input.setAttribute('role', 'combobox');
     input.setAttribute('aria-autocomplete', 'list');
     input.setAttribute('aria-expanded', 'false');
     input.setAttribute('aria-controls', 'song-picker-results');
-    input.setAttribute('aria-label', 'Morceau — rechercher un titre ou un auteur');
+    input.setAttribute('aria-label', T('Morceau — rechercher un titre ou un auteur'));
     wrap.insertBefore(input, select);
 
     var results = document.createElement('div');
@@ -114,7 +114,7 @@
       selected = item;
       select.value = item.value;
       input.value = item.label;
-      status.textContent = 'Sélectionné : ' + item.label;
+      status.textContent = T('Sélectionné : %s', item.label);
       setSubmit();
       close();
     }
@@ -125,9 +125,9 @@
       if (!matches.length) {
         var none = document.createElement('div');
         none.className = 'song-picker-none';
-        none.textContent = 'Aucun morceau ne contient « ' + input.value.trim() + ' ».';
+        none.textContent = T('Aucun morceau ne contient « %s ».', input.value.trim());
         results.appendChild(none);
-        status.textContent = 'Aucun résultat. Modifiez la recherche.';
+        status.textContent = T('Aucun résultat. Modifiez la recherche.');
         active = -1;
       } else {
         matches.forEach(function (item, index) {
@@ -146,7 +146,7 @@
           });
           results.appendChild(row);
         });
-        status.textContent = matches.length + (matches.length > 1 ? ' morceaux proposés.' : ' morceau proposé.');
+        status.textContent = matches.length + ' ' + (matches.length > 1 ? T('morceaux proposés.') : T('morceau proposé.'));
         active = 0;
         markActive();
       }
@@ -192,7 +192,7 @@
             return normalizeText(item.label) === normalizeText(input.value);
           });
           if (exact.length === 1) choose(exact[0]);
-          else status.textContent = 'Choisissez un morceau dans la liste pour pouvoir l’ajouter.';
+          else status.textContent = T('Choisissez un morceau dans la liste pour pouvoir l’ajouter.');
         }
       }, 120);
     });
@@ -202,7 +202,7 @@
     form.addEventListener('submit', function (event) {
       if (!selected || !select.value) {
         event.preventDefault();
-        status.textContent = 'Choisissez un morceau dans la liste pour pouvoir l’ajouter.';
+        status.textContent = T('Choisissez un morceau dans la liste pour pouvoir l’ajouter.');
         input.focus();
         render();
       }

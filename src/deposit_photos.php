@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/i18n.php';
 
 // Dépôt par photo : contrôle des pages reçues et assemblage en un seul PDF,
 // relu, téléchargé et publié ensuite comme n'importe quel PDF déposé.
@@ -33,24 +34,24 @@ function photo_limits(): array
 function photos_read(mixed $files): array
 {
     if (!is_array($files) || !is_array($files['tmp_name'] ?? null) || $files['tmp_name'] === []) {
-        return [[], 'Aucune photo reçue : ajoutez au moins une page.'];
+        return [[], t('Aucune photo reçue : ajoutez au moins une page.')];
     }
     $limits = photo_limits();
     if (count($files['tmp_name']) > $limits['pages']) {
-        return [[], $limits['pages'] . ' pages au plus par partition.'];
+        return [[], $limits['pages'] . ' ' . t('pages au plus par partition.')];
     }
     if (array_sum(array_map('intval', $files['size'])) > $limits['total_bytes']) {
-        return [[], 'Photos trop lourdes : retirez une page ou déposez la partition en plusieurs fois.'];
+        return [[], t('Photos trop lourdes : retirez une page ou déposez la partition en plusieurs fois.')];
     }
     $photos = [];
     foreach (array_values($files['tmp_name']) as $i => $tmp) {
-        $page = 'Page ' . ($i + 1) . ' : ';
+        $page = t('Page %s :', ($i + 1)) . ' ';
         if (array_values($files['error'])[$i] !== UPLOAD_ERR_OK || !is_uploaded_file((string)$tmp)) {
-            return [[], $page . 'photo trop lourde ou envoi interrompu.'];
+            return [[], $page . t('photo trop lourde ou envoi interrompu.')];
         }
         $photo = photo_check((string)file_get_contents($tmp));
         if ($photo === null) {
-            return [[], $page . 'cette photo n’est pas lisible. Reprenez-la.'];
+            return [[], $page . t('cette photo n’est pas lisible. Reprenez-la.')];
         }
         $photos[] = $photo;
     }
@@ -149,37 +150,35 @@ function photos_filename(string $title): string
 function photo_deposit_html(array $user): string
 {
     $limits = photo_limits();
-    return '<p class="hors-app"><a href="/deposits">← Dépôts</a></p><h1>Photographier une partition</h1>'
-        . '<noscript><p class="note">Cet écran a besoin de JavaScript. '
-        . '<a href="/deposits/new">Déposer un PDF ou un DOCX</a></p></noscript>'
+    return '<p class="hors-app"><a href="/deposits">' . t('← Dépôts') . '</a></p><h1>' . t('Photographier une partition') . '</h1>'
+        . '<noscript><p class="note">' . t('Cet écran a besoin de JavaScript.') . ' '
+        . '<a href="/deposits/new">' . t('Déposer un PDF ou un DOCX') . '</a></p></noscript>'
         . '<form id="photo-form" data-account="' . e(offline_account_key($user)) . '"'
         . ' data-pages="' . $limits['pages'] . '" data-page-bytes="' . $limits['page_bytes'] . '"'
         . ' data-total-bytes="' . $limits['total_bytes'] . '">' . csrf_field()
-        . '<p class="muted">Une photo par page, feuille à plat et bien éclairée. '
-        . $limits['pages'] . ' pages au plus.</p>'
+        . '<p class="muted">' . t('Une photo par page, feuille à plat et bien éclairée. %s pages au plus.', $limits['pages']) . '</p>'
         . '<ol class="photo-pages" id="photo-pages"></ol>'
         . '<p class="actions photo-choix">'
-        . '<label class="button primary photo-pick"><span class="app-only">' . app_icon('photo') . '</span><span id="photo-camera-label">Prendre une photo</span>'
+        . '<label class="button primary photo-pick"><span class="app-only">' . app_icon('photo') . '</span><span id="photo-camera-label">' . t('Prendre une photo') . '</span>'
         . '<input type="file" id="photo-camera" accept="image/*" capture="environment"></label>'
-        . '<label class="button photo-pick"><span class="app-only">' . app_icon('images') . '</span><span>Choisir dans mes photos</span>'
+        . '<label class="button photo-pick"><span class="app-only">' . app_icon('images') . '</span><span>' . t('Choisir dans mes photos') . '</span>'
         . '<input type="file" id="photo-gallery" accept="image/*" multiple></label></p>'
         . '<p id="photo-status" class="photo-status" role="status" aria-live="polite"></p>'
         . '<div class="form-grid">' . deposit_common_fields() . '</div>' . deposit_visibility_field()
-        . '<div class="pied"><button class="primary" id="photo-send" disabled>Déposer</button></div></form>'
+        . '<div class="pied"><button class="primary" id="photo-send" disabled>' . t('Déposer') . '</button></div></form>'
         . '<dialog class="variant-dialog photo-dialog" id="photo-dialog" aria-labelledby="photo-dialog-title">'
-        . '<h3 id="photo-dialog-title">Cadrer la page</h3>'
-        . '<p class="muted">Placez les quatre coins sur ceux de la feuille.</p>'
-        . '<div class="photo-crop" id="photo-crop"><canvas role="img" aria-label="Photo à cadrer"></canvas>'
+        . '<h3 id="photo-dialog-title">' . t('Cadrer la page') . '</h3>'
+        . '<p class="muted">' . t('Placez les quatre coins sur ceux de la feuille.') . '</p>'
+        . '<div class="photo-crop" id="photo-crop"><canvas role="img" aria-label="' . t('Photo à cadrer') . '"></canvas>'
         . '<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon/></svg>'
-        . implode('', array_map(fn($n) => '<button type="button" class="photo-corner" aria-label="Coin '
-            . $n . ' : glisser, ou flèches du clavier"></button>',
-            ['haut gauche', 'haut droit', 'bas droit', 'bas gauche']))
+        . implode('', array_map(fn($n) => '<button type="button" class="photo-corner" aria-label="' . t('Coin %s : glisser, ou flèches du clavier', $n) . '"></button>',
+            [t('haut gauche'), t('haut droit'), t('bas droit'), t('bas gauche')]))
         . '<canvas class="photo-loupe" id="photo-loupe" width="390" height="390" hidden aria-hidden="true"></canvas>'
-        . '</div><p class="actions"><button type="button" id="photo-detect">Détecter les coins</button>'
-        . '<button type="button" id="photo-rotate">Tourner</button>'
-        . '<button type="button" id="photo-full">Photo entière</button></p>'
+        . '</div><p class="actions"><button type="button" id="photo-detect">' . t('Détecter les coins') . '</button>'
+        . '<button type="button" id="photo-rotate">' . t('Tourner') . '</button>'
+        . '<button type="button" id="photo-full">' . t('Photo entière') . '</button></p>'
         . '<p class="photo-crop-status" id="photo-crop-status" role="status"></p>'
-        . '<div class="variant-dialog-actions"><button type="button" id="photo-cancel">Annuler</button>'
-        . '<button type="button" class="primary" id="photo-ok">Valider la page</button></div></dialog>'
-        . '<script src="/assets/deposit-photo.js?v=79" defer></script>';
+        . '<div class="variant-dialog-actions"><button type="button" id="photo-cancel">' . t('Annuler') . '</button>'
+        . '<button type="button" class="primary" id="photo-ok">' . t('Valider la page') . '</button></div></dialog>'
+        . '<script src="/assets/deposit-photo.js?v=80" defer></script>';
 }

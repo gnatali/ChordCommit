@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/i18n.php';
 require_once __DIR__ . '/editor.php'; // editor_valid_chord()
 
 /** Doigté écrit entre parenthèses : 6 cordes de guitare ou 4 de ukulélé. */
@@ -23,12 +24,12 @@ function analyse_pdf(string $data, string $title = '', string $author = ''): arr
     $count = count($read['glyphs']);
     if ($count < 10) {
         throw new SheetUnreadable($read['unknown'] > 20
-            ? 'Les polices de ce PDF ne permettent pas de retrouver le texte.'
-            : 'Ce PDF ne contient pas de texte : c’est sans doute un scan ou une photo.');
+            ? t('Les polices de ce PDF ne permettent pas de retrouver le texte.')
+            : t('Ce PDF ne contient pas de texte : c’est sans doute un scan ou une photo.'));
     }
     $notes = [];
     if ($read['unknown'] > 0.02 * $count) {
-        $notes[] = "{$read['unknown']} caractères de ce PDF n’ont pas pu être lus : comparez avec l’original.";
+        $notes[] = t('%s caractères de ce PDF n’ont pas pu être lus : comparez avec l’original.', $read['unknown']);
     }
     return sheet_analyse_lines(sheet_lines($read['glyphs'], $notes), $title, $author, $notes);
 }
@@ -43,10 +44,9 @@ function analyse_docx(string $data, string $title = '', string $author = ''): ar
     if ($unknown !== []) {
         $found = sheet_guess_space($reader);
         $space = $found ?? $space;
-        $notes[] = 'Police' . (count($unknown) > 1 ? 's' : '') . ' sans table de largeurs ('
-            . implode(', ', array_slice($unknown, 0, 4)) . ') : '
-            . ($found !== null ? 'la position des accords est calculée d’après l’ensemble du morceau.'
-                : 'la position des accords est approximative, comparez avec l’original.');
+        $notes[] = t('Police%s sans table de largeurs (%s) :', (count($unknown) > 1 ? 's' : ''), implode(', ', array_slice($unknown, 0, 4))) . ' '
+            . ($found !== null ? t('la position des accords est calculée d’après l’ensemble du morceau.')
+                : t('la position des accords est approximative, comparez avec l’original.'));
     }
     // Positions estimées : à une lettre près, on retient le début du mot.
     $snap = $unknown === [] ? 0.1 : 0.6;
@@ -54,7 +54,7 @@ function analyse_docx(string $data, string $title = '', string $author = ''): ar
         array_map(fn($line) => sheet_line_words($line) + ['snap' => $snap], $reader->lines($space)),
         fn($line) => $line['words'] !== []));
     if ($lines === []) {
-        throw new SheetUnreadable('Ce document ne contient pas de texte : c’est sans doute une image.');
+        throw new SheetUnreadable(t('Ce document ne contient pas de texte : c’est sans doute une image.'));
     }
     return sheet_analyse_lines($lines, $title, $author, $notes);
 }
@@ -63,7 +63,7 @@ function analyse_docx(string $data, string $title = '', string $author = ''): ar
 function analyse_text(string $text, string $title = '', string $author = ''): array
 {
     if (!mb_check_encoding($text, 'UTF-8') || mb_strlen($text) > 60000) {
-        throw new SheetUnreadable('Ce texte est trop long ou illisible.');
+        throw new SheetUnreadable(t('Ce texte est trop long ou illisible.'));
     }
     $lines = [];
     $blank = false;
@@ -87,7 +87,7 @@ function analyse_text(string $text, string $title = '', string $author = ''): ar
         }
     }
     if ($lines === []) {
-        throw new SheetUnreadable('Collez d’abord le texte d’une partition.');
+        throw new SheetUnreadable(t('Collez d’abord le texte d’une partition.'));
     }
     return sheet_analyse_lines($lines, $title, $author);
 }
@@ -149,7 +149,7 @@ function sheet_lines(array $glyphs, array &$notes): array
         $pageLines = sheet_page_lines($pageGlyphs);
         $gutter = sheet_gutter($pageLines);
         if ($gutter !== null) {
-            $notes[] = 'Page ' . ($page + 1) . ' lue en deux colonnes : vérifiez l’ordre des parties.';
+            $notes[] = t('Page %s lue en deux colonnes : vérifiez l’ordre des parties.', ($page + 1));
             $first = $second = [];
             foreach ($pageLines as $line) {
                 $left = array_filter($line['glyphs'], fn($g) => $g['x'] < $gutter);
@@ -500,7 +500,7 @@ function sheet_merge(array $tokens, array $line, array &$notes): string
             if (preg_match('/\d|bis|ter|^N/i', $token['text'])) {
                 $tail[] = $token['text']; // répétition ou « N.C. » : gardé en fin de ligne
             } else {
-                $notes[] = 'Barres ou tirets écrits au-dessus des paroles : non repris.';
+                $notes[] = t('Barres ou tirets écrits au-dessus des paroles : non repris.');
             }
             continue;
         }
@@ -524,7 +524,7 @@ function sheet_merge(array $tokens, array $line, array &$notes): string
         if ($previous !== null && $previous['word'] === $i && $previous['char'] === 0 && $j > 0
             && $token['x'] - $previous['end'] < 0.65 * $size) {
             $j = 0;
-            $notes[] = "Accords serrés posés ensemble devant « {$words[$i]['text']} » : "
+            $notes[] = t('Accords serrés posés ensemble devant « %s » :', $words[$i]['text']) . ' '
                 . "{$previous['chord']} {$token['chord']}.";
         }
         $placed[$i][$j][] = '[' . $token['chord'] . ']';
@@ -619,7 +619,7 @@ function sheet_analyse_lines(array $lines, string $title, string $author, array 
     }
     if (count(array_unique($capos, SORT_REGULAR)) > 1) {
         $meta['capo'] = null;
-        $notes[] = 'Plusieurs positions de capo sont indiquées : le champ est laissé vide.';
+        $notes[] = t('Plusieurs positions de capo sont indiquées : le champ est laissé vide.');
     }
     sort($sizes);
     $body = $sizes === [] ? 12.0 : $sizes[intdiv(count($sizes), 2)];
@@ -682,21 +682,20 @@ function sheet_analyse_lines(array $lines, string $title, string $author, array 
             && !in_array(null, array_column($line['tokens'], 'chord'), true)
             && isset($items[$i + 2]) && $items[$i + 2]['tokens'] === null && $items[$i + 2]['section'] === null
             && !$items[$i + 2]['tab'] && sheet_is_above($next, $items[$i + 2])) {
-            $notes[] = 'Deux lignes d’accords se suivent avant « ' . mb_strimwidth($items[$i + 2]['text'], 0, 40, '…')
-                . ' » : la première est gardée à part, vérifiez si elle n’est pas repliée.';
+            $notes[] = t('Deux lignes d’accords se suivent avant « %s » : la première est gardée à part, vérifiez si elle n’est pas repliée.', mb_strimwidth($items[$i + 2]['text'], 0, 40, '…'));
         }
         $rows[] = sheet_progression($line['tokens']);
     }
     $lyrics = trim(implode("\n", $rows));
     if (!str_contains($lyrics, '[')) {
-        $notes[] = 'Aucun accord reconnu dans ce fichier.';
+        $notes[] = t('Aucun accord reconnu dans ce fichier.');
     }
     $instrument = sheet_instrument($fingerings, $meta['tuning'] ?? null, $tabs, $named);
     if ($instrument === 'ukulele') {
-        $notes[] = 'Partition reconnue comme écrite pour le ukulélé : vérifiez l’instrument.';
+        $notes[] = t('Partition reconnue comme écrite pour le ukulélé : vérifiez l’instrument.');
     }
     if (count(array_unique(array_map(strlen(...), $fingerings))) > 1) {
-        $notes[] = 'Doigtés de guitare et de ukulélé dans le même fichier : vérifiez l’instrument.';
+        $notes[] = t('Doigtés de guitare et de ukulélé dans le même fichier : vérifiez l’instrument.');
     }
     return [
         'title' => $header['title'], 'author' => $header['author'],
