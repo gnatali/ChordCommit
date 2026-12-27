@@ -20,7 +20,7 @@ données restent chez vous.
 - **Bibliothèque privée** : rien n'est visible sans connexion, le site
   est fermé aux moteurs de recherche (`robots.txt`, `noindex`).
   Recherche titre/auteur, tris (titre, auteur, année, durée) avec
-  ascenseur par lettre, filtres.
+  ascenseur par lettre, filtres (dont les partitions sans texte).
 - **Partitions publiques ou privées** par musicien : chacun voit les
   partitions du groupe plus les siennes ; l'administrateur voit tout.
 - **Corbeille** : une partition supprimée par son propriétaire ou
