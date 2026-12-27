@@ -3,6 +3,25 @@ declare(strict_types=1);
 
 // Variantes de jeu : catalogue et choix des membres.
 
+/**
+ * Classe à ajouter sur un fond de la couleur d'une variante : « fond-clair »
+ * (texte noir) quand le noir y contraste mieux que le blanc, au sens des WCAG.
+ * Le contraste atteint ainsi au moins 4,5 quelle que soit la couleur.
+ * Même calcul en JavaScript dans l'aperçu de src/routes/admin.php.
+ */
+function variant_text_class(?string $color): string
+{
+    if (!preg_match('/^#[0-9a-f]{6}$/i', (string)$color)) {
+        return '';
+    }
+    [$r, $g, $b] = array_map(static function (string $hex): float {
+        $c = hexdec($hex) / 255;
+        return $c <= 0.04045 ? $c / 12.92 : (($c + 0.055) / 1.055) ** 2.4;
+    }, str_split(substr($color, 1), 2));
+    // 0,179 : luminance où le noir et le blanc contrastent autant.
+    return 0.2126 * $r + 0.7152 * $g + 0.0722 * $b > 0.179 ? ' fond-clair' : '';
+}
+
 /** Tri alphabétique des variantes : accents et casse ignorés. */
 function sort_variants_alpha(array $variants): array
 {
@@ -96,7 +115,7 @@ function variant_fields(int $memberId): string
     foreach (variant_catalogue() as $o) {
         $html .= '<label class="check"><input type="checkbox" name="variants[]" value="'
                . (int)$o['id'] . '"' . (in_array((int)$o['id'], $checked, true) ? ' checked' : '')
-               . '> <span class="badge" style="background:' . e($o['color'] ?: '#444') . '">'
+               . '> <span class="badge' . variant_text_class($o['color']) . '" style="background:' . e($o['color'] ?: '#444') . '">'
                . e($o['label']) . '</span></label>';
     }
     return $html . '</fieldset>';

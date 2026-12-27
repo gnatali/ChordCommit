@@ -84,7 +84,7 @@ if ($path === '/admin' && $method === 'GET') {
         $st->execute([$opt['id'], $opt['id'], $opt['id']]);
         $used = (int)$st->fetch()['c'];
         $color = e($opt['color'] ?: '#444');
-        $variantBubbles .= '<span class="variant-bubble" data-variant-label="' . e($opt['label'])
+        $variantBubbles .= '<span class="variant-bubble' . variant_text_class($opt['color']) . '" data-variant-label="' . e($opt['label'])
             . '" data-variant-usages="' . $used . '" style="background:' . $color . '">'
             . '<button type="button" class="variant-bubble-name" data-variant-edit'
             . ' data-variant-id="' . (int)$opt['id'] . '" data-variant-label="' . e($opt['label'])
@@ -131,7 +131,12 @@ if ($path === '/admin' && $method === 'GET') {
         . 'label=document.getElementById("variant-edit-label"),color=document.getElementById("variant-edit-color"),'
         . 'preview=document.getElementById("variant-edit-preview"),previewName=document.getElementById("variant-edit-preview-name"),'
         . 'previewUsages=document.getElementById("variant-edit-preview-usages");'
+        // Même calcul que variant_text_class().
+        . 'function clair(hex){var l=[1,3,5].map(function(i){var c=parseInt(hex.substr(i,2),16)/255;'
+        . 'return c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4);});'
+        . 'return 0.2126*l[0]+0.7152*l[1]+0.0722*l[2]>0.179;}'
         . 'function refresh(){preview.style.background=color.value;'
+        . 'preview.classList.toggle("fond-clair",clair(color.value));'
         . 'previewName.textContent=label.value.trim()||"Sans nom";}'
         . 'document.querySelectorAll("[data-variant-edit]").forEach(function(b){'
         . 'b.addEventListener("click",function(){'
