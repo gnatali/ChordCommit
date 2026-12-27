@@ -80,6 +80,8 @@ avecSite('Capo et notes navigateur', Number(process.env.CHORDCOMMIT_PORT || 8821
   await page.locator('.my-note', { hasText: 'Arpège' }).click();
   await page.click('#note-move');
   await ligne('Les barques').click();
+  // Ces deux conditions sont déjà vraies avant le déplacement : attendre aussi la note à sa nouvelle place.
+  for (let i = 0; i < 50 && await noteDe('Les barques') === null; i++) await page.waitForTimeout(100);
   await page.waitForFunction(() => !document.querySelector('#note-dialog').open && document.querySelectorAll('.my-note').length === 2);
   verifier('note déplacée', [await noteDe('Les barques'), await noteDe('Le vent')], ['Arpège doux, sans médiator', null]);
   await page.locator('#sheet').evaluate((e) => { e.scrollTop = 120; });
