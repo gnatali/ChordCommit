@@ -45,6 +45,20 @@ function save_play_scroll_mode(int $memberId, string $mode): void
     db()->prepare('UPDATE partitions_members SET play_scroll_mode = ? WHERE id = ?')->execute([$mode, $memberId]);
 }
 
+// Ce que le mode Jouer montre au-dessus des paroles => classes de la page.
+const PLAY_DISPLAYS = ['all' => '', 'no-chords' => ' no-chords', 'no-annotations' => ' no-annotations',
+    'lyrics' => ' no-chords no-annotations'];
+
+function play_display(array $member): string
+{
+    return $member['play_display'] ?? 'all'; // colonne absente avant la migration 026
+}
+
+function save_play_display(int $memberId, string $display): void
+{
+    db()->prepare('UPDATE partitions_members SET play_display = ? WHERE id = ?')->execute([$display, $memberId]);
+}
+
 /** Curseur de taille, commun au mode Jouer et à Mon profil. */
 function play_text_size_range(int $size, string $attributes): string
 {

@@ -1300,27 +1300,42 @@ function chords_box_html(string $lyrics, ?string $songUuid = null,
     return $html;
 }
 
-/** Rend les paroles : [Accord]mot -> accord au-dessus du mot, sections en rouge. */
-function render_lyrics(string $lyrics): string
+/** Ligne d'accords sans paroles : uniquement [Accords], barres, marques de répétition et espaces. */
+function is_chord_line(string $line): bool
 {
+    return str_contains($line, '[')
+        && preg_match('/^[\s\|\:\/xX×%\-–—\.\(\)0-9]*$/u', preg_replace('/\[[^\]]+\]/', '', $line)) === 1;
+}
+
+/**
+ * Rend les paroles : [Accord]mot -> accord au-dessus du mot, sections en rouge.
+ * $annotations, pour une ligne seule : HTML à placer au-dessus de l'accord, par
+ * position (rang du caractère sans accords ni espaces, ou rang de l'accord dans
+ * une ligne sans paroles). null : la page n'a pas besoin des positions.
+ */
+function render_lyrics(string $lyrics, ?array $annotations = null): string
+{
+    // Attribut d'un endroit de la ligne, et annotations posées de $from à $to exclu.
+    $at = fn(int $pos): string => $annotations === null ? '' : ' data-at="' . $pos . '"';
+    $on = fn(int $from, int $to): string => implode('', array_filter($annotations ?? [],
+        fn(int $pos): bool => $pos >= $from && $pos < $to, ARRAY_FILTER_USE_KEY));
     $html = '';
     foreach (preg_split('/\r?\n/', $lyrics) as $line) {
         $clean = lyrics_section_title($line);
         if ($clean !== null) {
-            $html .= '<div class="section">' . e($clean) . '</div>';
+            $html .= '<div class="section"' . $at(0) . '>' . $on(0, PHP_INT_MAX) . e($clean) . '</div>';
             continue;
         }
-        // Ligne d'accords sans paroles : uniquement [Accords], barres |,
-        // marques de répétition et espaces. Chaque accord reste visible,
-        // aéré, barres à leur place (défaut Shallow : Intro écrasée).
-        $withoutChords = preg_replace('/\[[^\]]+\]/', '', $line);
-        if (str_contains($line, '[')
-            && preg_match('/^[\s\|\:\/xX×%\-–—\.\(\)0-9]*$/u', $withoutChords)) {
+        // Ligne d'accords sans paroles : chaque accord reste visible, aéré,
+        // barres à leur place (défaut Shallow : Intro écrasée).
+        $pos = 0;
+        if (is_chord_line($line)) {
             $html .= '<div class="line chord-line">';
             $tokens = preg_split('/(\[[^\]]+\])/', trim($line), -1, PREG_SPLIT_DELIM_CAPTURE);
             foreach ($tokens as $tok) {
                 if (preg_match('/^\[([^\]]+)\]$/', $tok, $m)) {
-                    $html .= '<span class="chord-only">' . e($m[1]) . '</span>';
+                    $html .= '<span class="chord-only"' . $at($pos) . '>' . $on($pos, $pos + 1) . e($m[1]) . '</span>';
+                    $pos++;
                 } elseif (trim($tok) !== '') {
                     $html .= '<span class="bar">' . e(trim($tok)) . '</span>';
                 }
@@ -1346,13 +1361,15 @@ function render_lyrics(string $lyrics): string
                     $html .= ' ';
                     continue;
                 }
-                $html .= '<span class="w"><span class="ch">'
+                $next = $pos + mb_strlen($w);
+                $html .= '<span class="w"' . $at($pos) . '>' . $on($pos, $next) . '<span class="ch">'
                        . e(implode(' ', $pending)) . '</span>' . e($w) . '</span>';
                 $pending = [];
+                $pos = $next;
             }
         }
         if ($pending !== []) {
-            $html .= '<span class="w"><span class="ch">' . e(implode(' ', $pending)) . '</span>&nbsp;</span>';
+            $html .= '<span class="w"' . $at($pos) . '>' . $on($pos, PHP_INT_MAX) . '<span class="ch">' . e(implode(' ', $pending)) . '</span>&nbsp;</span>';
         }
         $html .= '</div>';
     }

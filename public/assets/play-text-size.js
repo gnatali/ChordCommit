@@ -18,8 +18,9 @@
   // ---------- Affichage ----------
   // Sans les demi-hauteurs vides du début et de la fin, qui ne grandissent pas.
   function textHeight() {
-    var last = sheet.lastElementChild;
-    return last ? last.getBoundingClientRect().bottom - sheet.firstElementChild.getBoundingClientRect().top : 0;
+    // Accords ou annotations masqués : la première ligne peut ne pas être affichée.
+    var lines = Array.prototype.filter.call(sheet.children, function (l) { return l.getClientRects().length; });
+    return lines.length ? lines[lines.length - 1].getBoundingClientRect().bottom - lines[0].getBoundingClientRect().top : 0;
   }
   // Un texte agrandi est plus haut : play.js défile d'autant plus vite, pour
   // que le morceau dure autant qu'à la taille normale.

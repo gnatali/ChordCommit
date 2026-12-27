@@ -454,6 +454,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})$#', $path, $m) && $method === 'GET') {
         . ($song['tempo'] ? '<span class="badge">' . (int)$song['tempo'] . ' bpm</span> ' : '')
         . ($group['duration_seconds'] !== null ? '<span class="badge">Durée ' . fmt_duration((int)$group['duration_seconds']) . '</span>' : '') . '</p>'
         . '<p class="actions hors-app"><a class="button primary" href="/songs/' . e($song['uuid']) . '/play">Jouer (plein écran)</a> '
+        . (empty($user['impersonating']) ? '<a class="button" href="/songs/' . e($song['uuid']) . '/play#repeter">✎ Répéter</a> ' : '')
         . '<a class="button" href="' . e($pdfUrl) . '">Export PDF</a>'
         . ($canToggle
             ? ' <a class="button" href="/songs/' . e($song['uuid']) . '/edit">Éditer</a>'
@@ -612,7 +613,9 @@ if (preg_match('#^/songs/([0-9a-f-]{36})$#', $path, $m) && $method === 'GET') {
         . 'if(b&&m.selectedIndex>=0)b.textContent="Définir la variante de "+m.options[m.selectedIndex].text;}'
         . 'if(m){m.addEventListener("change",maj);maj();}})();</script>'
         . '</div></section></div>'
-        . '<div class="pied app-only"><a class="button primary" href="/songs/' . e($song['uuid']) . '/play">'
+        . '<div class="pied app-only">'
+        . (empty($user['impersonating']) ? '<a class="button" href="/songs/' . e($song['uuid']) . '/play#repeter">' . app_icon('crayon') . 'Répéter</a>' : '')
+        . '<a class="button primary" href="/songs/' . e($song['uuid']) . '/play">'
         . app_icon('joue') . 'Jouer</a></div>';
     $url = '/songs/' . $song['uuid'];
     layout($song['title'], $body, $user, ['retour' => '/songs', 'actions' =>
