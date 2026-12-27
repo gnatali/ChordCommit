@@ -116,6 +116,17 @@ if ($path === '/profile/play-scroll-mode' && $method === 'POST') {
     json_out(['mode' => $mode, 'time' => time()]);
 }
 
+if ($path === '/profile/play-display' && $method === 'POST') {
+    $user = require_login();
+    csrf_check();
+    $display = $_POST['display'] ?? null;
+    if (!is_string($display) || !isset(PLAY_DISPLAYS[$display])) {
+        json_out(['error' => 'Affichage inconnu.'], 422);
+    }
+    save_play_display((int)$user['member_id'], $display);
+    json_out(['display' => $display, 'time' => time()]);
+}
+
 if ($path === '/profile/avatar-style' && $method === 'POST') {
     $user = require_login();
     csrf_check();

@@ -54,33 +54,42 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
     $capo = member_capo((int)$member['id'], $song['uuid'], $itemId, $instrument) ?? $bandCapo;
     $shift = $sounding - $capo;
     $lyrics = transpose_lyrics($song['lyrics'] ?? '', $shift, $song['song_key']);
-    // Notes du musicien : jamais montrées à un administrateur « en tant que ».
-    $notes = empty($user['impersonating']) ? member_notes((int)$member['id'], $song['uuid']) : [];
+    // Annotations privées : jamais montrées à un administrateur « en tant que ».
+    $canAnnotate = empty($user['impersonating']);
+    $annotated = visible_annotations((int)$member['id'], $song['uuid'], $canAnnotate);
+    $display = play_display($member);
     $textSize = (int)($member['play_text_size'] ?? 100);
     echo '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">'
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . e($song['title']) . ' — Jouer</title>'
-       . '<link rel="stylesheet" href="/assets/style.css?v=77">'
-       . '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"></head><body class="play">'
+       . '<link rel="stylesheet" href="/assets/style.css?v=78">'
+       . '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"></head><body class="play' . PLAY_DISPLAYS[$display] . '">'
        . '<header class="play-head"><div class="play-title"><strong>' . e($song['title']) . '</strong> '
        . '<span class="muted">' . e($song['author'] ?? '') . '</span></div>'
        . '<div class="play-badges">'
        . ($song['song_key'] ? '<span class="badge">' . e(transpose_chord($song['song_key'], $shift, $song['song_key'])) . '</span>' : '')
        . instrument_button_html($song, $itemId, $sounding, $writtenCapo, (int)$member['id'], $instrument)
        . capo_button_html($song, $itemId, $sounding, $bandCapo, $capo, $instrument)
-       . '<span class="badge tempo-badge">' . $tempo . ' bpm</span>'
-       . (empty($user['impersonating']) ? notes_button_html($song) : '') . '</div>'
+       . '<span class="badge tempo-badge">' . $tempo . ' bpm</span></div>'
+       // Sur téléphone, « Afficher » ouvre la rangée des deux options ; ailleurs, elles restent visibles.
+       . '<button id="display-btn" class="badge" type="button" aria-expanded="false" aria-controls="play-display">Afficher <span aria-hidden="true">▾</span></button>'
+       . '<div id="play-display" role="group" aria-label="Afficher" data-display="' . e($display) . '">'
+       . '<button id="show-chords" type="button" aria-pressed="' . ($display === 'all' || $display === 'no-annotations' ? 'true' : 'false') . '">Accords</button>'
+       . '<button id="show-annotations" type="button" aria-pressed="' . ($display === 'all' || $display === 'no-chords' ? 'true' : 'false') . '">Annotations</button></div>'
+       . ($canAnnotate ? '<button id="rehearse-btn" type="button" aria-label="Mode Répétition" title="Mode Répétition : annoter la partition">✎<span> Répéter</span></button>'
+            . '<button id="rehearse-end" class="primary" type="button">▶ Jouer</button>' : '')
        . '<button id="fs-btn" class="play-icon-btn" type="button" aria-label="Plein écran, masquer les contrôles" title="Plein écran">⛶</button>'
        . '<a class="button play-icon-btn" href="' . e($close) . '" aria-label="Fermer le mode Jouer" title="Fermer">✕</a></header>'
        . (!empty($user['impersonating'])
             ? '<p class="impersonation-banner" role="status">Vous naviguez en tant que '
               . '<strong>' . e($user['display_name']) . '</strong> (admin '
               . e($user['impersonator_name'] ?? '') . ').</p>' : '')
+       . ($canAnnotate ? annotate_tools_html($song) : '')
        . $annotations
        . chords_box_html($lyrics, $song['uuid'], false, false, $shift, instrument: $instrument)
        . '<div id="sheet" class="sheet play-sheet" style="--text-size:' . $textSize / 100 . '" data-duration="' . $duration . '">'
-       . play_sheet_html((string)$song['lyrics'], $shift, $song['song_key'], $notes) . '</div>'
+       . play_sheet_html((string)$song['lyrics'], $shift, $song['song_key'], $annotated, (int)$member['id']) . '</div>'
        . '<div id="metro-dots" aria-hidden="true"><span></span><span></span><span></span><span></span></div>'
        . $setFloat
        . '<button id="float-pause" class="float-pause" type="button" aria-label="Faire défiler tout seul" title="Faire défiler tout seul" aria-pressed="false">▶</button>'
@@ -88,7 +97,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
        . '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>'
        . '<footer class="play-controls" id="play-controls" data-rendered="' . time()
-       . '" data-account="' . e(offline_account_key($user)) . '" data-csrf="' . e(csrf_token()) . '">' . $setBar
+       . '" data-account="' . e(offline_account_key($user)) . '" data-csrf="' . e(csrf_token()) . '"' . ($user['role'] === 'admin' ? ' data-admin' : '') . '>' . $setBar
        . '<div class="play-group">'
        . '<button id="scroll-btn" class="play-icon-btn primary" type="button" aria-label="Faire défiler tout seul" title="Faire défiler tout seul" aria-pressed="false">▶</button>'
        . '<button id="speed-down" class="play-icon-btn by-speed" type="button" aria-label="Vitesse de défilement plus lente" title="Plus lent">−</button>'
@@ -122,11 +131,11 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<button id="tempo-up" class="play-icon-btn" type="button" aria-label="Tempo du métronome plus rapide" title="Tempo +">+</button>'
        . '</div>'
        . '</footer>' . $setList
-       . '<script src="/assets/play-setting.js?v=77"></script>'
-       . '<script src="/assets/play-text-size.js?v=77"></script>'
-       . '<script src="/assets/play-capo.js?v=77"></script>'
-       . '<script src="/assets/play-notes.js?v=77"></script>'
-       . '<script src="/assets/play.js?v=77"></script></body></html>';
+       . '<script src="/assets/play-setting.js?v=78"></script>'
+       . '<script src="/assets/play-text-size.js?v=78"></script>'
+       . '<script src="/assets/play-capo.js?v=78"></script>'
+       . '<script src="/assets/play-annotate.js?v=78"></script>'
+       . '<script src="/assets/play.js?v=78"></script></body></html>';
     exit;
 }
 
@@ -185,27 +194,50 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/capo$#', $path, $m) && $method === 'POS
     redirect($back);
 }
 
-// Note personnelle sur une ligne, ou en haut de la partition.
-if (preg_match('#^/songs/([0-9a-f-]{36})/notes$#', $path, $m) && $method === 'POST') {
+// Annotation : créée (id vide), modifiée, déplacée, ou effacée (texte vide).
+if (preg_match('#^/songs/([0-9a-f-]{36})/play/annotations$#', $path, $m) && $method === 'POST') {
     $user = require_login();
     csrf_check();
     $song = song_or_404($m[1], $user);
     if (!empty($user['impersonating'])) {
-        json_out(['error' => 'Les notes d’un musicien ne sont accessibles qu’à lui.'], 403);
+        json_out(['error' => 'Impossible d’annoter à la place d’un autre membre.'], 403);
+    }
+    $memberId = (int)$user['member_id'];
+    $id = (int)($_POST['id'] ?? 0);
+    $text = is_string($_POST['text'] ?? null) ? trim(str_replace(["\r\n", "\r"], "\n", $_POST['text'])) : '';
+    if (!mb_check_encoding($text, 'UTF-8') || mb_strlen($text) > ANNOTATION_MAX) {
+        json_out(['error' => 'Annotation trop longue : ' . ANNOTATION_MAX . ' caractères au plus.'], 422);
+    }
+    if ($text === '') {
+        if ($id === 0) {
+            json_out(['error' => 'Écrivez un texte.'], 422);
+        }
+        // Déjà effacée, sur un autre appareil par exemple : le résultat voulu est là.
+        if (!delete_annotation($id, $memberId, $song['uuid'], $user['role'] === 'admin')) {
+            $st = db()->prepare('SELECT 1 FROM partitions_annotations WHERE id = ?');
+            $st->execute([$id]);
+            if ($st->fetchColumn()) {
+                json_out(['error' => 'Seul son auteur peut supprimer cette annotation.'], 403);
+            }
+        }
+        json_out(['html' => '']);
+    }
+    $old = $id > 0 ? own_annotation($id, $memberId, $song['uuid']) : null;
+    if ($id > 0 && $old === null) {
+        json_out(['error' => 'Cette annotation n’existe plus. Copiez votre texte, puis rechargez la page.'], 409);
     }
     $key = is_string($_POST['line'] ?? null) ? $_POST['line'] : '';
-    $text = is_string($_POST['note'] ?? null) ? trim(str_replace(["\r\n", "\r"], "\n", $_POST['note'])) : '';
-    if (!mb_check_encoding($text, 'UTF-8') || mb_strlen($text) > NOTE_MAX) {
-        json_out(['error' => 'Note trop longue : ' . NOTE_MAX . ' caractères au plus.'], 422);
+    $lines = array_column(lyrics_line_keys((string)$song['lyrics']), null, 'key') + [ANNOTATION_GENERAL => ['text' => '', 'last' => 0]];
+    // Une annotation à replacer garde son ancien repère tant qu'on ne la déplace pas.
+    $lost = !isset($lines[$key]);
+    if ($lost && ($old === null || $old['line_key'] !== $key)) {
+        json_out(['error' => 'Cette ligne vient d’être modifiée. Copiez votre texte, puis rechargez la page.'], 409);
     }
-    $id = (int)($_POST['id'] ?? 0);
-    $memberId = (int)$user['member_id'];
-    $lines = array_column(lyrics_line_keys((string)$song['lyrics']), 'text', 'key') + [NOTE_GENERAL => ''];
-    // Une note à replacer garde son ancien repère tant qu'on ne la déplace pas.
-    $lost = !isset($lines[$key]) ? member_notes($memberId, $song['uuid'])[$key] ?? null : null;
-    if (!isset($lines[$key]) && ($lost === null || (int)$lost['id'] !== $id)) {
-        json_out(['error' => 'Cette ligne vient d’être modifiée. Copiez votre note, puis rechargez la page.'], 409);
-    }
-    $note = save_member_note($memberId, $song['uuid'], $id, $key, $lines[$key] ?? $lost['line_text'], $text);
-    json_out(['html' => $note === null ? '' : member_note_html($note, $lost !== null), 'line' => $key]);
+    $line = $lines[$key] ?? ['text' => $old['line_text'], 'last' => (int)$old['char_pos']];
+    $saved = in_transaction(function () use ($memberId, $song, $id, $key, $line, $text): array {
+        lock_song($song['uuid']);
+        return save_annotation($memberId, $song['uuid'], $id, $key, $line['text'],
+            max(0, min($line['last'], (int)($_POST['pos'] ?? 0))), $text, ($_POST['shared'] ?? '') === '1');
+    });
+    json_out(['html' => annotation_html($saved, $memberId, $lost)]);
 }

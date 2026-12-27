@@ -45,7 +45,7 @@ avecSite('Instrument navigateur', Number(process.env.CHORDCOMMIT_PORT || 8823), 
   for (const [nom, width, height] of [['petit téléphone', 340, 640], ['téléphone', 390, 844], ['téléphone couché', 844, 390], ['tablette', 820, 1180]]) {
     await page.setViewportSize({ width, height });
     await page.goto(url);
-    verifier(`${nom} : tout tient`, [await dansEcran('#instrument-btn'), await dansEcran('#capo-btn'), await dansEcran('#notes-btn'), await dansEcran('#fs-btn'),
+    verifier(`${nom} : tout tient`, [await dansEcran('#instrument-btn'), await dansEcran('#capo-btn'), await dansEcran('#rehearse-btn'), await dansEcran('#fs-btn'),
       await dansEcran('#scroll-btn'), await sansDebord()], [true, true, true, true, true, true]);
   }
   await page.setViewportSize({ width: 390, height: 844 });

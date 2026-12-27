@@ -108,7 +108,7 @@
     reduceBtn.classList.toggle('on', immersive);
     if (floatSet) {
       floatSet.classList.toggle('on', immersive);
-      document.getElementById('play-status').style.bottom = floatPause.style.bottom;
+      document.getElementById('play-status').style.bottom = immersive && !controlsShown ? '' : (controls.offsetHeight + 12) + 'px';
       floatSet.style.bottom = immersive && controlsShown ? (controls.offsetHeight + 78) + 'px' : '';
     }
   }
@@ -442,7 +442,7 @@
       bindSetList();
       refreshNav();
       refreshFloat();
-      window.dispatchEvent(new Event('play-song-change')); // showMode, showTempo, play-text-size.js
+      window.dispatchEvent(new Event('play-song-change')); // showMode, showTempo, play-text-size.js, play-annotate.js
       say(document.getElementById('set-list-btn').textContent.replace('☰', '').trim()
         + ' · ' + document.querySelector('.play-title strong').textContent);
     }
@@ -476,7 +476,8 @@
     });
     // Mêmes liens dans la barre et dans la liste du set.
     document.addEventListener('click', function (e) {
-      if (!immersive || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      // En répétition aussi, pour y rester au morceau suivant (play-annotate.js).
+      if (!(immersive || document.body.classList.contains('rehearse')) || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       var a = e.target.closest('.play-set a, #set-list li a');
       if (!a) return;
       e.preventDefault();

@@ -918,34 +918,93 @@ button.photo-corner::after { content: ""; position: absolute; inset: 11px; borde
 .play-choice small.capo-easy { background: #274d2c; border-color: #5c9a63; color: #dff5e0; }
 .play-choice form[aria-busy] { opacity: .6; }
 
-/* Notes personnelles en mode Jouer : au-dessus de la ligne, d'une autre couleur
-   que les paroles, les accords et les titres. */
-.my-note { margin: 6px 0 2px; padding: 3px 10px; border-left: 4px solid #1a5fb4; border-radius: 4px; background: #dfeafa;
-  color: #123f7a; font-size: .8em; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
-.my-note span { white-space: pre-wrap; }
-.my-note small { display: block; font-weight: 400; }
-.my-note.lost { border-left-style: dashed; }
-body.notes-hidden .my-note { display: none; }
-button#notes-btn { min-height: 44px; margin: 0; padding: 3px 12px; font-size: 16px; white-space: nowrap; }
-.play-badges button#notes-btn[aria-expanded="true"] { background: #1a5fb4; border-color: #1a5fb4; color: #fff; }
-body.notes-edit #sheet :is([data-line], .my-note) { cursor: pointer; border-radius: 6px; }
-body.notes-edit #sheet [data-line] { outline: 1px dashed #9db6d6; outline-offset: 1px; }
-body.notes-edit #sheet :is([data-line], .my-note):is(:hover, :focus-visible) { outline: 2px solid #1a5fb4; }
-#notes-bar { position: fixed; z-index: 26; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-  justify-content: flex-end; padding: 10px 12px; background: #1d2026; border-top: 2px solid #1a5fb4; }
-#notes-bar[hidden] { display: none; }
-#notes-bar p { flex: 1 1 260px; margin: 0; }
-#notes-bar button { margin: 0; min-height: 44px; }
-#note-dialog textarea { width: 100%; font-size: 18px; }
-#note-dialog #note-line { overflow-wrap: anywhere; }
-#note-dialog .variant-dialog-actions { flex-wrap: wrap; }
-#note-dialog .variant-dialog-actions button { margin: 0; min-height: 44px; }
-@media (max-width: 560px) {
-  /* Titre sur toute la largeur, puis tonalité, capo et notes dessous. */
+/* Annotations (mode Répétition) : au-dessus de l'accord, dans la ligne, qu'elles
+   écartent au besoin. Bleu : à moi seul. Violet : partagée. */
+.an { display: block; box-sizing: border-box; width: max-content; max-width: min(14em, 78vw); margin: 4px 8px 2px 0; padding: 2px 7px;
+  border: 1px solid #1a5fb4; border-radius: 6px; background: #dfeafa; color: #123f7a; font-size: calc(16px * var(--text-size, 1));
+  font-weight: 700; line-height: 1.2; text-align: left; overflow-wrap: anywhere; }
+.an-text { white-space: pre-wrap; }
+.an small { display: block; font-weight: 400; }
+.an.shared { border-color: #7a4bb8; background: #efe5fa; color: #4c2383; }
+.an.lost { border-style: dashed; }
+.an-who { display: inline-block; margin-right: 5px; padding: 0 6px; border-radius: 9px; background: #7a4bb8; color: #fff; font-size: .85em; }
+.an-top { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.an-top .an { margin: 0; max-width: 100%; }
+/* Les accords restent alignés entre eux. */
+.sheet .chord-line:has(.an) { align-items: flex-end; }
+/* Options du mode Jouer, sans effet en répétition. */
+body.no-annotations:not(.rehearse) :is(.an, .an-top) { display: none; }
+body.no-chords:not(.rehearse) :is(#sheet .ch, details.chords-box, .chord-line:not(:has(.an)), .chord-line .bar, .chord-only:not(:has(.an))),
+body.no-chords.no-annotations:not(.rehearse) .chord-line { display: none; }
+/* Accord masqué, mais son annotation reste. */
+body.no-chords:not(.rehearse) .play-sheet .chord-only { font-size: 0; }
+#display-btn { display: none; min-height: 44px; margin: 0 0 0 auto; padding: 3px 12px; font-size: 16px; font-weight: 700; white-space: nowrap;
+  background: #f7f3e8; color: #1a1a1a; border-color: #f7f3e8; }
+#display-btn[aria-expanded="true"] { background: #8a5a00; border-color: #c98a12; color: #fff; }
+#play-display { display: flex; gap: 6px; }
+#play-display button { min-height: 44px; margin: 0; padding: 3px 14px; border: 1px solid #6a7284; border-radius: 999px; background: none;
+  color: #c9cfda; font-size: 16px; white-space: nowrap; }
+#play-display button::before { content: "○ " / ""; }
+#play-display button[aria-pressed="true"] { background: #f7f3e8; border-color: #f7f3e8; color: #1a1a1a; font-weight: 700; }
+#play-display button[aria-pressed="true"]::before { content: "✓ " / ""; }
+button:is(#rehearse-btn, #rehearse-end) { flex: 0 0 auto; min-height: 44px; margin: 0; padding: 0 14px; border-radius: 10px; font-size: 16px; white-space: nowrap; }
+/* Mode Répétition */
+body.rehearse :is(#display-btn, #play-display, #fs-btn, #rehearse-btn), body:not(.rehearse) #rehearse-end { display: none; }
+body.rehearse .play-head { background: #16345c; }
+body.rehearse .play-title .muted { color: #c5d3e8; }
+#annotate-bar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: #1f4478; color: #fff; font-size: 15px; }
+#annotate-bar[hidden], #annotate-bar [hidden] { display: none; }
+#annotate-bar p { flex: 1; margin: 0; }
+#annotate-bar button { min-height: 44px; margin: 0; font-size: 15px; white-space: nowrap; }
+body.rehearse #sheet :is([data-at], .an) { cursor: pointer; border-radius: 4px; }
+body.rehearse #sheet .w { background: linear-gradient(#9db6d6, #9db6d6) 0 100% / 100% 1px no-repeat; }
+body.rehearse #sheet :is([data-at], .an):focus-visible { outline: 3px solid #1a5fb4; outline-offset: 1px; }
+body.rehearse #sheet .an-target { background: #bcd3f3; outline: 2px solid #1a5fb4; }
+@media (hover: hover) { body.rehearse #sheet [data-at]:not(:has(.an:hover)):hover { background: #d5e3f7; } }
+/* En haut de l'écran, pour rester visible au-dessus du clavier du téléphone. */
+#an-dialog { width: min(94vw, 460px); margin-top: 9vh; padding: 18px; }
+#an-dialog h3 { margin-bottom: 6px; }
+#an-where { margin: 0 0 12px; font-size: 16px; color: #c9cfda; overflow-wrap: anywhere; }
+#an-where b { padding: 0 4px; border-radius: 4px; background: #ffd479; color: #1a1a1a; }
+#an-read { margin: 0; font-size: 19px; font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere; }
+#an-dialog textarea { width: 100%; margin: 0; font-size: 18px; }
+#an-dialog fieldset { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0 0; padding: 0; border: 0; }
+#an-dialog legend { margin-bottom: 6px; padding: 0; color: #c9cfda; }
+#an-dialog fieldset label { display: flex; align-items: center; gap: 8px; min-height: 48px; margin: 0; padding: 4px 12px; border: 1px solid #4a5060;
+  border-radius: 10px; color: #f2f2f2; cursor: pointer; }
+#an-dialog fieldset label:has(:checked) { border-color: #ffd479; box-shadow: inset 0 0 0 1px #ffd479; }
+#an-dialog input[type="radio"] { flex: none; width: 20px; height: 20px; margin: 0; }
+#an-dialog .variant-dialog-actions { flex-wrap: wrap; margin-top: 16px; }
+#an-dialog .variant-dialog-actions button { min-height: 46px; margin: 0; }
+#an-dialog [hidden] { display: none; }
+#an-toast { position: fixed; z-index: 28; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; width: max-content;
+  max-width: 94vw; padding: 8px 14px; border: 1px solid #4a5060; border-radius: 12px; background: #1d2026; color: #fff; }
+#an-toast[hidden] { display: none; }
+#an-toast button { min-height: 44px; margin: 0; }
+/* Tablette debout : titre et boutons, puis réglages et options dessous. */
+@media (min-width: 561px) and (max-width: 1000px) and (min-height: 501px) {
+  .play-head { flex-wrap: wrap; }
+  .play-title { flex-basis: 40%; }
+  .play-badges { order: 1; flex: 1 1 50%; }
+  #play-display { order: 2; }
+}
+/* Téléphone, debout ou couché : même modèle que « Aa » et ♩. */
+@media (max-width: 560px), (max-height: 500px) {
   .play-head { flex-wrap: wrap; }
   .play-title { flex-basis: 0; }
-  .play-badges { order: 1; flex: 1 1 100%; flex-wrap: wrap; }
-  .play-badges button#notes-btn { margin-left: auto; }
+  #display-btn { display: block; order: 1; }
+  #play-display { display: none; }
+  #play-display.open { display: flex; flex: 1 0 100%; order: 2; }
+  #play-display button { flex: 1; }
+  .play-head .tempo-badge { display: none; }
+}
+@media (max-width: 560px) {
+  /* Titre et boutons, puis tonalité, capo et « Afficher » dessous. */
+  .play-head { flex-wrap: wrap; }
+  .play-title { flex-basis: 0; }
+  .play-badges { order: 1; flex: 1 1 auto; flex-wrap: wrap; }
+  #rehearse-btn { width: 44px; padding: 0; font-size: 19px; }
+  #rehearse-btn span { display: none; }
 }
 
 /* Fiche : afficher la partition pour un autre instrument. */
