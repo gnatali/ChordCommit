@@ -45,34 +45,35 @@ avecSite('Instrument navigateur', Number(process.env.CHORDCOMMIT_PORT || 8823), 
   for (const [nom, width, height] of [['petit téléphone', 340, 640], ['téléphone', 390, 844], ['téléphone couché', 844, 390], ['tablette', 820, 1180]]) {
     await page.setViewportSize({ width, height });
     await page.goto(url);
-    verifier(`${nom} : tout tient`, [await dansEcran('#instrument-btn'), await dansEcran('#capo-btn'), await dansEcran('#rehearse-btn'), await dansEcran('#fs-btn'),
+    verifier(`${nom} : tout tient`, [await dansEcran('#menu-btn'), await dansEcran('.play-summary'), await dansEcran('#rehearse-btn'), await dansEcran('#fs-btn'),
       await dansEcran('#scroll-btn'), await sansDebord()], [true, true, true, true, true, true]);
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  verifier('téléphone : en-tête sur deux rangées', await page.locator('.play-head').evaluate((e) => e.getBoundingClientRect().height < 115));
+  verifier('téléphone : en-tête sur une rangée', await page.locator('.play-head').evaluate((e) => e.getBoundingClientRect().height < 70));
   await capture('jouer-ukulele');
 
   // Choix de l'instrument
-  await page.click('#instrument-btn');
-  verifier('liste ouverte sur l’instrument en cours', [await dansEcran('#instrument-dialog'), await page.locator('#instrument-dialog [aria-current]').getAttribute('value')], [true, 'ukulele']);
+  await page.click('#menu-btn');
+  verifier('menu ouvert, instrument en cours', [await dansEcran('#play-menu'), await page.locator('#instrument-choice [aria-pressed="true"]').getAttribute('value')], [true, 'ukulele']);
   await capture('jouer-choix-instrument');
   await page.context().setOffline(true);
-  await page.click('#instrument-dialog button[value="guitar"]');
-  await page.locator('#instrument-dialog .flash-error').waitFor();
-  verifier('sans réseau : dit, et la partition reste', [await page.locator('#instrument-dialog').isVisible(), await accords()], [true, 'C Am F G7']);
+  await page.click('#instrument-choice button[value="guitar"]');
+  await page.locator('#instrument-choice .flash-error').waitFor();
+  verifier('sans réseau : dit, et la partition reste', [await page.locator('#play-menu').isVisible(), await accords()], [true, 'C Am F G7']);
   await page.context().setOffline(false);
-  await page.click('#instrument-dialog button[value="guitar"]');
-  await page.waitForFunction(() => document.querySelector('#instrument-btn')?.textContent.includes('Guitare'));
+  await page.click('#instrument-choice button[value="guitar"]');
+  await page.waitForFunction(() => document.querySelector('.play-summary')?.textContent.includes('Guitare'));
   verifier('guitare : accords sans capo, même son', await accords(), 'D Bm G A7');
   verifier('guitare : toujours dans le set', new URL(page.url()).search, '?set=1&item=1');
   await capture('jouer-guitare');
+  await page.click('#menu-btn');
   await page.click('#capo-btn');
-  await page.click('#capo-dialog button[value="2"]');
-  await page.waitForFunction(() => document.querySelector('#capo-btn')?.textContent.includes('Capo 2'));
+  await page.click('#menu-capo button[value="2"]');
+  await page.waitForFunction(() => document.querySelector('.play-summary')?.textContent.includes('capo 2'));
   verifier('guitare : son propre capo', [await accords(), sql('SELECT instrument, capo FROM partitions_member_capos')], ['C Am F G7', [['guitar', 2]]]);
-  await page.click('#instrument-btn');
-  await page.click('#instrument-dialog .choice-close');
-  verifier('liste fermée sans rien changer', await page.locator('#instrument-dialog').isVisible(), false);
+  await page.click('#menu-btn');
+  await page.click('#menu-btn');
+  verifier('menu refermé sans rien changer', await page.locator('#play-menu').isVisible(), false);
 
   // Éditeur d'accord à 4 cordes
   await page.goto(fiche + '/edit');

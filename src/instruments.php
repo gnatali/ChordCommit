@@ -115,31 +115,20 @@ function instrument_capo(array $song, string $instrument, int $writtenCapo): int
     return $instrument === song_instrument($song) ? $writtenCapo : 0;
 }
 
-/** Bouton de l'en-tête du mode Jouer et choix de l'instrument qu'il ouvre (play-capo.js). */
-function instrument_button_html(array $song, int $itemId, int $sounding, int $writtenCapo, int $memberId, string $shown): string
+/** Choix de l'instrument dans le menu du mode Jouer (play_menu.php, play-menu.js). */
+function instrument_choice_html(array $song, int $itemId, string $shown): string
 {
-    $rows = '';
+    $buttons = '';
     foreach (INSTRUMENTS as $name => $i) {
-        $capo = member_capo($memberId, $song['uuid'], $itemId, $name) ?? instrument_capo($song, $name, $writtenCapo);
-        $chords = editor_song_chords(transpose_lyrics((string)$song['lyrics'], $sounding - $capo, $song['song_key']));
-        $rows .= '<li><button type="submit" name="instrument" value="' . $name . '"'
-            . ($name === $shown ? ' aria-current="true"' : '') . '><span class="t"><strong>' . e($i['label']) . '</strong> '
-            . ($name === song_instrument($song) ? '<small class="badge">instrument de la partition</small>' : '')
-            . '<br>' . ($capo === 0 ? 'Sans capo' : 'Capo ' . $capo) . ($chords === [] ? '' : ' : ' . e(implode(' ', $chords)))
-            . '</span></button></li>';
+        $buttons .= '<button type="submit" name="instrument" value="' . $name . '" aria-pressed="' . ($name === $shown ? 'true' : 'false') . '">'
+            . e($i['label']) . '</button>';
     }
-    return '<button id="instrument-btn" class="badge' . ($shown !== song_instrument($song) ? ' mine' : '') . '" type="button"'
-        . ' data-choice="instrument-dialog" aria-haspopup="dialog" title="Choisir mon instrument">'
-        . e(INSTRUMENTS[$shown]['label']) . ' <span aria-hidden="true">▾</span></button>'
-        . '<dialog id="instrument-dialog" class="play-list play-choice" aria-labelledby="instrument-title">'
-        . '<div class="play-list-head"><h2 id="instrument-title">Mon instrument</h2>'
-        . '<button class="play-icon-btn choice-close" type="button" aria-label="Fermer">✕</button></div>'
-        . '<form class="play-list-body" method="post" action="/songs/' . e($song['uuid']) . '/instrument"'
+    return '<form id="instrument-choice" class="play-choice" method="post" action="/songs/' . e($song['uuid']) . '/instrument"'
         . ' data-error="Instrument non enregistré : vérifiez le réseau, puis réessayez.">' . csrf_field()
         . '<input type="hidden" name="item" value="' . $itemId . '">'
-        . '<p class="muted">Les diagrammes et les accords s’adaptent pour que le morceau sonne pareil avec le groupe. '
-        . 'Ce choix n’est que pour vous, pour ce morceau.</p>'
-        . '<p class="flash flash-error" role="alert" hidden></p><ol>' . $rows . '</ol></form></dialog>';
+        . '<div class="menu-row">' . play_menu_icon('instrument') . '<span class="n">Instrument</span>'
+        . '<span class="menu-segments" role="group" aria-label="Instrument">' . $buttons . '</span></div>'
+        . '<p class="flash flash-error" role="alert" hidden></p></form>';
 }
 
 /** Choix de l'instrument sur la fiche d'une partition. */

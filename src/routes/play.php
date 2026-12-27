@@ -63,20 +63,13 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . e($song['title']) . ' — Jouer</title>'
-       . '<link rel="stylesheet" href="/assets/style.css?v=78">'
-       . '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"></head><body class="play' . PLAY_DISPLAYS[$display] . '">'
-       . '<header class="play-head"><div class="play-title"><strong>' . e($song['title']) . '</strong> '
+       . '<link rel="stylesheet" href="/assets/style.css?v=79">'
+       . '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"></head><body class="play' . PLAY_DISPLAYS[$display]
+       . (play_annotation_style($member) === 'labels' ? ' an-labels' : '') . '">'
+       . '<header class="play-head"><div class="play-title"><div><strong>' . e($song['title']) . '</strong> '
        . '<span class="muted">' . e($song['author'] ?? '') . '</span></div>'
-       . '<div class="play-badges">'
-       . ($song['song_key'] ? '<span class="badge">' . e(transpose_chord($song['song_key'], $shift, $song['song_key'])) . '</span>' : '')
-       . instrument_button_html($song, $itemId, $sounding, $writtenCapo, (int)$member['id'], $instrument)
-       . capo_button_html($song, $itemId, $sounding, $bandCapo, $capo, $instrument)
-       . '<span class="badge tempo-badge">' . $tempo . ' bpm</span></div>'
-       // Sur téléphone, « Afficher » ouvre la rangée des deux options ; ailleurs, elles restent visibles.
-       . '<button id="display-btn" class="badge" type="button" aria-expanded="false" aria-controls="play-display">Afficher <span aria-hidden="true">▾</span></button>'
-       . '<div id="play-display" role="group" aria-label="Afficher" data-display="' . e($display) . '">'
-       . '<button id="show-chords" type="button" aria-pressed="' . ($display === 'all' || $display === 'no-annotations' ? 'true' : 'false') . '">Accords</button>'
-       . '<button id="show-annotations" type="button" aria-pressed="' . ($display === 'all' || $display === 'no-chords' ? 'true' : 'false') . '">Annotations</button></div>'
+       . '<div class="play-summary">' . e(play_summary($song, $sounding, $bandCapo, $capo, $instrument)) . '</div></div>'
+       . play_menu_html($song, $member, $itemId, $sounding, $bandCapo, $capo, $instrument)
        . ($canAnnotate ? '<button id="rehearse-btn" type="button" aria-label="Mode Répétition" title="Mode Répétition : annoter la partition">✎<span> Répéter</span></button>'
             . '<button id="rehearse-end" class="primary" type="button">▶ Jouer</button>' : '')
        . '<button id="fs-btn" class="play-icon-btn" type="button" aria-label="Plein écran, masquer les contrôles" title="Plein écran">⛶</button>'
@@ -131,11 +124,11 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<button id="tempo-up" class="play-icon-btn" type="button" aria-label="Tempo du métronome plus rapide" title="Tempo +">+</button>'
        . '</div>'
        . '</footer>' . $setList
-       . '<script src="/assets/play-setting.js?v=78"></script>'
-       . '<script src="/assets/play-text-size.js?v=78"></script>'
-       . '<script src="/assets/play-capo.js?v=78"></script>'
-       . '<script src="/assets/play-annotate.js?v=78"></script>'
-       . '<script src="/assets/play.js?v=78"></script></body></html>';
+       . '<script src="/assets/play-setting.js?v=79"></script>'
+       . '<script src="/assets/play-text-size.js?v=79"></script>'
+       . '<script src="/assets/play-menu.js?v=79"></script>'
+       . '<script src="/assets/play-annotate.js?v=79"></script>'
+       . '<script src="/assets/play.js?v=79"></script></body></html>';
     exit;
 }
 

@@ -75,12 +75,12 @@ jouer() { page "$1" "/songs/$UKE/play${2:-}"; }
 choisir() { poster "$1" /songs/$UKE/instrument -d "instrument=$2&item=${3:-0}" "${@:4}"; }
 P=$(jouer $JAR2)
 check "jouer : instrument de la partition par défaut" "C Am F G7 " "$(accords "$P")"
-check "jouer : bouton de l'instrument" 'Ukulélé <span' "$P"
+check "jouer : instrument sous le titre" ' · Ukulélé' "$P"
 check "jouer : passer à la guitare" "302" "$(choisir $JAR2 guitar)"
 P=$(jouer $JAR2)
 check "jouer : guitare sans capo, même hauteur entendue" "=D Bm G A7 =" "=$(accords "$P")="
 check "jouer : diagrammes de guitare" "xx0232" "$(diagrammes "$P")"
-check_absent "jouer : plus de capo du groupe à la guitare" '>Capo 2 <' "$P"
+check_absent "jouer : plus de capo du groupe à la guitare" 'capo 2<' "$P"
 check "jouer : choix propre à chaque membre" "C Am F G7 " "$(accords "$(jouer $JAR3)")"
 poster $JAR2 /songs/$UKE/capo -d "capo=2&item=0&instrument=guitar" > /dev/null
 check "jouer : capo à la guitare" "=C Am F G7 =" "=$(accords "$(jouer $JAR2)")="
@@ -89,7 +89,7 @@ check "jouer : retour à l'instrument de la partition, rien de gardé" "=0=" "=$
 poster $JAR2 /songs/$UKE/capo -d "capo=0&item=0" > /dev/null
 check "jouer : capo du ukulélé" "=D Bm G A7 =" "=$(accords "$(jouer $JAR2)")="
 choisir $JAR2 guitar > /dev/null
-check "jouer : un capo par instrument" ">Capo 2" "$(jouer $JAR2)"
+check "jouer : un capo par instrument" "Guitare · capo 2 · sonne en" "$(jouer $JAR2)"
 check "instrument inconnu refusé" "422" "$(choisir $JAR2 banjo)"
 check "instrument illisible refusé" "422" "$(poster $JAR2 /songs/$UKE/instrument -d "instrument[]=guitar")"
 check "instrument : jeton CSRF exigé" "419" "$(code -b $JAR2 -d "instrument=guitar" $BASE/songs/$UKE/instrument)"

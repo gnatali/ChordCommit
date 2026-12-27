@@ -27,8 +27,10 @@
   function apply() {
     var top = sheet.scrollTop;
     sheet.style.setProperty('--text-size', 1);
+    if (window.placeAnnotations) window.placeAnnotations(); // leur hauteur suit la taille du texte
     var normal = textHeight();
     sheet.style.setProperty('--text-size', size / 100);
+    if (window.placeAnnotations) window.placeAnnotations();
     window.playScrollFactor = normal > 0 ? textHeight() / normal : 1;
     sheet.scrollTop = top;
   }

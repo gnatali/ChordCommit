@@ -1,6 +1,7 @@
 // Mode Répétition : même écran que Jouer, où toucher un mot, un accord ou un
-// titre ouvre la saisie d'une annotation. S'y ajoutent les deux options du mode
-// Jouer, afficher ou masquer accords et annotations. Le serveur pose sur la
+// titre ouvre la saisie d'une annotation. S'y ajoutent les réglages du menu
+// (play_menu.php) : afficher ou masquer accords et annotations, étiquettes ou
+// texte dans la ligne. Le serveur pose sur la
 // partition les repères (data-line, data-at) et les annotations ; sans réseau,
 // rien n'est enregistré et le texte reste à l'écran. En-tête et partition sont
 // remplacés à chaque morceau du set (play.js) : tout s'écoute depuis la page.
@@ -8,8 +9,8 @@
   'use strict';
   var sheet = document.getElementById('sheet');
   var controls = document.getElementById('play-controls');
-  var options = document.getElementById('play-display');
-  if (!sheet || !controls || !options) return;
+  var menu = document.getElementById('play-menu');
+  if (!sheet || !controls || !menu) return;
   var body = document.body;
   function el(id) { return document.getElementById(id); }
   function each(list, f) { Array.prototype.forEach.call(list, f); }
@@ -33,17 +34,72 @@
     sheet.scrollTop += now.bottom - middle() - Math.min(before, now.height);
   }
 
+  // ---------- Étiquettes reliées au mot ----------
+  // Chaque étiquette prend la place libre la plus basse au-dessus de sa rangée,
+  // de droite à gauche : celles de gauche passent au-dessus et leur trait ne
+  // traverse pas les autres. Appelée par play-text-size.js à chaque changement
+  // de taille ou de largeur.
+  window.placeAnnotations = function () {
+    each(sheet.querySelectorAll('.an-stem'), function (stem) { stem.remove(); });
+    each(sheet.querySelectorAll('[data-at][style]'), function (t) { t.style.paddingTop = ''; });
+    if (!body.classList.contains('an-labels')) {
+      each(sheet.querySelectorAll('.an[style]'), function (a) { a.removeAttribute('style'); });
+      return;
+    }
+    var style = getComputedStyle(sheet), edge = sheet.getBoundingClientRect().left;
+    var min = edge + parseFloat(style.paddingLeft), max = edge + sheet.clientWidth - parseFloat(style.paddingRight);
+    var rows = {};
+    each(sheet.querySelectorAll('[data-at]'), function (t) {
+      var labels = Array.prototype.filter.call(t.querySelectorAll('.an'), function (a) { return a.getClientRects().length; });
+      if (!labels.length) return;
+      var r = t.getBoundingClientRect(), row = Math.round(r.bottom);
+      (rows[row] = rows[row] || []).push({ target: t, rect: r, labels: labels.reverse() });
+    });
+    Object.keys(rows).forEach(function (row) {
+      var placed = [];
+      rows[row].sort(function (a, b) { return b.rect.left - a.rect.left; }).forEach(function (word) {
+        var top = 0;
+        word.labels.forEach(function (label) {
+          label.style.maxWidth = Math.min(max - min, 14 * parseFloat(getComputedStyle(label).fontSize)) + 'px';
+          var w = label.offsetWidth, h = label.offsetHeight, x = Math.max(min, Math.min(word.rect.left, max - w)), y = 3;
+          for (var i = 0; i < placed.length; i++) {
+            var p = placed[i];
+            if (x < p.x + p.w + 4 && p.x < x + w + 4 && y < p.y + p.h + 3 && p.y < y + h + 3) { y = p.y + p.h + 3; i = -1; }
+          }
+          placed.push({ x: x, y: y, w: w, h: h });
+          label.style.left = (x - word.rect.left) + 'px';
+          label.style.bottom = (word.rect.height + y) + 'px';
+          // Sans accord au-dessus du mot, le trait descend jusqu'au mot.
+          var chord = word.target.querySelector('.ch'), gap = chord && !chord.textContent ? chord.offsetHeight : 0;
+          var stem = document.createElement('span');
+          stem.className = 'an-stem' + (label.classList.contains('shared') ? ' shared' : '');
+          stem.style.bottom = (word.rect.height - gap) + 'px';
+          stem.style.height = (y + gap + 2) + 'px';
+          word.target.prepend(stem);
+          top = Math.max(top, y + h);
+        });
+        word.target.style.paddingTop = (top + 3) + 'px';
+      });
+    });
+  };
+
   // ---------- Options du mode Jouer ----------
   var DISPLAYS = ['all', 'no-chords', 'no-annotations', 'lyrics'];
-  var setting = window.playSetting('play-display', 'display', options.dataset.display,
+  var setting = window.playSetting('play-display', 'display', menu.dataset.display,
     function (v) { return DISPLAYS.indexOf(v) !== -1; });
+  var styleSetting = window.playSetting('play-annotation-style', 'style', menu.dataset.style,
+    function (v) { return v === 'labels' || v === 'inline'; });
   function showDisplay() {
     var v = setting.get(), chords = v === 'all' || v === 'no-annotations', annotations = v === 'all' || v === 'no-chords';
     body.classList.toggle('no-chords', !chords);
     body.classList.toggle('no-annotations', !annotations);
+    body.classList.toggle('an-labels', styleSetting.get() === 'labels');
     if (!el('show-chords')) return; // en-tête d'une page gardée hors-ligne par une version antérieure
-    el('show-chords').setAttribute('aria-pressed', chords ? 'true' : 'false');
-    el('show-annotations').setAttribute('aria-pressed', annotations ? 'true' : 'false');
+    el('show-chords').setAttribute('aria-checked', chords ? 'true' : 'false');
+    el('show-annotations').setAttribute('aria-checked', annotations ? 'true' : 'false');
+    each(document.querySelectorAll('[data-annotation-style]'), function (b) {
+      b.setAttribute('aria-pressed', b.dataset.annotationStyle === styleSetting.get() ? 'true' : 'false');
+    });
   }
   function toggleDisplay(what) {
     var chords = !body.classList.contains('no-chords'), annotations = !body.classList.contains('no-annotations');
@@ -252,8 +308,9 @@
 
   document.addEventListener('click', function (e) {
     var at = function (selector) { return e.target.closest(selector); };
-    if (at('#display-btn')) {
-      el('display-btn').setAttribute('aria-expanded', options.classList.toggle('open') ? 'true' : 'false');
+    if (at('[data-annotation-style]')) {
+      styleSetting.set(at('[data-annotation-style]').dataset.annotationStyle);
+      keepLine(showDisplay);
     } else if (at('#show-chords')) toggleDisplay('chords');
     else if (at('#show-annotations')) toggleDisplay('annotations');
     else if (at('#rehearse-btn')) rehearse(true);
@@ -307,11 +364,11 @@
 
   // Autre morceau du set : nouvel en-tête, nouvelles annotations, même mode.
   window.addEventListener('play-song-change', function () {
-    options = el('play-display') || options;
     toast.hidden = true;
     showDisplay();
     rehearse(rehearsing);
   });
-  showDisplay();
+  keepLine(showDisplay);
+  if (document.fonts) document.fonts.ready.then(function () { window.dispatchEvent(new Event('resize')); });
   if (location.hash === '#repeter') rehearse(true);
 })();

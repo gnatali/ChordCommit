@@ -35,8 +35,8 @@ avecSite('Mode Répétition navigateur', Number(process.env.CHORDCOMMIT_PORT || 
   // Tout tient à l'écran, dans les deux modes
   for (const [nom, width, height] of [['petit téléphone', 320, 640], ['téléphone', 390, 844], ['téléphone couché', 844, 390], ['tablette', 820, 1180], ['ordinateur', 1280, 800]]) {
     await page.setViewportSize({ width, height });
-    for (const [mode, adresse, boutons] of [['Jouer', url, ['#capo-btn', '#rehearse-btn', '#fs-btn', width > 560 && height > 500 ? '#show-annotations' : '#display-btn', '#metro-open, #metro-btn']],
-      ['Répétition', url + '#repeter', ['#capo-btn', '#rehearse-end', '#annotate-top']]]) {
+    for (const [mode, adresse, boutons] of [['Jouer', url, ['#menu-btn', '#rehearse-btn', '#fs-btn', '.play-summary', '#metro-open, #metro-btn']],
+      ['Répétition', url + '#repeter', ['#menu-btn', '#rehearse-end', '#annotate-top']]]) {
       await page.goto('about:blank');
       await page.goto(adresse);
       const hors = await page.evaluate((sel) => sel.filter((s) => ![...document.querySelectorAll(s)].some((e) => {
@@ -44,9 +44,20 @@ avecSite('Mode Répétition navigateur', Number(process.env.CHORDCOMMIT_PORT || 
         return r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
       })).concat(document.documentElement.scrollWidth > innerWidth ? ['page trop large'] : []), boutons);
       verifier(`${nom}, ${mode} : tout tient`, hors, []);
+      await page.click('#menu-btn');
+      verifier(`${nom}, ${mode} : menu entier à l'écran`, await page.locator('#play-menu').evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && e.scrollWidth <= e.clientWidth
+          && [...e.querySelectorAll('button')].every((b) => b.scrollWidth <= b.clientWidth + 1);
+      }));
+      await capture(`menu-${width}-${mode === 'Jouer' ? 'jouer' : 'repeter'}`);
     }
   }
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('about:blank');
+  await page.goto(url);
+  verifier('téléphone : une seule rangée, titre lisible', await page.evaluate(() =>
+    document.querySelector('.play-title').getBoundingClientRect().width > 150 && document.querySelector('.play-head').getBoundingClientRect().height < 70));
 
   // Entrée depuis la fiche, sans effet du toucher hors du mode Répétition
   await page.goto(url);
@@ -131,22 +142,72 @@ avecSite('Mode Répétition navigateur', Number(process.env.CHORDCOMMIT_PORT || 
   await ecrire('Second');
   verifier('morceau suivant : au bon morceau', sql("SELECT song_uuid FROM partitions_annotations WHERE body='Second'")[0][0], '00000002-1111-4111-8111-111111111111');
 
+  // Présentation : étiquettes par défaut, texte dans la ligne au choix
+  const places = () => page.evaluate(() => {
+    const boites = [...document.querySelectorAll('#sheet .an')].map((e) => e.getBoundingClientRect());
+    const croise = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    const textes = [...document.querySelectorAll('#sheet [data-at]')].flatMap((e) => {
+      const r = document.createRange();
+      return [...e.childNodes].filter((n) => n.nodeType === 3 || n.className === 'ch').filter((n) => n.textContent.trim())
+        .flatMap((n) => { r.selectNodeContents(n); return [...r.getClientRects()]; });
+    });
+    const s = document.getElementById('sheet');
+    return { croisements: boites.filter((a, i) => boites.some((b, j) => i < j && croise(a, b))
+      || textes.some((t) => croise(a, { left: t.left, right: t.right, top: t.top + 4, bottom: t.bottom - 4 }))).length, deborde: s.scrollWidth > s.clientWidth };
+  });
+  const rang = (texte) => mot(texte).evaluate((e) => Math.round(e.getBoundingClientRect().left));
+  await page.goto('about:blank');
+  await page.goto(url + '#repeter');
+  for (const [texte, note] of [['Les', 'début'], ['barques', 'une annotation nettement plus longue que les autres'], ['dorment', 'nuance']]) {
+    await mot(texte).click();
+    await ecrire(note);
+  }
+  for (const [width, height] of [[320, 640], [390, 844], [844, 390], [820, 1180], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    for (const taille of [100, 150]) {
+      await page.locator('#text-size-range').evaluate((e, t) => { e.value = t; e.dispatchEvent(new Event('input')); }, taille);
+      verifier(`étiquettes, ${width} px, texte à ${taille} % : ni chevauchement ni débordement`, await places(), { croisements: 0, deborde: false });
+    }
+  }
+  await page.locator('#text-size-range').evaluate((e) => { e.value = 100; e.dispatchEvent(new Event('input')); });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('#sheet').evaluate((e) => { e.scrollTop = 120; });
+  await capture('etiquettes');
+  const avecNotes = await rang('dorment');
+  await page.goto(base + '/profile');
+  await Promise.all([ // attendre la réponse : la page suivante lit le réglage
+    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/profile')),
+    page.locator('[name=play_annotation_style][value=inline]').evaluate((e) => { e.checked = true; e.form.requestSubmit(); }),
+  ]);
+  await page.waitForLoadState('load');
+  await page.goto(url);
+  verifier('texte dans la ligne : les paroles s’écartent', [await rang('dorment') !== avecNotes, await page.locator('.an-stem').count()], [true, 0]);
+  await page.click('#menu-btn');
+  await page.click('[data-annotation-style=labels]');
+  verifier('étiquettes choisies dans le menu : appliquées aussitôt', [await rang('dorment') === avecNotes, await page.locator('.an-stem').count() > 0], [true, true]);
+  await page.click('[data-annotation-style=inline]');
+  verifier('retour au texte dans la ligne : plus rien de réservé', [await rang('dorment') !== avecNotes, await page.locator('#sheet .an[style]').count()], [true, 0]);
+  await page.click('[data-annotation-style=labels]');
+  await page.waitForTimeout(700);
+  verifier('présentation enregistrée au profil', sql('SELECT play_annotation_style FROM partitions_members WHERE id=1')[0][0], 'labels');
+
   // Options du mode Jouer
   await page.goto('about:blank');
   await page.goto(url);
-  await page.click('#display-btn');
   await page.locator('#sheet').evaluate((e) => { e.scrollTop = 900; });
   const milieu = () => page.locator('#sheet').evaluate((s) => {
     const y = s.getBoundingClientRect().top + s.clientHeight / 2;
     return [...s.querySelectorAll('[data-line]')].find((l) => l.getBoundingClientRect().bottom > y).textContent.replace(/\s+/g, ' ');
   });
   const ligne = await milieu();
+  await page.click('#menu-btn');
   await page.click('#show-chords');
   verifier('accords masqués, annotations gardées', [await visible('#sheet .ch'), await visible('details.chords-box'), await an('Arpège').isVisible(), await an('deux fois').isVisible()], [false, false, true, true]);
   verifier('la ligne du milieu reste au milieu', await milieu(), ligne);
   await page.locator('#sheet').evaluate((e) => { e.scrollTop = 120; });
   await capture('sans-accords');
   await page.click('#show-annotations');
+  verifier('étiquettes masquées : aucune place réservée', await page.locator('[data-at]').evaluateAll((l) => l.filter((e) => e.style.paddingTop).length), 0);
   verifier('paroles seules', [await an('Arpège').isVisible(), await visible('.an-top'), await visible('.chord-line')], [false, false, false]);
   const facteur = await page.evaluate(() => { document.querySelector('#text-size-btn').click(); document.querySelector('#text-size [data-step="10"]').click(); return window.playScrollFactor; });
   verifier('première ligne masquée : vitesse encore juste', facteur > 1 && facteur < 1.4);
