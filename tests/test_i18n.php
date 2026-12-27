@@ -95,6 +95,23 @@ if (is_array($enJs)) {
     echo "IGNORÉ textes des scripts (Node absent)\n";
 }
 
+// JavaScript écrit par PHP : pas de texte français en dehors de T().
+$outside = [];
+foreach ($scripts as $script) {
+    if (!preg_match('/function\s*\(|\bT\(/', $script)) {
+        continue;
+    }
+    $script = preg_replace('~\bT\(\s*(?:"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\')~u', 'T(', $script);
+    $script = preg_replace(['~^\s*//.*$~mu', '~/\*.*?\*/~su'], '', $script);
+    foreach (explode("\n", $script) as $line) {
+        if (preg_match('/[éèêàçùîôœ«»]|\b(?:la|les?|des?|du|et|une?|pour|dans|sur|pas|vous|suite|accords?|corde)\b/ui', $line)
+            && !str_contains($line, '"Do","Do#"')) { // noms des notes, déjà dans les deux langues
+            $outside[] = trim($line);
+        }
+    }
+}
+$check('scripts écrits par PHP : aucun texte français hors de T()', $outside);
+
 // Choix de la langue du navigateur.
 $equal('navigateur français', browser_language('fr-FR,fr;q=0.9,en;q=0.8'), 'fr');
 $equal('navigateur anglais', browser_language('en-GB,en;q=0.9,fr;q=0.5'), 'en');

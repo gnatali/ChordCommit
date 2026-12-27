@@ -5,6 +5,8 @@
 // Chargé dans l'en-tête, avant tout autre script.
 (function (global) {
   var EN = {
+    'position %s dans la suite': 'position %s in the sequence',
+    ' et ': ' and ',
     'Confirmer': 'Confirm',
     'Annuler': 'Cancel',
     'Aucun résultat.': 'No results.',

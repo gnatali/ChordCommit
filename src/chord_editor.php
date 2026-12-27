@@ -567,8 +567,8 @@ function paletteOrderHTML(name,active){
   (active||[]).forEach(function(part,i){
     if(part===name)positions.push(i+1);});
   return positions.length
-    ?'<span class="palette-order" aria-label="position '
-      +positions.join(" et ")+' dans la suite">'
+    ?'<span class="palette-order" aria-label="'
+      +T("position %s dans la suite",positions.join(T(" et ")))+'">'
       +positions.join("·")+"</span>"
     :"";
 }
