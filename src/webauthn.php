@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/i18n.php';
 
 // Clés d'accès (passkeys WebAuthn), implémentation maison limitée et testée :
 // attestation « none » uniquement, algorithmes ES256 (-7), RS256 (-257),
@@ -61,7 +62,7 @@ function cbor_decode(string $bin, int $offset = 0): array
 {
     $len = strlen($bin);
     if ($offset >= $len) {
-        throw new RuntimeException('CBOR tronqué');
+        throw new RuntimeException(t('CBOR tronqué'));
     }
     $initial = ord($bin[$offset++]);
     $major = $initial >> 5;
@@ -75,7 +76,7 @@ function cbor_decode(string $bin, int $offset = 0): array
             return null; // 31 = indéfini, géré par l'appelant
         }
         if ($offset + $bytes > $len) {
-            throw new RuntimeException('CBOR tronqué');
+            throw new RuntimeException(t('CBOR tronqué'));
         }
         $value = 0;
         for ($i = 0; $i < $bytes; $i++) {
@@ -95,7 +96,7 @@ function cbor_decode(string $bin, int $offset = 0): array
                 while ($offset < $len && ord($bin[$offset]) !== 0xff) {
                     [$chunk, $offset] = cbor_decode($bin, $offset);
                     if (!is_string($chunk)) {
-                        throw new RuntimeException('CBOR : morceau non textuel');
+                        throw new RuntimeException(t('CBOR : morceau non textuel'));
                     }
                     $out .= $chunk;
                 }
@@ -104,7 +105,7 @@ function cbor_decode(string $bin, int $offset = 0): array
             }
             $n = $readArg();
             if ($n === null || $offset + $n > $len) {
-                throw new RuntimeException('CBOR tronqué');
+                throw new RuntimeException(t('CBOR tronqué'));
             }
             $out = substr($bin, $offset, $n);
             return [$out, $offset + $n];
@@ -136,7 +137,7 @@ function cbor_decode(string $bin, int $offset = 0): array
                 [$k, $offset] = cbor_decode($bin, $offset);
                 [$v, $offset] = cbor_decode($bin, $offset);
                 if (!is_int($k) && !is_string($k)) {
-                    throw new RuntimeException('CBOR : clé de carte invalide');
+                    throw new RuntimeException(t('CBOR : clé de carte invalide'));
                 }
                 $map[$k] = $v;
             }
@@ -152,9 +153,9 @@ function cbor_decode(string $bin, int $offset = 0): array
             if ($minor === 26) { $offset += 4; return [null, $offset]; } // float32
             if ($minor === 27) { $offset += 8; return [null, $offset]; } // float64
             if ($minor === 24) { $offset += 1; return [null, $offset]; }
-            throw new RuntimeException('CBOR : valeur simple inconnue');
+            throw new RuntimeException(t('CBOR : valeur simple inconnue'));
     }
-    throw new RuntimeException('CBOR : type majeur inconnu');
+    throw new RuntimeException(t('CBOR : type majeur inconnu'));
 }
 
 // ---------- Clé COSE -> PEM (SubjectPublicKeyInfo) ----------
@@ -209,7 +210,7 @@ function cose_key_to_pem(array $cose): array
         $y = $cose[-3] ?? null;
         if (($cose[-1] ?? null) !== 1 || !is_string($x) || !is_string($y)
             || strlen($x) !== 32 || strlen($y) !== 32) {
-            throw new RuntimeException('Clé EC256 invalide');
+            throw new RuntimeException(t('Clé EC256 invalide'));
         }
         $der = hex2bin('3059301306072a8648ce3d020106082a8648ce3d03010703420004') . $x . $y;
         return [pem_from_der($der), -7];
@@ -218,7 +219,7 @@ function cose_key_to_pem(array $cose): array
         $n = $cose[-1] ?? null;
         $e = $cose[-2] ?? null;
         if (!is_string($n) || !is_string($e) || strlen($n) < 128) {
-            throw new RuntimeException('Clé RSA invalide');
+            throw new RuntimeException(t('Clé RSA invalide'));
         }
         $rsaKey = der_tlv(0x30, der_integer($n) . der_integer($e));
         $spki = der_tlv(0x30,
@@ -229,12 +230,12 @@ function cose_key_to_pem(array $cose): array
     if ($kty === 1 && $alg === -8) { // OKP Ed25519 (crv=6)
         $x = $cose[-2] ?? null;
         if (($cose[-1] ?? null) !== 6 || !is_string($x) || strlen($x) !== 32) {
-            throw new RuntimeException('Clé Ed25519 invalide');
+            throw new RuntimeException(t('Clé Ed25519 invalide'));
         }
         $der = hex2bin('302a300506032b6570032100') . $x;
         return [pem_from_der($der), -8];
     }
-    throw new RuntimeException('Algorithme de clé non pris en charge');
+    throw new RuntimeException(t('Algorithme de clé non pris en charge'));
 }
 
 /** Vérifie une signature d'assertion selon l'algorithme COSE stocké. */
@@ -266,7 +267,7 @@ function passkey_verify_signature(int $alg, string $pem, string $message, string
 function parse_authenticator_data(string $authData): array
 {
     if (strlen($authData) < 37) {
-        throw new RuntimeException('Données d’authentificateur trop courtes');
+        throw new RuntimeException(t('Données d’authentificateur trop courtes'));
     }
     $out = [
         'rp_id_hash' => substr($authData, 0, 32),
@@ -277,16 +278,16 @@ function parse_authenticator_data(string $authData): array
     ];
     if ($out['flags'] & 0x40) { // AT : attested credential data
         if (strlen($authData) < 55) {
-            throw new RuntimeException('Données d’attestation tronquées');
+            throw new RuntimeException(t('Données d’attestation tronquées'));
         }
         $credLen = unpack('n', substr($authData, 53, 2))[1];
         if (strlen($authData) < 55 + $credLen) {
-            throw new RuntimeException('Identifiant de clé tronqué');
+            throw new RuntimeException(t('Identifiant de clé tronqué'));
         }
         $out['credential_id'] = substr($authData, 55, $credLen);
         [$cose] = cbor_decode($authData, 55 + $credLen);
         if (!is_array($cose)) {
-            throw new RuntimeException('Clé COSE illisible');
+            throw new RuntimeException(t('Clé COSE illisible'));
         }
         $out['cose_key'] = $cose;
     }
@@ -298,19 +299,19 @@ function verify_client_data(string $clientDataJson, string $expectedType, string
 {
     $data = json_decode($clientDataJson, true);
     if (!is_array($data)) {
-        throw new RuntimeException('clientDataJSON illisible');
+        throw new RuntimeException(t('clientDataJSON illisible'));
     }
     if (($data['type'] ?? '') !== $expectedType) {
-        throw new RuntimeException('Type de cérémonie inattendu');
+        throw new RuntimeException(t('Type de cérémonie inattendu'));
     }
     if (!hash_equals($expectedChallengeB64, (string)($data['challenge'] ?? ''))) {
-        throw new RuntimeException('Défi invalide ou rejoué');
+        throw new RuntimeException(t('Défi invalide ou rejoué'));
     }
     if (($data['origin'] ?? '') !== passkey_origin()) {
-        throw new RuntimeException('Origine inattendue');
+        throw new RuntimeException(t('Origine inattendue'));
     }
     if (!empty($data['crossOrigin'])) {
-        throw new RuntimeException('Cérémonie cross-origin refusée');
+        throw new RuntimeException(t('Cérémonie cross-origin refusée'));
     }
 }
 
@@ -318,10 +319,10 @@ function verify_client_data(string $clientDataJson, string $expectedType, string
 function verify_auth_data_common(array $parsed): void
 {
     if (!hash_equals(hash('sha256', passkey_rp_id(), true), $parsed['rp_id_hash'])) {
-        throw new RuntimeException('Domaine (RP id) inattendu');
+        throw new RuntimeException(t('Domaine (RP id) inattendu'));
     }
     if (!($parsed['flags'] & 0x01)) {
-        throw new RuntimeException('Présence utilisateur non attestée');
+        throw new RuntimeException(t('Présence utilisateur non attestée'));
     }
 }
 
@@ -345,7 +346,7 @@ function passkey_consume_challenge(string $kind): array
     $stored = $_SESSION['passkey_' . $kind] ?? null;
     unset($_SESSION['passkey_' . $kind]);
     if (!is_array($stored) || ($stored['expires'] ?? 0) < time()) {
-        throw new RuntimeException('Défi expiré, recommencez');
+        throw new RuntimeException(t('Défi expiré, recommencez'));
     }
     return $stored;
 }

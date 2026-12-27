@@ -14,7 +14,7 @@
   var enCours = false;
   bloc.hidden = false;
 
-  function morceaux(n) { return n + (n > 1 ? ' morceaux' : ' morceau'); }
+  function morceaux(n) { return n + ' ' + (n > 1 ? T('morceaux') : T('morceau')); }
   function copie(url) {
     return caches.match(new URL(url, location.href).href, { cacheName: CACHE, ignoreVary: true });
   }
@@ -36,7 +36,7 @@
     return { pret: pages && !manquants.length, manquants: manquants, ancienne: ancienne };
   }
   function quand(ms) {
-    return ms === null ? '' : ', copie du ' + new Date(ms).toLocaleString('fr-FR',
+    return ms === null ? '' : T(', copie du') + ' ' + new Date(ms).toLocaleString(document.documentElement.lang === 'en' ? 'en-GB' : 'fr-FR',
       { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   }
 
@@ -71,7 +71,7 @@
     if (enCours) return;
     enCours = true;
     btn.disabled = true;
-    msg.textContent = 'Préparation…';
+    msg.textContent = T('Préparation…');
     try {
       await attendrePilote();
       // Demander au navigateur de ne pas purger ces copies ; sans attendre.
@@ -85,7 +85,7 @@
       }
       for (var p of set.pages) await page(p);
       for (var i = 0; i < total; i++) {
-        msg.textContent = 'Préparation : ' + (i + 1) + ' sur ' + total + '…';
+        msg.textContent = T('Préparation : %s sur %s…', i + 1, total);
         try {
           for (var u of set.morceaux[i].urls) await page(u);
         } catch (e) {
@@ -98,15 +98,15 @@
       var fin = await etat();
       if (rates.length || !fin.pret) {
         var liste = rates.length ? rates : fin.manquants;
-        msg.textContent = 'Set incomplet, à refaire avec un meilleur réseau.'
-          + (liste.length ? ' Non mis à jour : ' + liste.join(', ') + '.' : '');
+        msg.textContent = T('Set incomplet, à refaire avec un meilleur réseau.')
+          + (liste.length ? ' ' + T('Non mis à jour : %s.', liste.join(', ')) : '');
       } else {
-        msg.textContent = 'Set prêt hors-ligne : ' + morceaux(total) + quand(fin.ancienne) + '.';
+        msg.textContent = T('Set prêt hors-ligne : %s.', morceaux(total) + quand(fin.ancienne));
       }
     } catch (e) {
-      msg.textContent = e.statut === 401 ? 'Session expirée : reconnectez-vous, puis relancez la préparation.'
-        : e.statut === 507 ? 'Impossible d’enregistrer les pages : l’espace de stockage du navigateur est peut-être plein.'
-          : 'Préparation impossible : vérifiez le réseau, puis réessayez.';
+      msg.textContent = e.statut === 401 ? T('Session expirée : reconnectez-vous, puis relancez la préparation.')
+        : e.statut === 507 ? T('Impossible d’enregistrer les pages : l’espace de stockage du navigateur est peut-être plein.')
+          : T('Préparation impossible : vérifiez le réseau, puis réessayez.');
     } finally {
       enCours = false;
       btn.disabled = false;
@@ -116,7 +116,7 @@
 
   etat().then(function (e) {
     if (enCours) return;
-    if (e.pret) msg.textContent = 'Déjà prêt hors-ligne' + quand(e.ancienne) + '. À relancer si le set a changé.';
-    else if (e.manquants.length < total) msg.textContent = 'Pas encore prêt : ' + morceaux(e.manquants.length) + ' à télécharger.';
+    if (e.pret) msg.textContent = T('Déjà prêt hors-ligne%s. À relancer si le set a changé.', quand(e.ancienne));
+    else if (e.manquants.length < total) msg.textContent = T('Pas encore prêt : %s à télécharger.', morceaux(e.manquants.length));
   }).catch(function () {});
 })();

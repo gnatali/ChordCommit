@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/i18n.php';
 
 // Allure d'application sur téléphone : barre du haut, onglets du bas, feuilles
 // d'actions, lignes et panneaux. Le style est dans public/assets/app.css, les
@@ -39,6 +40,7 @@ const APP_ICONS = [
     'sortie' => 'M14 4H5v16h9 M10 12h11M17 8l4 4-4 4',
     'oeil' => 'M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z M12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
     'mail' => 'M3 6h18v12H3z M3 7l9 6 9-6',
+    'langue' => 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M3 12h18 M12 3c3 3 3 15 0 18 M12 3c-3 3-3 15 0 18',
     'imprime' => 'M7 8V3h10v5M5 8h14v8h-3M8 16H5V8 M8 14h8v7H8z',
     'nuage' => 'M7 18a4.5 4.5 0 0 1 0-9 6 6 0 0 1 11.5 1.5A4 4 0 0 1 18 18z',
 ];
@@ -61,7 +63,7 @@ function app_badge_icon(string $icon, string $tone = ''): string
 function app_row_html(string $left, string $title, string $sub = '', string $right = '', ?string $url = null, bool $private = false): string
 {
     $inner = $left . '<span class="c"><strong>' . e($title)
-        . ($private ? '<span class="verrou" title="Privée">' . app_icon('verrou') . '</span>' : '') . '</strong>'
+        . ($private ? '<span class="verrou" title="' . t('Privée') . '">' . app_icon('verrou') . '</span>' : '') . '</strong>'
         . ($sub !== '' ? '<span class="s">' . e($sub) . '</span>' : '') . '</span>';
     return '<div class="rang app-only">'
         . ($url !== null ? '<a class="rang-lien" href="' . e($url) . '">' . $inner . '</a>' : $inner)
@@ -79,10 +81,10 @@ function app_icon_button(string $icon, string $label, ?string $url = null, strin
 }
 
 /** Bouton ⋮ et sa feuille d'actions. */
-function app_menu_button(string $id, string $title, array $items, string $label = 'Autres actions'): string
+function app_menu_button(string $id, string $title, array $items, ?string $label = null): string
 {
     $items = array_filter($items);
-    return $items === [] ? '' : app_icon_button('points', $label, null, 'data-feuille="' . e($id) . '"')
+    return $items === [] ? '' : app_icon_button('points', $label ?? t('Autres actions'), null, 'data-feuille="' . e($id) . '"')
         . app_sheet_html($id, $title, $items);
 }
 
@@ -158,7 +160,7 @@ function app_panel_html(string $id, string $title, string $html): string
 {
     return '<section class="panneau" id="' . e($id) . '" aria-label="' . e($title) . '">'
         . '<div class="barre defile app-only"><div class="g"><button type="button" class="ib" data-ferme-panneau'
-        . ' aria-label="Retour" title="Retour">' . app_icon('retour') . '</button></div>'
+        . ' aria-label="' . t('Retour') . '" title="' . t('Retour') . '">' . app_icon('retour') . '</button></div>'
         . '<div class="t">' . e($title) . '</div><div class="d"></div></div>' . $html . '</section>';
 }
 
@@ -195,13 +197,13 @@ function app_fab_html(string $label, string $url, string $target = ''): string
 /** Bouton + des partitions et des dépôts, avec les façons d'ajouter une partition. */
 function app_add_song_html(array $user): string
 {
-    return app_fab_html('Ajouter une partition', '/deposits/new', 'data-feuille="ajout"')
-        . app_sheet_html('ajout', 'Ajouter une partition', [
-            ['icone' => 'photo', 'nom' => 'Photographier', 'sous' => 'Une partition sur papier', 'url' => '/deposits/photo'],
-            ['icone' => 'fichier', 'nom' => 'Importer un fichier', 'sous' => 'PDF ou DOCX', 'url' => '/deposits/new'],
-            ['icone' => 'crayon', 'nom' => 'Écrire', 'sous' => 'Une fiche vide, puis l’éditeur', 'url' => '/songs/new'],
+    return app_fab_html(t('Ajouter une partition'), '/deposits/new', 'data-feuille="ajout"')
+        . app_sheet_html('ajout', t('Ajouter une partition'), [
+            ['icone' => 'photo', 'nom' => t('Photographier'), 'sous' => t('Une partition sur papier'), 'url' => '/deposits/photo'],
+            ['icone' => 'fichier', 'nom' => t('Importer un fichier'), 'sous' => t('PDF ou DOCX'), 'url' => '/deposits/new'],
+            ['icone' => 'crayon', 'nom' => t('Écrire'), 'sous' => t('Une fiche vide, puis l’éditeur'), 'url' => '/songs/new'],
             $user['role'] === 'admin'
-                ? ['icone' => 'texte', 'nom' => 'Coller un texte', 'sous' => 'Paroles et accords copiés', 'url' => '/deposits/texte']
+                ? ['icone' => 'texte', 'nom' => t('Coller un texte'), 'sous' => t('Paroles et accords copiés'), 'url' => '/deposits/texte']
                 : null,
         ]);
 }
@@ -227,33 +229,33 @@ function app_bar_html(string $title, array $app): string
     $modal = !empty($app['modale']);
     return '<header class="barre app-only" id="barre"' . (!empty($app['fixe']) || $modal ? ' data-fixe' : '') . '><div class="g">'
         . (isset($app['retour'])
-            ? app_icon_button($modal ? 'croix' : 'retour', $modal ? 'Fermer' : 'Retour', $app['retour']) : '')
+            ? app_icon_button($modal ? 'croix' : 'retour', $modal ? t('Fermer') : t('Retour'), $app['retour']) : '')
         . '</div><div class="t">' . e($app['titre'] ?? $title) . '</div><div class="d">' . ($app['actions'] ?? '') . '</div></header>';
 }
 
 function app_tabs_html(array $user, string $current): string
 {
-    $tabs = ['/songs' => ['Partitions', 'note'], '/sets' => ['Sets', 'liste'], '/deposits' => ['Dépôts', 'boite']];
+    $tabs = ['/songs' => [t('Partitions'), 'note'], '/sets' => [t('Sets'), 'liste'], '/deposits' => [t('Dépôts'), 'boite']];
     $waiting = 0;
     if ($user['role'] === 'admin') {
-        $tabs['/admin'] = ['Gestion', 'groupe'];
+        $tabs['/admin'] = [t('Gestion'), 'groupe'];
         $waiting = (int)db()->query("SELECT COUNT(*) AS c FROM partitions_deposits WHERE status = 'a_relire'")->fetch()['c'];
     }
-    $tabs['/profile'] = ['Profil', 'moi'];
+    $tabs['/profile'] = [t('Profil'), 'moi'];
     $html = '';
     foreach ($tabs as $url => [$label, $icon]) {
         $html .= '<a href="' . $url . '"' . ($url === $current ? ' aria-current="page"' : '') . '><span class="p">'
             . app_icon($icon) . '</span>' . $label
             . ($url === '/deposits' && $waiting > 0
-                ? '<span class="nb" title="Dépôts à relire">' . min($waiting, 99) . '</span>' : '') . '</a>';
+                ? '<span class="nb" title="' . t('Dépôts à relire') . '">' . min($waiting, 99) . '</span>' : '') . '</a>';
     }
-    return '<nav class="onglets app-only" aria-label="Navigation principale">' . $html . '</nav>';
+    return '<nav class="onglets app-only" aria-label="' . t('Navigation principale') . '">' . $html . '</nav>';
 }
 
 /** Bouton d'enregistrement d'un panneau, quand l'ordinateur a le sien en bas du formulaire. */
-function app_save_button(string $label = 'Enregistrer'): string
+function app_save_button(?string $label = null): string
 {
-    return '<button class="primary app-only">' . e($label) . '</button>';
+    return '<button class="primary app-only">' . e($label ?? t('Enregistrer')) . '</button>';
 }
 
 /** Tête du profil et de la fiche d'un membre. */
@@ -306,6 +308,6 @@ const APP_JOURNAL = [
 /** « samedi 26 décembre 2026 », sans l'extension intl. */
 function app_day_text(string $date): string
 {
-    $days = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+    $days = [t('dimanche'), t('lundi'), t('mardi'), t('mercredi'), t('jeudi'), t('vendredi'), t('samedi')];
     return $days[(int)date('w', (int)strtotime($date))] . ' ' . set_date_text($date);
 }

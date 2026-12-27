@@ -13,14 +13,14 @@
 // Pages : réseau d'abord ; si la page complète n'est pas là au bout de
 // 3 secondes, la copie locale est affichée et mise à jour en arrière-plan.
 // Les POST ne sont jamais mis en cache.
-var VERSION = '79'; // à augmenter avec les ?v= de index.php
+var VERSION = '80'; // à augmenter avec les ?v= de index.php
 var DELAI_RESEAU = 3000;
 var ASSETS = 'partitions-assets';
 var PAGES = 'partitions-pages-';
 var ETAT = 'partitions-etat';
 var CLE_COMPTE = '/__compte-hors-ligne';
 var EN_TETE_COMPTE = 'X-Hors-Ligne-Compte';
-var VERSIONNES = ['/assets/style.css', '/assets/play.js', '/assets/play-setting.js', '/assets/play-text-size.js', '/assets/play-menu.js', '/assets/play-annotate.js', '/assets/set-song-picker.js', '/assets/set-offline.js', '/assets/set-order.js',
+var VERSIONNES = ['/assets/style.css', '/assets/lang.js', '/assets/play.js', '/assets/play-setting.js', '/assets/play-text-size.js', '/assets/play-menu.js', '/assets/play-annotate.js', '/assets/set-song-picker.js', '/assets/set-offline.js', '/assets/set-order.js',
   '/assets/set-print.js', '/assets/set-print.css', '/assets/app.css', '/assets/app.js'];
 var CORE = VERSIONNES.map(function (p) { return p + '?v=' + VERSION; })
   .concat(['/assets/favicon.svg', '/manifest.webmanifest']);
@@ -150,16 +150,22 @@ function garder(url, res, epoqueDepart) {
     });
   });
 }
-function reponseHorsLigne(message) {
+// Les deux langues sont dans la page : le service worker ne connaît pas celle
+// du membre, que assets/lang.js garde dans localStorage.
+function reponseHorsLigne(francais, anglais) {
   return new Response('<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Hors-ligne</title>'
-    + '<link rel="stylesheet" href="/assets/style.css?v=' + VERSION + '"></head><body><main>'
-    + '<h1>Hors-ligne</h1><p>' + message + '</p>'
-    + '<p><a class="button primary" href="/sets">Voir les sets</a></p></main></body></html>',
+    + '<link rel="stylesheet" href="/assets/style.css?v=' + VERSION + '"></head><body>'
+    + '<main id="fr"><h1>Hors-ligne</h1><p>' + francais + '</p>'
+    + '<p><a class="button primary" href="/sets">Voir les sets</a></p></main>'
+    + '<main id="en" hidden><h1>Offline</h1><p>' + anglais + '</p>'
+    + '<p><a class="button primary" href="/sets">View the sets</a></p></main>'
+    + '<script>try{if(localStorage.getItem("langue")==="en"){document.documentElement.lang="en";document.title="Offline";'
+    + 'document.getElementById("fr").hidden=true;document.getElementById("en").hidden=false;}}catch(e){}</script></body></html>',
     { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 function pageHorsLigne() {
-  return reponseHorsLigne('Hors-ligne : cette page n’a pas été mise en cache.');
+  return reponseHorsLigne('Hors-ligne : cette page n’a pas été mise en cache.', 'Offline: this page has not been saved on this device.');
 }
 function servirPage(e, url) {
   var depart = epoque, debut = Date.now();
@@ -293,7 +299,8 @@ self.addEventListener('fetch', function (e) {
         return apresSortie().catch(function () {}).then(function () { return res; });
       }).catch(function () {
         return reponseHorsLigne('Déconnexion impossible sans réseau : vous êtes toujours connecté, '
-          + 'et vos partitions restent disponibles sur cet appareil.');
+          + 'et vos partitions restent disponibles sur cet appareil.',
+          'You cannot sign out without a network: you are still signed in, and your song sheets remain available on this device.');
       }));
     }
     return;

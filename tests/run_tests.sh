@@ -85,6 +85,9 @@ php bin/migrate.php > /tmp/migrate2.out 2>&1
 check "migrations idempotentes" "déjà appliquée" "$(cat /tmp/migrate2.out)"
 check "config e-mail : smtp_from dissocié de smtp_user" "Config e-mail : tout est vert" "$(php tests/test_mail_config.php)"
 check "structure : index.php, src/ et routes" "Structure : tout est vert" "$(php tests/test_structure.php 2>&1)"
+LANGUES=$(php tests/test_i18n.php 2>&1)
+echo "$LANGUES"
+check "langues : textes traduits, choix du navigateur" "Langues : tout est vert" "$LANGUES"
 check "recherche morceau set : filtre accents/auteur" "Recherche morceau set : tout est vert" "$(node tests/test_set_song_picker.js 2>&1)"
 
 ANALYSE=$(php tests/test_sheet_analysis.php 2>&1)
@@ -261,7 +264,7 @@ check "blocs : script dépliage" 'closest(".block-toggle")' "$FICHE"
 # Formulaires v51/v52 : grilles esprit POC, champs courts en ligne, alignés en bas
 check "formulaires : grille annotations" 'class="form-grid"' "$FICHE"
 check_before "formulaires : années avant commentaires (POC)" "Année d’ajout" "Commentaires du groupe" "$FICHE"
-check "formulaires : assets v79" 'style.css?v=79' "$FICHE"
+check "formulaires : assets v80" 'style.css?v=80' "$FICHE"
 CSS=$(curl -s $BASE/assets/style.css)
 check "formulaires v52 : champs alignés en bas" 'align-content: space-between' "$CSS"
 check "formulaires v52 : grille étirée" 'align-items: stretch' "$CSS"
@@ -398,7 +401,7 @@ check_absent "set : plus de surcharge percussion" "Surcharge percussion" "$SETPA
 check "tonalité transposée dans le set" ">A<" "$SETPAGE"
 check "note libre du set" "Intro slide" "$SETPAGE"
 check "ajout set : formulaire recherche par complétion" 'class="set-add-song-form"' "$SETPAGE"
-check "ajout set : script de complétion v79" '/assets/set-song-picker.js?v=79' "$SETPAGE"
+check "ajout set : script de complétion v80" '/assets/set-song-picker.js?v=80' "$SETPAGE"
 check "ajout set : aide saisie titre/auteur" 'la liste se filtre en direct' "$SETPAGE"
 check "ajout set : repli select sans JS" '<select name="song_uuid" required>' "$SETPAGE"
 check "ajout set : partie inchangée" '<select name="part_id">' "$SETPAGE"
@@ -1903,7 +1906,7 @@ SUITE=$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=$IC")
 check "ajout : morceau confirmé" "» ajouté à Set 2." "$SUITE"
 check "ajout : même partie proposée ensuite" "<option value=\"$O2\" selected>" "$SUITE"
 check_absent "ajout : morceau d'un autre set non annoncé" "set-added" "$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=1")"
-check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=79' "$SUITE"
+check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=80' "$SUITE"
 check "set édition : flèches de secours sans JavaScript" 'class="inline set-move"' "$SUITE"
 revision() { sql "SELECT revision FROM partitions_sets WHERE id=$S_ORD"; }
 ordre_set() { php -r '$p=require "tests/base_test.php"; foreach($p->query("SELECT part_id,id FROM partitions_set_items WHERE set_id=".(int)$argv[1]." ORDER BY part_id,position,id") as $r) echo $r["part_id"],":",$r["id"]," ";' $S_ORD; }
@@ -2379,6 +2382,7 @@ check "lecture : relancée à la demande" 'id="photo-read"' "$(curl -s -b $JAR $
 . tests/corbeille_edition_capo.sh
 . tests/annotations.sh
 . tests/ukulele.sh
+. tests/langues.sh
 
 # ---------- Liste : partitions sans texte ----------
 seed_fixture_song '{"uuid":"eeeeeeee-0000-4000-8000-000000000001","title":"Texte Absent","author":"Test","lyrics":null}'
@@ -2402,7 +2406,7 @@ check_absent "sans texte : partition privée d'un autre invisible" "Texte Absent
 
 # Service worker hors-ligne servi
 SW=$(curl -s $BASE/sw.js)
-check "service worker présent" "var VERSION = '79'" "$SW"
+check "service worker présent" "var VERSION = '80'" "$SW"
 check "service worker : même version que les pages" "sw.js?v=$(echo "$SW" | grep -o "var VERSION = '[0-9]*'" | grep -o '[0-9]*')" "$(curl -s $BASE/login)"
 check "hors-ligne : scénarios du service worker" "Service worker : tout est vert" "$(node tests/test_service_worker.js 2>&1)"
 # En-tête de compte : posé pour un membre connecté, jamais sans session
@@ -2473,11 +2477,14 @@ if node -e "require('playwright')" 2>/dev/null; then
   APPLI_NAV=$(node tests/test_app_mobile_browser.js 2>&1)
   echo "$APPLI_NAV"
   check "allure d'application : vrai navigateur" "Allure d’application navigateur : tout est vert" "$APPLI_NAV"
+  LANGUE_NAV=$(node tests/test_langue_browser.js 2>&1)
+  echo "$LANGUE_NAV"
+  check "site en anglais : vrai navigateur" "Langues navigateur : tout est vert" "$LANGUE_NAV"
   CONTRASTE_NAV=$(node tests/test_variant_contrast_browser.js 2>&1)
   echo "$CONTRASTE_NAV"
   check "texte des variantes lisible : vrai navigateur" "Contraste des variantes navigateur : tout est vert" "$CONTRASTE_NAV"
 else
-  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, taille du texte, défilement selon la durée, écran allumé, métronome, capo, mode Répétition, instrument, répertoire du set, dépôt et lecture par photo, mode texte, allure d'application, contraste des variantes : vrai navigateur (Playwright absent)"
+  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, taille du texte, défilement selon la durée, écran allumé, métronome, capo, mode Répétition, instrument, répertoire du set, dépôt et lecture par photo, mode texte, allure d'application, contraste des variantes, site en anglais : vrai navigateur (Playwright absent)"
 fi
 
 echo

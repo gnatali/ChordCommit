@@ -70,23 +70,21 @@ function capo_choices(string $lyrics, ?string $key, int $sounding, string $instr
 function capo_choice_html(array $song, int $itemId, int $sounding, int $bandCapo, int $capo, string $instrument): string
 {
     $key = (string)$song['song_key'];
-    $sound = $key !== '' ? 'sonne en ' . transpose_chord($key, $sounding, $key) : '';
+    $sound = $key !== '' ? t('sonne en') . ' ' . transpose_chord($key, $sounding, $key) : '';
     $rows = '';
     foreach (capo_choices((string)$song['lyrics'], $song['song_key'], $sounding, $instrument) as $value => $choice) {
-        $tags = ($value === $bandCapo && $instrument === song_instrument($song) ? '<small class="badge">capo du groupe</small>' : '')
-            . ($choice['easy'] ? '<small class="badge capo-easy">accords à vide</small>' : '');
+        $tags = ($value === $bandCapo && $instrument === song_instrument($song) ? '<small class="badge">' . t('capo du groupe') . '</small>' : '')
+            . ($choice['easy'] ? '<small class="badge capo-easy">' . t('accords à vide') . '</small>' : '');
         $rows .= '<li><button type="submit" name="capo" value="' . $value . '"'
             . ($value === $capo ? ' aria-current="true"' : '') . '>'
-            . '<span class="capo-fret">' . ($value === 0 ? 'Sans' : $value) . '</span>'
+            . '<span class="capo-fret">' . ($value === 0 ? t('Sans') : $value) . '</span>'
             . '<span class="t">' . e(implode(' ', $choice['chords'])) . ' ' . $tags . '</span></button></li>';
     }
     return '<form class="play-choice" method="post" action="/songs/' . e($song['uuid']) . '/capo"'
-        . ' data-error="Capo non enregistré : vérifiez le réseau, puis réessayez.">' . csrf_field()
+        . ' data-error="' . t('Capo non enregistré : vérifiez le réseau, puis réessayez.') . '">' . csrf_field()
         . '<input type="hidden" name="item" value="' . $itemId . '">'
         . '<input type="hidden" name="instrument" value="' . $instrument . '">'
-        . '<p class="muted">Les accords changent pour que le morceau '
-        . ($sound !== '' ? '<strong>' . e($sound) . '</strong>' : 'sonne pareil') . ' avec le groupe. '
-        . 'Ce choix n’est que pour vous' . ($itemId > 0 ? ', dans ce set' : '') . '.</p>'
+        . '<p class="muted">' . t('Les accords changent pour que le morceau %s avec le groupe. Ce choix n’est que pour vous%s.', ($sound !== '' ? '<strong>' . e($sound) . '</strong>' : t('sonne pareil')), ($itemId > 0 ? ', ' . t('dans ce set') : '')) . '</p>'
         . '<p class="flash flash-error" role="alert" hidden></p>'
         . '<ol>' . $rows . '</ol></form>';
 }

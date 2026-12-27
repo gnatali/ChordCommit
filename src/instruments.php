@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/i18n.php';
 
 // Instruments d'une partition : cordes, accordage et dictionnaire d'accords.
 // Ajouter un instrument à cordes commence ici.
@@ -12,6 +13,12 @@ const INSTRUMENTS = [
     'ukulele' => ['label' => 'Ukulélé', 'midi' => [67, 60, 64, 69],
                   'strings' => ['Sol', 'Do', 'Mi', 'La']],
 ];
+
+/** Nom d'un instrument dans la langue de la page. */
+function instrument_label(string $instrument): string
+{
+    return t(INSTRUMENTS[$instrument]['label']);
+}
 
 /** Doigtés de ukulélé par type d'accord, de C à B par demi-tons. */
 const UKULELE_CHORDS = [
@@ -73,7 +80,7 @@ function instrument_options(string $selected): string
 {
     $html = '';
     foreach (INSTRUMENTS as $name => $i) {
-        $html .= '<option value="' . $name . '"' . ($name === $selected ? ' selected' : '') . '>' . e($i['label']) . '</option>';
+        $html .= '<option value="' . $name . '"' . ($name === $selected ? ' selected' : '') . '>' . e(t($i['label'])) . '</option>';
     }
     return $html;
 }
@@ -82,7 +89,7 @@ function instrument_options(string $selected): string
 function instrument_badge_html(array $song): string
 {
     $instrument = song_instrument($song);
-    return $instrument === 'guitar' ? '' : '<span class="badge badge-instrument">' . e(INSTRUMENTS[$instrument]['label']) . '</span> ';
+    return $instrument === 'guitar' ? '' : '<span class="badge badge-instrument">' . e(instrument_label($instrument)) . '</span> ';
 }
 
 /** Instrument qu'un membre a choisi d'afficher pour un morceau, sinon celui de la partition. */
@@ -121,13 +128,13 @@ function instrument_choice_html(array $song, int $itemId, string $shown): string
     $buttons = '';
     foreach (INSTRUMENTS as $name => $i) {
         $buttons .= '<button type="submit" name="instrument" value="' . $name . '" aria-pressed="' . ($name === $shown ? 'true' : 'false') . '">'
-            . e($i['label']) . '</button>';
+            . e(t($i['label'])) . '</button>';
     }
     return '<form id="instrument-choice" class="play-choice" method="post" action="/songs/' . e($song['uuid']) . '/instrument"'
-        . ' data-error="Instrument non enregistré : vérifiez le réseau, puis réessayez.">' . csrf_field()
+        . ' data-error="' . t('Instrument non enregistré : vérifiez le réseau, puis réessayez.') . '">' . csrf_field()
         . '<input type="hidden" name="item" value="' . $itemId . '">'
-        . '<div class="menu-row">' . play_menu_icon('instrument') . '<span class="n">Instrument</span>'
-        . '<span class="menu-segments" role="group" aria-label="Instrument">' . $buttons . '</span></div>'
+        . '<div class="menu-row">' . play_menu_icon('instrument') . '<span class="n">' . t('Instrument') . '</span>'
+        . '<span class="menu-segments" role="group" aria-label="' . t('Instrument') . '">' . $buttons . '</span></div>'
         . '<p class="flash flash-error" role="alert" hidden></p></form>';
 }
 
@@ -137,12 +144,10 @@ function instrument_switch_html(array $song, string $shown, int $transpose): str
     $buttons = '';
     foreach (INSTRUMENTS as $name => $i) {
         $buttons .= '<button name="instrument" value="' . $name . '" aria-pressed="' . ($name === $shown ? 'true' : 'false') . '"'
-            . ($name === $shown ? ' class="on"' : '') . '>' . e($i['label']) . '</button>';
+            . ($name === $shown ? ' class="on"' : '') . '>' . e(t($i['label'])) . '</button>';
     }
     return '<form method="post" class="instrument-switch" action="/songs/' . e($song['uuid']) . '/instrument">' . csrf_field()
         . '<input type="hidden" name="from" value="fiche"><input type="hidden" name="transpose" value="' . $transpose . '">'
-        . '<div class="edit-mode" role="group" aria-label="Afficher pour">' . $buttons . '</div></form>'
-        . ($shown === song_instrument($song) ? '' : '<p class="muted">Partition écrite pour '
-            . e(mb_strtolower(INSTRUMENTS[song_instrument($song)]['label'])) . ', affichée pour '
-            . e(mb_strtolower(INSTRUMENTS[$shown]['label'])) . '&nbsp;: accords à jouer sans capo.</p>');
+        . '<div class="edit-mode" role="group" aria-label="' . t('Afficher pour') . '">' . $buttons . '</div></form>'
+        . ($shown === song_instrument($song) ? '' : '<p class="muted">' . t('Partition écrite pour %s, affichée pour %s&nbsp;: accords à jouer sans capo.', e(mb_strtolower(instrument_label(song_instrument($song)))), e(mb_strtolower(instrument_label($shown)))) . '</p>');
 }

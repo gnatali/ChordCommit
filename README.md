@@ -89,6 +89,11 @@ données restent chez vous.
 - **Membres sans compte** : un musicien sans e-mail ni compétences
   numériques figure dans l'annuaire, les annotations et les sets ;
   une invitation ultérieure se rattache à sa fiche.
+- **Français ou anglais** : chacun choisit la langue du site et de ses
+  e-mails dans son profil ; l'administrateur la choisit pour un membre
+  invité. Sans compte, la page de connexion suit la langue du navigateur
+  et propose l'autre. Titres, paroles, noms et variantes restent tels
+  qu'ils ont été saisis.
 - **Comptes** : invitation par e-mail, mots de passe Argon2id, clés
   d'accès (passkeys WebAuthn, implémentation maison), « rester
   connecté » 90 jours révocable, impersonation administrateur
@@ -181,12 +186,19 @@ morceau suivant et précédent sans quitter le plein écran),
 `tests/test_play_center_browser.js` (première et dernière ligne au milieu),
 `tests/test_play_wake_lock_browser.js` (pas de mise en veille),
 `tests/test_app_mobile_browser.js` (allure d'application sur téléphone,
-inchangée au-delà de 640 px) et
+inchangée au-delà de 640 px),
+`tests/test_langue_browser.js` (aucun texte resté en français sur le site
+en anglais) et
 `tests/test_set_songs_browser.js` (répertoire à côté du set).
 
 À chaque changement de `public/assets/` ou de `public/sw.js`, augmenter
 ensemble tous les `?v=` de `src/` (`grep -rn '?v=' src`) et `VERSION` dans
 `public/sw.js` : une URL versionnée est servie depuis le cache.
+
+Textes affichés : les écrire en français dans le code, passés à `t('…')`
+en PHP ou à `T('…')` en JavaScript, et ajouter leur traduction dans
+`src/lang/en.php` ou `public/assets/lang.js`. Un texte sans traduction
+s'affiche en français ; `php tests/test_i18n.php` signale les oublis.
 
 La suite complète se joue aussi sur MySQL ou MariaDB (extension `pdo_mysql`) en
 indiquant une base **vide** ; une base contenant déjà des tables est
@@ -221,6 +233,7 @@ public/              racine web (seul dossier exposé)
 src/bootstrap.php    config, PDO, session, CSRF, journal, e-mails, rendu
 src/routes/          une page ou action par bloc, un fichier par domaine
                      (auth, songs, sets, deposits, admin, api…)
+src/i18n.php         langues : t(), choix de la langue ; textes anglais dans src/lang/en.php
 src/page.php         gabarit HTML commun et réponses JSON
 src/songs.php, sets.php, set_print.php, deposits.php, deposit_photos.php, photo_reading.php, deposit_review.php, members.php, avatars.php,
     variants.php, sync.php, passkey_pages.php, editor_page.php,

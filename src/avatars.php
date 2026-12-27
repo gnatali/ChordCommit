@@ -91,8 +91,8 @@ function avatar_style_form(array $member, string $action): string
     $isCustomColor = $color !== '' && !in_array($color, AVATAR_PALETTE, true);
     $swatches = '<label class="swatch"><input type="radio" name="avatar_color_preset" value=""'
         . ($color === '' ? ' checked' : '') . '>'
-        . '<span class="swatch-dot" style="background:' . $defaultColor . '" title="Couleur par défaut"></span>'
-        . '<span>Défaut</span></label>';
+        . '<span class="swatch-dot" style="background:' . $defaultColor . '" title="' . t('Couleur par défaut') . '"></span>'
+        . '<span>' . t('Défaut') . '</span></label>';
     foreach (AVATAR_PALETTE as $c) {
         $swatches .= '<label class="swatch"><input type="radio" name="avatar_color_preset" value="' . $c . '"'
             . ($color === $c ? ' checked' : '') . '>'
@@ -107,19 +107,18 @@ function avatar_style_form(array $member, string $action): string
         . csrf_field()
         . '<div class="avatar-style-head"><span class="avatar-preview">'
         . avatar_html($preview, 'lg') . '</span>'
-        . '<label>Lettres de l’avatar (1 à 3, vide = « ' . e($defaultInitials) . ' ») '
-        . hint_html('Lettres et couleur de l’avatar',
-            'Affichées quand il n’y a pas de photo. '
-            . 'La couleur du texte s’adapte pour rester lisible.')
+        . '<label>' . t('Lettres de l’avatar (1 à 3, vide = « %s »)', e($defaultInitials)) . ' '
+        . hint_html(t('Lettres et couleur de l’avatar'),
+            t('Affichées quand il n’y a pas de photo. La couleur du texte s’adapte pour rester lisible.'))
         . '<input name="avatar_initials" maxlength="3" autocomplete="off"'
         . ' placeholder="' . e($defaultInitials) . '" value="' . e($initials) . '"></label></div>'
-        . '<fieldset class="swatches"><legend>Couleur du cercle</legend>' . $swatches
+        . '<fieldset class="swatches"><legend>' . t('Couleur du cercle') . '</legend>' . $swatches
         . '<label class="swatch"><input type="radio" name="avatar_color_preset" value="custom"'
         . ($isCustomColor ? ' checked' : '') . '>'
         . '<input type="color" name="avatar_color_custom" value="'
-        . e($isCustomColor ? $color : avatar_color($member)) . '" aria-label="Couleur personnalisée">'
-        . '<span>Libre</span></label></fieldset>'
-        . '<button class="small">Enregistrer lettres et couleur</button></form>'
+        . e($isCustomColor ? $color : avatar_color($member)) . '" aria-label="' . t('Couleur personnalisée') . '">'
+        . '<span>' . t('Libre') . '</span></label></fieldset>'
+        . '<button class="small">' . t('Enregistrer lettres et couleur') . '</button></form>'
         . '<script>(function(){var f=document.currentScript.previousElementSibling;'
         . 'if(!f||!f.classList.contains("avatar-style"))return;'
         . 'var prev=f.querySelector(".avatar-preview .avatar"),ini=f.querySelector("[name=avatar_initials]"),'
@@ -146,7 +145,7 @@ function save_avatar_style(array $member, array $actor): ?string
 {
     $initials = mb_strtoupper(trim($_POST['avatar_initials'] ?? ''));
     if ($initials !== '' && !preg_match('/^[\p{L}\p{N}]{1,3}$/u', $initials)) {
-        return 'Lettres d’avatar invalides : 1 à 3 lettres ou chiffres, sans espace ni symbole.';
+        return t('Lettres d’avatar invalides : 1 à 3 lettres ou chiffres, sans espace ni symbole.');
     }
     $preset = strtolower(trim($_POST['avatar_color_preset'] ?? ''));
     if ($preset === '') {
@@ -154,12 +153,12 @@ function save_avatar_style(array $member, array $actor): ?string
     } elseif ($preset === 'custom') {
         $color = strtolower(trim($_POST['avatar_color_custom'] ?? ''));
         if (!preg_match('/^#[0-9a-f]{6}$/', $color)) {
-            return 'Couleur d’avatar invalide.';
+            return t('Couleur d’avatar invalide.');
         }
     } elseif (in_array($preset, AVATAR_PALETTE, true)) {
         $color = $preset;
     } else {
-        return 'Couleur d’avatar invalide.';
+        return t('Couleur d’avatar invalide.');
     }
     db()->prepare('UPDATE partitions_members SET avatar_initials = ?, avatar_color = ? WHERE id = ?')
         ->execute([$initials !== '' ? $initials : null, $color, $member['id']]);
@@ -177,13 +176,13 @@ function avatar_form(array $member, string $action): string
     $html = '<div class="avatar-edit">' . avatar_html($member, 'lg')
         . '<form method="post" action="' . e($action) . '" enctype="multipart/form-data">'
         . csrf_field()
-        . '<label>Photo (JPEG, PNG ou WebP, 5 Mo max, recadrée en carré) '
+        . '<label>' . t('Photo (JPEG, PNG ou WebP, 5 Mo max, recadrée en carré)') . ' '
         . '<input type="file" name="avatar" accept="image/jpeg,image/png,image/webp" required></label>'
-        . '<button class="small">' . (!empty($member['avatar_path']) ? 'Remplacer la photo' : 'Ajouter la photo')
+        . '<button class="small">' . (!empty($member['avatar_path']) ? t('Remplacer la photo') : t('Ajouter la photo'))
         . '</button></form>';
     if (!empty($member['avatar_path'])) {
         $html .= '<form method="post" action="' . e($action) . '/delete" class="inline">'
-               . csrf_field() . '<button class="small danger-btn">Supprimer la photo</button></form>';
+               . csrf_field() . '<button class="small danger-btn">' . t('Supprimer la photo') . '</button></form>';
     }
     return $html . '</div>';
 }
@@ -199,20 +198,20 @@ function store_avatar(array $member, array $actor): ?string
     $file = $_FILES['avatar'] ?? null;
     if (!$file || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
         || !is_uploaded_file($file['tmp_name'] ?? '')) {
-        return 'Aucune image reçue (fichier trop gros pour le serveur ?).';
+        return t('Aucune image reçue (fichier trop gros pour le serveur ?).');
     }
     $max = (int)(config()['max_avatar_bytes'] ?? 5 * 1024 * 1024);
     if ((int)$file['size'] > $max) {
-        return 'Image trop lourde : 5 Mo maximum.';
+        return t('Image trop lourde : 5 Mo maximum.');
     }
     $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
     $exts = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
     if (!isset($exts[$mime])) {
-        return 'Format d’image non accepté : JPEG, PNG ou WebP uniquement.';
+        return t('Format d’image non accepté : JPEG, PNG ou WebP uniquement.');
     }
     $info = @getimagesize($file['tmp_name']);
     if ($info === false || $info[0] < 1 || $info[1] < 1 || $info[0] * $info[1] > 40_000_000) {
-        return 'Image illisible ou démesurée.';
+        return t('Image illisible ou démesurée.');
     }
     $dir = config()['storage_dir'] . '/avatars';
     if (!is_dir($dir)) {
@@ -228,7 +227,7 @@ function store_avatar(array $member, array $actor): ?string
             'image/webp' => @imagecreatefromwebp($file['tmp_name']),
         };
         if ($src === false) {
-            return 'Image illisible.';
+            return t('Image illisible.');
         }
         // Orientation EXIF (photos de téléphone) avant recadrage.
         if ($mime === 'image/jpeg' && function_exists('exif_read_data')) {
@@ -255,13 +254,13 @@ function store_avatar(array $member, array $actor): ?string
         imagedestroy($src);
         imagedestroy($out);
         if (!$ok) {
-            return 'Échec d’écriture de la photo.';
+            return t('Échec d’écriture de la photo.');
         }
         $outMime = 'image/jpeg';
     } else {
         $rel = 'avatars/' . $base . '.' . $exts[$mime];
         if (!move_uploaded_file($file['tmp_name'], config()['storage_dir'] . '/' . $rel)) {
-            return 'Échec d’écriture de la photo.';
+            return t('Échec d’écriture de la photo.');
         }
     }
     $old = $member['avatar_path'] ?? null;

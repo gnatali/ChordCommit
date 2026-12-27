@@ -32,12 +32,12 @@ function set_print_html(array $set, array $sections, array $items): string
     $choices = $options = '';
     foreach (SET_PRINT_FORMATS as $format => [$name, $detail, $defaults]) {
         $choices .= '<label class="print-format"><input type="radio" name="format" value="' . $format . '"'
-            . ($format === 'affiche' ? ' checked' : '') . '><span><strong>' . $name . '</strong>'
-            . '<span class="muted">' . $detail . '</span></span></label>';
+            . ($format === 'affiche' ? ' checked' : '') . '><span><strong>' . t($name) . '</strong>'
+            . '<span class="muted">' . t($detail) . '</span></span></label>';
         $options .= '<fieldset class="a-puces" data-format="' . $format . '"' . ($format === 'affiche' ? '' : ' hidden')
-            . '><legend>À imprimer</legend>';
+            . '><legend>' . t('À imprimer') . '</legend>';
         foreach ($defaults as $key => $on) {
-            foreach ($key === 'membres' ? $members : [$key => SET_PRINT_OPTIONS[$key]] as $k => $label) {
+            foreach ($key === 'membres' ? $members : [$key => t(SET_PRINT_OPTIONS[$key])] as $k => $label) {
                 $options .= '<label class="check"><input type="checkbox" value="'
                     . ($key === 'membres' ? 'membre-' . $k : $key) . '"' . ($on ? ' checked' : '') . '> '
                     . e($label) . '</label>';
@@ -48,17 +48,17 @@ function set_print_html(array $set, array $sections, array $items): string
     $title = '<header data-opt="titre"><h1>' . e($set['name']) . '</h1><p>'
         . e(implode(' · ', array_filter([set_date_text($set['event_date']), (string)($set['place'] ?? '')])))
         . '</p></header>';
-    return '<link rel="stylesheet" href="/assets/set-print.css?v=79">'
+    return '<link rel="stylesheet" href="/assets/set-print.css?v=80">'
         . '<div class="print-panel"><p class="set-back"><a href="' . $url . '">‹ ' . e($set['name']) . '</a></p>'
-        . '<h1>Imprimer</h1><form id="set-print-form"><div class="print-formats">' . $choices . '</div>' . $options
+        . '<h1>' . t('Imprimer') . '</h1><form id="set-print-form"><div class="print-formats">' . $choices . '</div>' . $options
         . '<ul class="groupe app-only"><li><a class="rang" href="' . $url . '/pdf">' . app_badge_icon('pdf')
-        . '<span class="c"><strong>Livret PDF</strong><span class="s">Avec paroles et accords</span></span>' . app_icon('suite') . '</a></li></ul>'
-        . '<div class="set-actions pied"><button class="primary">Imprimer ou enregistrer en PDF</button>'
-        . '<a class="button hors-app" href="' . $url . '/pdf">Livret PDF avec paroles et accords</a></div></form></div>'
-        . '<div class="print-preview" role="region" aria-label="Aperçu avant impression" tabindex="0"><div class="print-pages">'
+        . '<span class="c"><strong>' . t('Livret PDF') . '</strong><span class="s">' . t('Avec paroles et accords') . '</span></span>' . app_icon('suite') . '</a></li></ul>'
+        . '<div class="set-actions pied"><button class="primary">' . t('Imprimer ou enregistrer en PDF') . '</button>'
+        . '<a class="button hors-app" href="' . $url . '/pdf">' . t('Livret PDF avec paroles et accords') . '</a></div></form></div>'
+        . '<div class="print-preview" role="region" aria-label="' . t('Aperçu avant impression') . '" tabindex="0"><div class="print-pages">'
         . set_print_affiche($title, $sections) . set_print_conducteur($title, $sections, $items, $members)
         . set_print_scene($title, $sections) . '</div></div>'
-        . '<script src="/assets/set-print.js?v=79" defer></script>';
+        . '<script src="/assets/set-print.js?v=80" defer></script>';
 }
 
 function set_print_title(array $it): string
@@ -127,9 +127,9 @@ function set_print_conducteur(string $title, array $sections, array $items, arra
         }
     }
     return '<section class="sheet-a4 conducteur" data-format="conducteur" hidden>' . $title
-        . '<table><thead><tr><th class="n">Set</th><th class="n">Ordre</th><th>Titre</th><th data-opt="ton">Ton</th>'
-        . $head . '<th class="r" data-opt="duree">Durée</th></tr></thead><tbody>' . $rows . '</tbody></table>'
-        . '<p class="total" data-opt="duree">Total : ' . e(set_duration_text(...set_durations($items))) . '</p></section>';
+        . '<table><thead><tr><th class="n">' . t('Set') . '</th><th class="n">' . t('Ordre') . '</th><th>' . t('Titre') . '</th><th data-opt="ton">' . t('Ton') . '</th>'
+        . $head . '<th class="r" data-opt="duree">' . t('Durée') . '</th></tr></thead><tbody>' . $rows . '</tbody></table>'
+        . '<p class="total" data-opt="duree">' . t('Total :') . ' ' . e(set_duration_text(...set_durations($items))) . '</p></section>';
 }
 
 function set_print_scene(string $title, array $sections): string

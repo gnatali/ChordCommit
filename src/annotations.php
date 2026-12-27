@@ -56,7 +56,7 @@ function annotation_html(array $a, int $memberId, bool $lost = false): string
     $mine = (int)$a['member_id'] === $memberId;
     return '<span class="an' . ($a['shared'] ? ' shared' : '') . ($lost ? ' lost' : '') . '" data-an="' . (int)$a['id']
         . '" data-key="' . e($a['line_key']) . '" data-pos="' . (int)$a['char_pos'] . '"' . ($mine ? ' data-mine' : '') . '>'
-        . ($lost ? '<small>' . ($mine ? 'À replacer, était' : 'Était') . ' sur « ' . e($a['line_text']) . ' »</small>' : '')
+        . ($lost ? '<small>' . ($mine ? t('À replacer, était') : t('Était')) . ' ' . t('sur « %s »', e($a['line_text'])) . '</small>' : '')
         . ($mine ? '' : '<span class="an-who">' . e($a['display_name']) . '</span>')
         . '<span class="an-text">' . e($a['body']) . '</span></span>';
 }
@@ -90,22 +90,22 @@ function play_sheet_html(string $lyrics, int $shift, ?string $key, array $annota
 /** Commandes d'annotation du mode Répétition et fenêtre de saisie (play-annotate.js). */
 function annotate_tools_html(array $song): string
 {
-    return '<div id="annotate-bar" hidden><p role="status">Touchez un mot, un accord ou une annotation.</p>'
-        . '<button id="annotate-cancel" type="button" hidden>Annuler</button>'
-        . '<button id="annotate-top" type="button">Note en haut</button></div>'
+    return '<div id="annotate-bar" hidden><p role="status">' . t('Touchez un mot, un accord ou une annotation.') . '</p>'
+        . '<button id="annotate-cancel" type="button" hidden>' . t('Annuler') . '</button>'
+        . '<button id="annotate-top" type="button">' . t('Note en haut') . '</button></div>'
         . '<dialog id="an-dialog" class="variant-dialog" aria-labelledby="an-title">'
         . '<form method="post" action="/songs/' . e($song['uuid']) . '/play/annotations">' . csrf_field()
         . '<h3 id="an-title"></h3><p id="an-where"></p><p id="an-read" hidden></p>'
-        . '<div id="an-edit"><textarea name="text" rows="3" maxlength="' . ANNOTATION_MAX . '" aria-label="Texte de l’annotation"></textarea>'
-        . '<fieldset><legend>Visible par</legend>'
-        . '<label><input type="radio" name="shared" value="0" checked> Moi seul</label>'
-        . '<label><input type="radio" name="shared" value="1"> Tout le groupe</label></fieldset></div>'
+        . '<div id="an-edit"><textarea name="text" rows="3" maxlength="' . ANNOTATION_MAX . '" aria-label="' . t('Texte de l’annotation') . '"></textarea>'
+        . '<fieldset><legend>' . t('Visible par') . '</legend>'
+        . '<label><input type="radio" name="shared" value="0" checked> ' . t('Moi seul') . '</label>'
+        . '<label><input type="radio" name="shared" value="1"> ' . t('Tout le groupe') . '</label></fieldset></div>'
         . '<p id="an-error" class="flash flash-error" role="alert" hidden></p>'
-        . '<div class="variant-dialog-actions"><button id="an-delete" type="button">Supprimer</button>'
-        . '<button id="an-move" type="button">Déplacer</button>'
-        . '<button id="an-mine" type="button">Ajouter la mienne</button>'
-        . '<button id="an-cancel" type="button">Annuler</button>'
-        . '<button id="an-save" class="primary">Enregistrer</button></div></form></dialog>';
+        . '<div class="variant-dialog-actions"><button id="an-delete" type="button">' . t('Supprimer') . '</button>'
+        . '<button id="an-move" type="button">' . t('Déplacer') . '</button>'
+        . '<button id="an-mine" type="button">' . t('Ajouter la mienne') . '</button>'
+        . '<button id="an-cancel" type="button">' . t('Annuler') . '</button>'
+        . '<button id="an-save" class="primary">' . t('Enregistrer') . '</button></div></form></dialog>';
 }
 
 /** Annotation du membre sur ce morceau, ou null si elle n'existe pas ou n'est pas à lui. */

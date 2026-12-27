@@ -74,14 +74,14 @@
     controls.classList.toggle('scroll-timed', timed());
     positionInput.max = duration();
     var missing = mode === 'duration' && !timed();
-    modeName.textContent = timed() ? 'Durée' : missing ? 'Sans durée' : 'Vitesse';
+    modeName.textContent = timed() ? T('Durée') : missing ? T('Sans durée') : T('Vitesse');
     speedLabel.hidden = timed();
     durationLabel.hidden = !timed();
     durationLabel.textContent = clock(duration());
-    modeBtn.title = missing ? 'Durée non renseignée : défilement à vitesse réglable'
-      : timed() ? 'Passer à la vitesse réglable' : 'Passer au défilement selon la durée';
-    modeBtn.setAttribute('aria-label', 'Mode de défilement : ' + (missing ? 'durée, non renseignée pour ce morceau'
-      : timed() ? 'durée du morceau, ' + clock(duration()) : 'vitesse réglable'));
+    modeBtn.title = missing ? T('Durée non renseignée : défilement à vitesse réglable')
+      : timed() ? T('Passer à la vitesse réglable') : T('Passer au défilement selon la durée');
+    modeBtn.setAttribute('aria-label', T('Mode de défilement :') + ' ' + (missing ? T('durée, non renseignée pour ce morceau')
+      : timed() ? T('durée du morceau, %s', clock(duration())) : T('vitesse réglable')));
     elapsedLabel.textContent = '';
     showPosition();
   }
@@ -116,8 +116,8 @@
     [scrollBtn, floatPause].forEach(function (b) {
       b.textContent = scrolling ? '⏸' : '▶';
       b.setAttribute('aria-pressed', scrolling ? 'true' : 'false');
-      b.setAttribute('aria-label', scrolling ? 'Pause du défilement' : 'Faire défiler tout seul');
-      b.title = scrolling ? 'Pause du défilement' : 'Faire défiler tout seul';
+      b.setAttribute('aria-label', scrolling ? T('Pause du défilement') : T('Faire défiler tout seul'));
+      b.title = scrolling ? T('Pause du défilement') : T('Faire défiler tout seul');
     });
   }
   function syncManual() {
@@ -227,9 +227,9 @@
   function showTempo() {
     var v = tempo();
     openTempo.textContent = v;
-    metroOpen.setAttribute('aria-label', 'Métronome, ' + v + ' bpm' + (timer ? ', en marche' : ''));
+    metroOpen.setAttribute('aria-label', T('Métronome, %s bpm', v) + (timer ? T(', en marche') : ''));
     metroOpen.classList.toggle('running', !!timer);
-    metroWord.textContent = timer ? 'Arrêter' : 'Lancer';
+    metroWord.textContent = timer ? T('Arrêter') : T('Lancer');
     tempoRange.value = v;
     tempoRange.style.setProperty('--speed-fill', ((v - 30) / 210 * 100).toFixed(3) + '%');
   }
@@ -266,7 +266,7 @@
     timer = setInterval(tick, 60000 / tempo());
     metroBtn.classList.add('active');
     metroBtn.setAttribute('aria-pressed', 'true');
-    metroBtn.setAttribute('aria-label', 'Arrêter le métronome');
+    metroBtn.setAttribute('aria-label', T('Arrêter le métronome'));
     showTempo();
   }
   function stopMetro() {
@@ -274,7 +274,7 @@
     dots.classList.remove('on');
     metroBtn.classList.remove('active');
     metroBtn.setAttribute('aria-pressed', 'false');
-    metroBtn.setAttribute('aria-label', 'Lancer le métronome');
+    metroBtn.setAttribute('aria-label', T('Lancer le métronome'));
     showTempo();
   }
   metroBtn.addEventListener('click', function () { timer ? stopMetro() : startMetro(); });
@@ -463,8 +463,8 @@
         if (window.console) console.log('Morceau non ouvert :', e && e.message);
         var setList = document.getElementById('set-list');
         if (setList.open) setList.close();
-        say(e && e.message === 'session' ? 'Session expirée : reconnectez-vous.'
-          : 'Morceau non ouvert : vérifiez le réseau.');
+        say(e && e.message === 'session' ? T('Session expirée : reconnectez-vous.')
+          : T('Morceau non ouvert : vérifiez le réseau.'));
       }).then(function () {
         clearTimeout(timeout);
         loading = false;

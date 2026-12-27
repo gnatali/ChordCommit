@@ -38,7 +38,7 @@ function trashed_song_or_404(string $uuid, array $user): array
     $song = $st->fetch();
     if (!$song || !can_edit_song($song, $user)) {
         http_response_code(404);
-        exit('Partition introuvable dans la corbeille.');
+        exit(t('Partition introuvable dans la corbeille.'));
     }
     return $song;
 }

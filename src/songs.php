@@ -114,7 +114,7 @@ function song_visibility_badge(array $song, array $user): string
     if (($song['visibility'] ?? 'public') !== 'private') {
         return '';
     }
-    $label = 'Privée';
+    $label = t('Privée');
     if ($user['role'] === 'admin'
         && (int)($song['owner_member_id'] ?? 0) !== (int)$user['member_id']) {
         $name = $song['owner_name'] ?? null;
@@ -139,7 +139,7 @@ function song_or_404(string $uuid, ?array $user = null): array
     $song = $st->fetch();
     if (!$song || ($user !== null && !can_view_song($song, $user))) {
         http_response_code(404);
-        exit('Partition introuvable.');
+        exit(t('Partition introuvable.'));
     }
     return $song;
 }
@@ -159,16 +159,16 @@ function song_fields_error(array $values): ?string
 {
     return match (true) {
         $values['song_key'] !== '' && !editor_valid_chord($values['song_key'])
-            => 'Tonalité non reconnue : « ' . $values['song_key'] . ' » (ex. G, Em, F#).',
+            => t('Tonalité non reconnue : « %s » (ex. G, Em, F#).', $values['song_key']),
         $values['capo'] !== '' && (!ctype_digit($values['capo']) || (int)$values['capo'] > 12)
-            => 'Capo : un nombre de 0 à 12, ou vide pour aucun capo.',
+            => t('Capo : un nombre de 0 à 12, ou vide pour aucun capo.'),
         $values['tempo'] !== '' && (!ctype_digit($values['tempo'])
             || (int)$values['tempo'] < 20 || (int)$values['tempo'] > 300)
-            => 'Tempo : un nombre de 20 à 300 bpm, ou vide.',
+            => t('Tempo : un nombre de 20 à 300 bpm, ou vide.'),
         ($values['video_url'] ?? '') !== '' && !preg_match('#^https?://#i', $values['video_url'])
-            => 'Vidéo : une adresse commençant par http:// ou https://, ou vide.',
+            => t('Vidéo : une adresse commençant par http:// ou https://, ou vide.'),
         $values['duration'] !== '' && parse_duration($values['duration']) === null
-            => 'Durée : minutes:secondes (ex. 3:30), ou vide.',
+            => t('Durée : minutes:secondes (ex. 3:30), ou vide.'),
         default => null,
     };
 }

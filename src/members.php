@@ -86,27 +86,27 @@ function play_settings_fields(array $member): string
     $modes = '';
     foreach (PLAY_SCROLL_MODES as $mode => $label) {
         $modes .= '<label class="check"><input type="radio" name="play_scroll_mode" value="' . $mode . '"'
-            . ($mode === play_scroll_mode($member) ? ' checked' : '') . '> ' . e($label) . '</label>';
+            . ($mode === play_scroll_mode($member) ? ' checked' : '') . '> ' . e(t($label)) . '</label>';
     }
     $styles = '';
     foreach (PLAY_ANNOTATION_STYLES as $style => $label) {
         $styles .= '<label class="check"><input type="radio" name="play_annotation_style" value="' . $style . '"'
-            . ($style === play_annotation_style($member) ? ' checked' : '') . '> ' . e($label) . '</label>';
+            . ($style === play_annotation_style($member) ? ' checked' : '') . '> ' . e(t($label)) . '</label>';
     }
-    return '<fieldset class="instruments"><legend>Mode Jouer '
-        . hint_html('Mode Jouer',
-            'Défilement automatique, annotations et taille du texte, sur tous vos appareils. 100 % est la taille normale. Se règlent aussi pendant le mode Jouer.')
+    return '<fieldset class="instruments"><legend>' . t('Mode Jouer') . ' '
+        . hint_html(t('Mode Jouer'),
+            t('Défilement automatique, annotations et taille du texte, sur tous vos appareils. 100 % est la taille normale. Se règlent aussi pendant le mode Jouer.'))
         . '</legend><div class="scroll-choice" role="radiogroup" aria-labelledby="scroll-choice-title">'
-        . '<p id="scroll-choice-title">Défilement automatique :</p><div class="choix">' . $modes . '</div>'
-        . '<p class="muted">Un morceau sans durée défile à vitesse réglable.</p></div>'
+        . '<p id="scroll-choice-title">' . t('Défilement automatique :') . '</p><div class="choix">' . $modes . '</div>'
+        . '<p class="muted">' . t('Un morceau sans durée défile à vitesse réglable.') . '</p></div>'
         . '<div class="scroll-choice" role="radiogroup" aria-labelledby="annotation-style-title">'
-        . '<p id="annotation-style-title">Annotations sur la partition :</p><div class="choix">' . $styles . '</div>'
-        . '<p class="muted">Les étiquettes laissent les paroles en place. Le texte dans la ligne les écarte.</p></div>'
-        . '<label for="play-text-size">Taille du texte des partitions : <output id="play-text-size-value" for="play-text-size">'
+        . '<p id="annotation-style-title">' . t('Annotations sur la partition :') . '</p><div class="choix">' . $styles . '</div>'
+        . '<p class="muted">' . t('Les étiquettes laissent les paroles en place. Le texte dans la ligne les écarte.') . '</p></div>'
+        . '<label for="play-text-size">' . t('Taille du texte des partitions :') . ' <output id="play-text-size-value" for="play-text-size">'
         . $size . ' %</output></label>'
         . play_text_size_range($size, 'id="play-text-size" name="play_text_size"')
         . '<div class="sheet play-sample" id="play-sample" style="--text-size:' . $size / 100 . '" aria-hidden="true">'
-        . render_lyrics('[G]Au clair de la [D]lune') . '</div></fieldset>'
+        . render_lyrics(t('[G]Au clair de la [D]lune')) . '</div></fieldset>'
         . '<script>(function(){var r=document.getElementById("play-text-size");'
         . 'r.addEventListener("input",function(){'
         . 'document.getElementById("play-text-size-value").textContent=r.value+" %";'
@@ -119,24 +119,30 @@ function instruments_fields(?string $current): string
     $parts = array_filter(array_map('trim', explode(',', (string)$current)));
     $knownLower = array_map(fn($i) => mb_strtolower($i), KNOWN_INSTRUMENTS);
     $free = [];
-    $html = '<fieldset class="instruments"><legend>Instruments du membre '
-        . hint_html('Instruments du membre',
-            'Profil général : de quoi joue ce membre dans le groupe. Descriptif, sans effet sur les partitions ni les sets.')
+    $html = '<fieldset class="instruments"><legend>' . t('Instruments du membre') . ' '
+        . hint_html(t('Instruments du membre'),
+            t('Profil général : de quoi joue ce membre dans le groupe. Descriptif, sans effet sur les partitions ni les sets.'))
         . '</legend>';
     foreach (KNOWN_INSTRUMENTS as $inst) {
         $checked = in_array(mb_strtolower($inst), array_map(fn($p) => mb_strtolower($p), $parts), true);
         $html .= '<label class="check"><input type="checkbox" name="instruments[]" value="'
-               . e($inst) . '"' . ($checked ? ' checked' : '') . '> ' . e($inst) . '</label>';
+               . e($inst) . '"' . ($checked ? ' checked' : '') . '> ' . e(t($inst)) . '</label>';
     }
     foreach ($parts as $p) {
         if (!in_array(mb_strtolower($p), $knownLower, true)) {
             $free[] = $p;
         }
     }
-    $html .= '<label>Autre(s) instrument(s), séparés par des virgules '
+    $html .= '<label>' . t('Autre(s) instrument(s), séparés par des virgules') . ' '
            . '<input name="instruments_free" value="' . e(implode(', ', $free)) . '" '
-           . 'placeholder="Violon, trompette…"></label></fieldset>';
+           . 'placeholder="' . t('Violon, trompette…') . '"></label></fieldset>';
     return $html;
+}
+
+/** Instruments d'un membre, gardés en français dans la base, dans la langue de la page. */
+function instruments_text(?string $stored): string
+{
+    return implode(', ', array_map(t(...), array_filter(array_map('trim', explode(',', (string)$stored)))));
 }
 
 function instruments_from_post(): string
@@ -156,7 +162,7 @@ function member_or_404(int $id): array
     $member = $st->fetch();
     if (!$member) {
         http_response_code(404);
-        exit('Membre introuvable.');
+        exit(t('Membre introuvable.'));
     }
     return $member;
 }
@@ -172,16 +178,16 @@ function member_delete_blockers(array $member): array
 {
     $reasons = [];
     if ($member['user_id']) {
-        $reasons[] = 'ce membre a un compte de connexion (utilisez la désactivation)';
+        $reasons[] = t('ce membre a un compte de connexion (utilisez la désactivation)');
     }
     $checks = [
         ['SELECT COUNT(*) c FROM partitions_song_member_configs WHERE member_id = ?',
-         'variante(s) habituelle(s) sur des partitions'],
+         t('variante(s) habituelle(s) sur des partitions')],
         ['SELECT COUNT(*) c FROM partitions_set_item_configs WHERE member_id = ?',
-         'surcharge(s) de variante dans des sets'],
+         t('surcharge(s) de variante dans des sets')],
         ['SELECT COUNT(*) c FROM partitions_invitations
            WHERE member_id = ? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at >= ?',
-         'invitation en attente (révoquez-la d’abord)'],
+         t('invitation en attente (révoquez-la d’abord)')],
     ];
     foreach ($checks as [$sql, $label]) {
         $st = db()->prepare($sql);
@@ -205,9 +211,7 @@ function send_invitation(array $admin, array $member, string $email): void
                    VALUES (?,?,?,?,?,?)')
         ->execute([$member['id'], $email, hash('sha256', $token),
                    date('Y-m-d H:i:s', time() + 7 * 86400), $admin['id'], now()]);
-    send_mail($email, 'Invitation — Partitions du groupe',
-        "Bonjour " . $member['display_name'] . ",\n\n"
-        . "Vous êtes invité sur le site des partitions du groupe.\n"
-        . "Lien valable 7 jours pour créer votre compte :\n"
-        . config()['base_url'] . "/invite?token=$token\n");
+    in_language(member_language((int)$member['id']), fn() => send_mail($email, t('Invitation — Partitions du groupe'),
+        t("Bonjour %s,\n\nVous êtes invité sur le site des partitions du groupe.\nLien valable 7 jours pour créer votre compte :", $member['display_name']) . "\n"
+        . config()['base_url'] . "/invite?token=$token\n"));
 }

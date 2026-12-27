@@ -25,9 +25,9 @@ function play_summary(array $song, int $sounding, int $bandCapo, int $capo, stri
     $key = (string)$song['song_key'];
     return implode(' · ', array_filter([
         $key !== '' ? transpose_chord($key, $sounding - $capo, $key) : '',
-        INSTRUMENTS[$instrument]['label'],
-        $capo > 0 ? 'capo ' . $capo : ($bandCapo > 0 ? 'sans capo' : ''),
-        $capo !== $bandCapo && $key !== '' ? 'sonne en ' . transpose_chord($key, $sounding, $key) : '',
+        instrument_label($instrument),
+        $capo > 0 ? 'capo ' . $capo : ($bandCapo > 0 ? t('sans capo') : ''),
+        $capo !== $bandCapo && $key !== '' ? t('sonne en') . ' ' . transpose_chord($key, $sounding, $key) : '',
     ]));
 }
 
@@ -40,22 +40,22 @@ function play_menu_html(array $song, array $member, int $itemId, int $sounding, 
         '<button id="' . $id . '" class="menu-row while-playing" type="button" role="switch" aria-checked="' . ($on ? 'true' : 'false') . '">'
         . play_menu_icon($icon) . '<span class="n">' . $label . '</span><span class="menu-switch"></span></button>';
     $styles = '';
-    foreach (['labels' => 'Étiquettes', 'inline' => 'Dans la ligne'] as $value => $label) {
-        $styles .= '<button type="button" data-annotation-style="' . $value . '" title="' . e(PLAY_ANNOTATION_STYLES[$value])
+    foreach (['labels' => t('Étiquettes'), 'inline' => t('Dans la ligne')] as $value => $label) {
+        $styles .= '<button type="button" data-annotation-style="' . $value . '" title="' . e(t(PLAY_ANNOTATION_STYLES[$value]))
             . '" aria-pressed="' . ($value === $style ? 'true' : 'false') . '">' . $label . '</button>';
     }
     $mine = $capo !== $bandCapo || $instrument !== song_instrument($song);
     return '<button id="menu-btn" class="play-icon-btn' . ($mine ? ' mine' : '') . '" type="button" aria-expanded="false" aria-controls="play-menu"'
-        . ' aria-label="Instrument, capo, accords et annotations" title="Instrument, capo, accords et annotations">' . play_menu_icon('menu') . '</button>'
-        . '<div id="play-menu" role="group" aria-label="Réglages de la partition" data-display="' . e($display) . '" data-style="' . e($style) . '" hidden>'
+        . ' aria-label="' . t('Instrument, capo, accords et annotations') . '" title="' . t('Instrument, capo, accords et annotations') . '">' . play_menu_icon('menu') . '</button>'
+        . '<div id="play-menu" role="group" aria-label="' . t('Réglages de la partition') . '" data-display="' . e($display) . '" data-style="' . e($style) . '" hidden>'
         . '<div id="menu-main">' . instrument_choice_html($song, $itemId, $instrument)
         . '<button id="capo-btn" class="menu-row" type="button">' . play_menu_icon('capo') . '<span class="n">Capo</span>'
-        . '<span class="v">' . ($capo === 0 ? 'Sans' : 'Case ' . $capo) . '</span><span aria-hidden="true">›</span></button>'
-        . $switch('show-chords', 'chords', 'Accords', !in_array($display, ['no-chords', 'lyrics'], true))
-        . $switch('show-annotations', 'annotations', 'Annotations', !in_array($display, ['no-annotations', 'lyrics'], true))
-        . '<div class="menu-row while-rehearsing">' . play_menu_icon('annotations') . '<span class="n">Annotations</span></div>'
-        . '<div id="menu-styles" class="menu-segments" role="group" aria-label="Présentation des annotations">' . $styles . '</div></div>'
-        . '<div id="menu-capo" hidden><button id="menu-back" class="menu-row" type="button" aria-label="Mon capo, revenir au menu">'
-        . play_menu_icon('back') . '<span class="n">Mon capo</span></button>'
+        . '<span class="v">' . ($capo === 0 ? t('Sans') : t('Case') . ' ' . $capo) . '</span><span aria-hidden="true">›</span></button>'
+        . $switch('show-chords', 'chords', t('Accords'), !in_array($display, ['no-chords', 'lyrics'], true))
+        . $switch('show-annotations', 'annotations', t('Annotations'), !in_array($display, ['no-annotations', 'lyrics'], true))
+        . '<div class="menu-row while-rehearsing">' . play_menu_icon('annotations') . '<span class="n">' . t('Annotations') . '</span></div>'
+        . '<div id="menu-styles" class="menu-segments" role="group" aria-label="' . t('Présentation des annotations') . '">' . $styles . '</div></div>'
+        . '<div id="menu-capo" hidden><button id="menu-back" class="menu-row" type="button" aria-label="' . t('Mon capo, revenir au menu') . '">'
+        . play_menu_icon('back') . '<span class="n">' . t('Mon capo') . '</span></button>'
         . capo_choice_html($song, $itemId, $sounding, $bandCapo, $capo, $instrument) . '</div></div>';
 }

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/i18n.php';
 
 // Éditeur visuel d'accord (POC validé par Guillaume le 22/12/2026) :
 // crayon sur chaque diagramme du cadre Accords, uniquement dans
@@ -163,9 +164,9 @@ function pdf_chord_fingerings_line(string $lyrics, ?string $songUuid,
     $parts = [];
     foreach (editor_song_chords($lyrics) as $c) {
         $eff = effective_chord_fingering($c, $songUuid, $transpose, $instrument);
-        $parts[] = $c . ' ' . ($eff['fingering'] ?? 'à compléter');
+        $parts[] = $c . ' ' . ($eff['fingering'] ?? t('à compléter'));
     }
-    return $parts === [] ? null : 'Accords : ' . implode(' · ', $parts);
+    return $parts === [] ? null : t('Accords :') . ' ' . implode(' · ', $parts);
 }
 
 /** Enregistre (upsert) un doigté propre au morceau. */
@@ -226,11 +227,11 @@ function save_shared_chord_fingering(string $chord, string $fingering,
  */
 function chord_editor_html(string $songUuid, bool $isAdmin, string $instrument = 'guitar'): string
 {
-    $strings = INSTRUMENTS[$instrument]['strings'];
+    $strings = array_map(t(...), INSTRUMENTS[$instrument]['strings']);
     $sharedDisabled = $isAdmin ? '' : ' disabled';
     $sharedNote = $isAdmin
-        ? 'Devient le doigté de référence pour tous les morceaux et musiciens.'
-        : 'Réservée à l’administrateur.';
+        ? t('Devient le doigté de référence pour tous les morceaux et musiciens.')
+        : t('Réservée à l’administrateur.');
     return '<div class="chord-overlay" id="chord-overlay" role="dialog" aria-modal="true"'
         . ' aria-labelledby="chord-ed-title" data-open-midi="' . e(json_encode(INSTRUMENTS[$instrument]['midi']))
         . '" style="--strings:' . count($strings) . '" hidden>'
@@ -240,47 +241,44 @@ function chord_editor_html(string $songUuid, bool $isAdmin, string $instrument =
         . '<input type="hidden" name="fingering" id="chord-fingering">'
         . '<input type="hidden" name="base_fret" id="chord-base">'
         . '<input type="hidden" name="instrument" value="' . $instrument . '">'
-        . '<h2 id="chord-ed-title">Éditer l’accord '
-        . hint_html('Éditer l’accord',
-            'Toucher une case pour poser ou retirer un doigt. '
-            . 'La rangée du haut bascule corde à vide ○ / étouffée ×. '
-            . 'Cordes : ' . implode(' · ', $strings) . '.')
+        . '<h2 id="chord-ed-title">' . t('Éditer l’accord') . ' '
+        . hint_html(t('Éditer l’accord'),
+            t('Toucher une case pour poser ou retirer un doigt. La rangée du haut bascule corde à vide ○ / étouffée ×. Cordes : %s.', implode(' · ', $strings)))
         . '</h2>'
         . '<div class="chord-row">'
-        . '<label class="chord-fld">Nom de l’accord'
-        . '<input type="text" name="name" id="chord-name" placeholder="ex. F#m7"'
+        . '<label class="chord-fld">' . t('Nom de l’accord')
+        . '<input type="text" name="name" id="chord-name" placeholder="' . t('ex. F#m7') . '"'
         . ' autocomplete="off" spellcheck="false"></label>'
-        . '<label class="chord-fld">Case de départ'
+        . '<label class="chord-fld">' . t('Case de départ')
         . '<select id="chord-base-select"></select></label></div>'
         . '<div class="chord-flex"><div class="chord-board-wrap">'
         . '<div class="chord-board" id="chord-board"></div>'
         . '</div>'
-        . '<div class="chord-preview-wrap"><div class="chord-cap">Aperçu</div>'
+        . '<div class="chord-preview-wrap"><div class="chord-cap">' . t('Aperçu') . '</div>'
         . '<div id="chord-preview"></div>'
         . '<div class="chord-fing-live" id="chord-fing-live">' . str_repeat('–', count($strings)) . '</div>'
         . '<div class="chord-notes-live" id="chord-notes-live"></div>'
         . '<div class="chord-suggest" id="chord-suggest"></div></div></div>'
         . '<label class="chord-rename" id="chord-rename-row"><input type="checkbox" name="rename_lyrics" value="1"'
-        . ' id="chord-rename"> Renommer aussi toutes les occurrences dans les paroles'
-        . hint_html('Renommer aussi toutes les occurrences',
-            'Sans cette case, le nom doit rester celui de la partition : '
-            . 'seul le doigté change.')
+        . ' id="chord-rename"> ' . t('Renommer aussi toutes les occurrences dans les paroles')
+        . hint_html(t('Renommer aussi toutes les occurrences'),
+            t('Sans cette case, le nom doit rester celui de la partition : seul le doigté change.'))
         . '</label>'
-        . '<fieldset class="chord-scope"><legend>Portée du doigté enregistré</legend>'
+        . '<fieldset class="chord-scope"><legend>' . t('Portée du doigté enregistré') . '</legend>'
         . '<label><input type="radio" name="scope" value="song" checked>'
-        . '<span>Ce morceau seulement'
-        . hint_html('Ce morceau seulement',
-            'Le doigté ne change que dans cette partition, et part dans l’historique des versions.')
+        . '<span>' . t('Ce morceau seulement')
+        . hint_html(t('Ce morceau seulement'),
+            t('Le doigté ne change que dans cette partition, et part dans l’historique des versions.'))
         . '</span></label>'
         . '<label><input type="radio" name="scope" value="shared"' . $sharedDisabled . '>'
-        . '<span>Bibliothèque partagée du groupe'
-        . hint_html('Bibliothèque partagée du groupe', $sharedNote)
+        . '<span>' . t('Bibliothèque partagée du groupe')
+        . hint_html(t('Bibliothèque partagée du groupe'), $sharedNote)
         . '</span></label></fieldset>'
         . '<p class="chord-error" id="chord-error" role="alert" hidden></p>'
         . '<div class="chord-actions">'
-        . '<button type="button" id="chord-reset">Réinitialiser</button>'
-        . '<button type="button" id="chord-cancel">Annuler</button>'
-        . '<button type="submit" class="primary" id="chord-save">Enregistrer</button>'
+        . '<button type="button" id="chord-reset">' . t('Réinitialiser') . '</button>'
+        . '<button type="button" id="chord-cancel">' . t('Annuler') . '</button>'
+        . '<button type="submit" class="primary" id="chord-save">' . t('Enregistrer') . '</button>'
         . '</div></form></div>'
         . '<script>' . chord_editor_js() . '</script>';
 }
@@ -291,8 +289,9 @@ function chord_editor_js(): string
     return <<<'JS'
 (function(){
 "use strict";
-var NOTE_NAMES=["Do","Do#","Ré","Ré#","Mi","Fa","Fa#","Sol","Sol#","La","La#","Si"];
 var NOTE_EN=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+var NOTE_NAMES=document.documentElement.lang==="en"?NOTE_EN
+  :["Do","Do#","Ré","Ré#","Mi","Fa","Fa#","Sol","Sol#","La","La#","Si"];
 function $(id){return document.getElementById(id);}
 var overlay=$("chord-overlay"),board=$("chord-board"),form=$("chord-ed-form");
 if(!overlay||!board||!form)return;
@@ -302,7 +301,7 @@ function mutedStrings(){return OPEN_MIDI.map(function(){return"x";});}
 var draft=null,original=null;
 var baseSelect=$("chord-base-select");
 for(var b=1;b<=12;b++){var o=document.createElement("option");o.value=b;
-  o.textContent=b===1?"1 (sillet)":String(b);baseSelect.appendChild(o);}
+  o.textContent=b===1?T("1 (sillet)"):String(b);baseSelect.appendChild(o);}
 function parseFingering(text,base){
   var tokens=!text?[]:(text.indexOf("-")>=0?text.split("-"):text.split(""));
   if(tokens.length!==OPEN_MIDI.length)return mutedStrings();
@@ -482,22 +481,22 @@ function expandChordNames(names){
 }
 function cardHTML(name,notPlaced){
   var eff=fingeringMap[name]||{fingering:null,base:1,scope:""};
-  var scopeLabel=eff.scope==="song"?"doigté du morceau"
-    :(eff.scope==="shared"?"bibliothèque partagée":"");
+  var scopeLabel=eff.scope==="song"?T("doigté du morceau")
+    :(eff.scope==="shared"?T("bibliothèque partagée"):"");
   var visual=eff.fingering
     ?diagramSVG({base:eff.base||1,
         strings:parseFingering(eff.fingering,eff.base||1)},54)
       +'<span class="chord-fingering">'+escHtml(eff.fingering)+"</span>"
-    :'<span class="chord-unknown">doigté à compléter</span>';
+    :'<span class="chord-unknown">'+T("doigté à compléter")+"</span>";
   return '<figure class="chord-card" data-chord-card="'+escHtml(name)+'">'
     +"<figcaption>"+escHtml(name)+"</figcaption>"+visual
     +(scopeLabel?'<span class="chord-scope">'+scopeLabel+"</span>":"")
-    +(notPlaced?'<span class="chord-not-placed">pas encore placé</span>':"")
+    +(notPlaced?'<span class="chord-not-placed">'+T("pas encore placé")+"</span>":"")
     +'<button type="button" class="chord-pencil" data-chord="'+escHtml(name)
     +'" data-fingering="'+escHtml(eff.fingering||"")+'" data-base="'
     +(eff.base||1)+'" data-scope="'+escHtml(eff.scope||"")
-    +'" aria-label="Éditer le doigté de '+escHtml(name)
-    +'" title="Éditer le doigté de '+escHtml(name)+'">'
+    +'" aria-label="'+T("Éditer le doigté de")+" "+escHtml(name)
+    +'" title="'+T("Éditer le doigté de")+" "+escHtml(name)+'">'
     +'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"'
     +' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
     +'<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>'
@@ -505,19 +504,18 @@ function cardHTML(name,notPlaced){
 }
 function addTileHTML(){
   return '<button type="button" class="chord-card chord-add" id="chord-add"'
-    +' aria-label="Ajouter un accord">'
+    +' aria-label="'+T("Ajouter un accord")+'">'
     +'<span class="chord-add-plus" aria-hidden="true">+</span>'
-    +'<span>Ajouter un accord</span></button>';
+    +"<span>"+T("Ajouter un accord")+"</span></button>";
 }
 function correctionsHTML(){
   var names=Object.keys(splitInfo);
   if(!names.length)return "";
-  return '<h4>À corriger <span class="hint">'
+  return '<h4>'+T("À corriger")+' <span class="hint">'
     +'<button type="button" class="hint-btn" aria-expanded="false" '
-    +'aria-label="Aide : À corriger">?</button>'
-    +'<span class="hint-pop" role="tooltip">Suites d’accords collées par '
-    +'l’analyse : ce ne sont pas des accords du morceau. Séparez-les '
-    +'pour les placer comme accords distincts.</span></span></h4>'
+    +'aria-label="'+T("Aide :")+" "+T("À corriger")+'">?</button>'
+    +'<span class="hint-pop" role="tooltip">'
+    +T("Suites d’accords collées par l’analyse : ce ne sont pas des accords du morceau. Séparez-les pour les placer comme accords distincts.")+"</span></span></h4>"
     +'<ul class="chord-corrections-list">'
     +names.map(function(name){
       var info=splitInfo[name]||{};
@@ -529,20 +527,20 @@ function correctionsHTML(){
         +'<span class="chord-correction-name">'+escHtml(name)+"</span>"
         +'<span class="chord-correction-detail">'+escHtml(before)
         +" → "+escHtml(after)
-        +(occ>0?" · "+occ+" occurrence"+(occ>1?"s":""):"")+"</span>"
+        +(occ>0?" · "+occ+" "+T("occurrence")+(occ>1?"s":""):"")+"</span>"
         +'<button type="button" class="chord-split" data-split="'+escHtml(name)
         +'" data-parts="'+escHtml(JSON.stringify(parts))
         +'" data-occurrences="'+occ
         +'" data-before="'+escHtml(before)
-        +'" aria-label="Séparer '+escHtml(name)+' en '
-        +escHtml(parts.join(" et "))
-        +'" title="Séparer '+escHtml(name)+' en '
+        +'" aria-label="'+T("Séparer %s en",escHtml(name))+" "
+        +escHtml(parts.join(" "+T("et")+" "))
+        +'" title="'+T("Séparer %s en",escHtml(name))+" "
         +escHtml(parts.join(" + "))+'">'
         +'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"'
         +' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
         +'<path d="M12 21v-7"/><path d="M12 14 5 6"/><path d="m12 14 7-8"/>'
         +'<path d="M2 6h6"/><path d="M16 6h6"/></svg>'
-        +"<span>Séparer</span></button></li>";
+        +"<span>"+T("Séparer")+"</span></button></li>";
     }).join("")+"</ul>";
 }
 function renderChordBox(){
@@ -672,10 +670,9 @@ function syncEditorSelectionDisplay(){
     var hidden=document.querySelector(
       "#editor-form input[name='chords["+sel.dataset.anchor+"]']");
     var parts=window.editorChordSequence(hidden?hidden.value:"");
-    info.textContent="Sélection : « "+sel.dataset.label+" »"
-      +(parts.length?" — accord actuel : "+parts.join(" + ")
-        :" — aucun accord")
-      +". Choisissez un accord ci-dessous.";
+    info.textContent=parts.length
+      ?T("Sélection : « %s » — accord actuel : %s. Choisissez un accord ci-dessous.",sel.dataset.label,parts.join(" + "))
+      :T("Sélection : « %s » — aucun accord. Choisissez un accord ci-dessous.",sel.dataset.label);
     refreshPalette(parts);
   }
   // Les chips de retrait unitaire vivent dans le script de l'éditeur B.
@@ -691,12 +688,12 @@ function openEditor(btn){
   original={name:btn.dataset.chord,base:base,
     strings:parseFingering(btn.dataset.fingering,base),scope:btn.dataset.scope||""};
   draft=JSON.parse(JSON.stringify(original));
-  $("chord-ed-title").textContent="Éditer "+draft.name;
+  $("chord-ed-title").textContent=T("Éditer")+" "+draft.name;
   $("chord-original").value=draft.name;
   $("chord-name").value=draft.name;
   $("chord-rename").checked=false;
   $("chord-rename-row").hidden=false;
-  $("chord-save").textContent="Enregistrer";
+  $("chord-save").textContent=T("Enregistrer");
   baseSelect.value=draft.base;
   var shared=document.querySelector('input[name="scope"][value="shared"]');
   var song=document.querySelector('input[name="scope"][value="song"]');
@@ -710,12 +707,12 @@ function openEditor(btn){
 function openCreate(){
   original={name:"",base:1,strings:mutedStrings(),scope:""};
   draft=JSON.parse(JSON.stringify(original));
-  $("chord-ed-title").textContent="Nouvel accord";
+  $("chord-ed-title").textContent=T("Nouvel accord");
   $("chord-original").value="";
   $("chord-name").value="";
   $("chord-rename").checked=false;
   $("chord-rename-row").hidden=true;
-  $("chord-save").textContent="Créer l’accord";
+  $("chord-save").textContent=T("Créer l’accord");
   baseSelect.value=1;
   document.querySelector('input[name="scope"][value="song"]').checked=true;
   showError("");
@@ -731,7 +728,7 @@ function renderBoard(){
     var cell=document.createElement("div");cell.className="chord-openrow";
     var btn=document.createElement("button");btn.type="button";
     btn.textContent=st==="x"?"×":(st===0?"○":"·");
-    btn.setAttribute("aria-label","Corde "+(i+1)+" : "+(st==="x"?"étouffée":st===0?"à vide":"doigt posé")+", toucher pour basculer");
+    btn.setAttribute("aria-label",T("Corde %s :",i+1)+" "+(st==="x"?T("étouffée"):st===0?T("à vide"):T("doigt posé"))+T(", toucher pour basculer"));
     btn.addEventListener("click",function(){
       draft.strings[i]=draft.strings[i]==="x"?0:"x";
       renderBoard();renderPreview();
@@ -747,7 +744,7 @@ function renderBoard(){
           var cell=document.createElement("button");cell.type="button";
           cell.className="chord-cell"+(f===1&&draft.base===1?" nut":"")+(draft.strings[i]===f?" on":"");
           cell.innerHTML='<span class="chord-dot"></span>';
-          cell.setAttribute("aria-label","Corde "+(i+1)+", case "+(draft.base+f-1));
+          cell.setAttribute("aria-label",T("Corde %s, case %s",i+1,draft.base+f-1));
           cell.addEventListener("click",function(){
             draft.strings[i]=draft.strings[i]===f?0:f;
             renderBoard();renderPreview();
@@ -763,17 +760,17 @@ function renderPreview(){
   $("chord-fing-live").textContent=fingeringText(draft);
   var notes=playedNotes(draft);
   $("chord-notes-live").textContent=notes.length
-    ?"Notes : "+notes.map(function(n){return NOTE_NAMES[n.pc];}).join(" · ")
-    :"Aucune corde jouée";
+    ?T("Notes :")+" "+notes.map(function(n){return NOTE_NAMES[n.pc];}).join(" · ")
+    :T("Aucune corde jouée");
   var sug=suggestName(draft),box=$("chord-suggest");
   box.innerHTML="";box.style.color="";
   if(sug&&sug!==$("chord-name").value.trim()){
     var b=document.createElement("button");b.type="button";
-    b.textContent="Nom suggéré : "+sug;
+    b.textContent=T("Nom suggéré : %s",sug);
     b.addEventListener("click",function(){$("chord-name").value=sug;renderPreview();});
     box.appendChild(b);
   }else if(sug){
-    box.textContent="Nom cohérent avec les notes ✓";
+    box.textContent=T("Nom cohérent avec les notes ✓");
     box.style.color="#177245";
   }
 }
@@ -841,7 +838,7 @@ function applySaved(data){
   syncEditorSelectionDisplay();
   var status=$("chord-save-status");
   if(status)status.textContent=data.message
-    +" Vos modifications de la partition en cours sont conservées.";
+    +" "+T("Vos modifications de la partition en cours sont conservées.");
 }
 // Champ base_hash du formulaire de la partition : empreinte des paroles
 // enregistrées sur lesquelles les ancres de cette page sont numérotées.
@@ -906,23 +903,21 @@ function applySplit(data){
   syncEditorSelectionDisplay();
   var status=$("chord-save-status");
   if(status)status.textContent=data.message
-    +" Vos modifications de la partition en cours sont conservées.";
+    +" "+T("Vos modifications de la partition en cours sont conservées.");
 }
 function requestSplit(btn){
   var name=btn.dataset.split;
   var parts=splitParts(name);if(!parts)return;
   var after=parts.map(function(p){return "["+p+"]";}).join("");
   var occurrences=parseInt(btn.dataset.occurrences||"0",10)||0;
-  var text="Séparer « "+name+" » en "+parts.join(" et ")+" ?\n\n"
-    +"Avant : "+(btn.dataset.before||("["+name+"]"))+"\n"
-    +"Après : "+after+"\n\n"
+  var text=T("Séparer « %s » en %s ?",name,parts.join(" "+T("et")+" "))+"\n\n"
+    +T("Avant : %s",btn.dataset.before||("["+name+"]"))+"\n"
+    +T("Après : %s",after)+"\n\n"
     +(occurrences>0
-      ?occurrences+" occurrence"+(occurrences>1?"s":"")
-        +" dans les paroles enregistrées, à la même position. "
+      ?T("%s occurrence%s dans les paroles enregistrées, à la même position.",
+          occurrences,occurrences>1?"s":"")+" "
       :"")
-    +"La version d’avant part dans l’historique. "
-    +"Vos modifications de la partition en cours, même non enregistrées, "
-    +"sont conservées.";
+    +T("La version d’avant part dans l’historique. Vos modifications de la partition en cours, même non enregistrées, sont conservées.");
   if(!confirm(text))return;
   var csrf=form.querySelector('input[name="csrf"]');
   var body=new FormData();
@@ -931,7 +926,7 @@ function requestSplit(btn){
   if(baseHashField())body.append("base_hash",sentBaseHash());
   btn.disabled=true;
   var label=btn.querySelector("span");
-  if(label)label.textContent="Séparation…";
+  if(label)label.textContent=T("Séparation…");
   // En arrière-plan, sans navigation : comme l'enregistrement d'un
   // doigté, les modifications en cours de l'éditeur B restent en l'état.
   fetch(form.action.replace(/chord-fingering$/,"chord-split"),
@@ -943,14 +938,14 @@ function requestSplit(btn){
       var data=null;try{data=JSON.parse(t);}catch(err){}
       if(!r.ok||!data||!data.ok)
         throw new Error((data&&data.error)||t
-          ||"Séparation impossible, réessayez.");
+          ||T("Séparation impossible, réessayez."));
       return data;
     });
   })
   .then(function(data){applySplit(data);})
   .catch(function(err){
     btn.disabled=false;
-    if(label)label.textContent="Séparer";
+    if(label)label.textContent=T("Séparer");
     var status=$("chord-save-status");
     if(status)status.textContent=err.message;
     alert(err.message);
@@ -959,15 +954,14 @@ function requestSplit(btn){
 form.addEventListener("submit",function(e){
   e.preventDefault();
   var name=$("chord-name").value.trim();
-  if(!name){showError("Le nom de l'accord ne peut pas être vide.");return;}
+  if(!name){showError(T("Le nom de l'accord ne peut pas être vide."));return;}
   if(playedNotes(draft).length===0){
-    showError("Pose au moins une corde jouée, ou Annuler.");return;}
+    showError(T("Pose au moins une corde jouée, ou Annuler."));return;}
   if(original.name===""&&paletteChords().indexOf(name)>=0){
-    showError("L’accord « "+name+" » est déjà défini : utilisez son crayon pour modifier son doigté.");
+    showError(T("L’accord « %s » est déjà défini : utilisez son crayon pour modifier son doigté.",name));
     return;}
   if(original.name!==""&&name!==original.name&&!$("chord-rename").checked){
-    showError("Le nom a changé : cochez « Renommer aussi toutes les occurrences "
-      +"dans les paroles », ou remettez le nom « "+original.name+" » pour ne changer que le doigté.");
+    showError(T("Le nom a changé : cochez « Renommer aussi toutes les occurrences dans les paroles », ou remettez le nom « %s » pour ne changer que le doigté.",original.name));
     return;}
   $("chord-fingering").value=fingeringText(draft);
   $("chord-base").value=draft.base;
@@ -975,7 +969,7 @@ form.addEventListener("submit",function(e){
   // partition : les modifications en cours de l'éditeur B, même non
   // enregistrées, restent exactement en l'état.
   var saveBtn=$("chord-save");
-  saveBtn.disabled=true;saveBtn.textContent="Enregistrement…";showError("");
+  saveBtn.disabled=true;saveBtn.textContent=T("Enregistrement…");showError("");
   var body=new FormData(form);
   if(baseHashField())body.append("base_hash",sentBaseHash());
   fetch(form.action,{method:"POST",body:body,
@@ -986,7 +980,7 @@ form.addEventListener("submit",function(e){
       var data=null;try{data=JSON.parse(t);}catch(err){}
       if(!r.ok||!data||!data.ok)
         throw new Error((data&&data.error)||t
-          ||"Enregistrement impossible, réessayez.");
+          ||T("Enregistrement impossible, réessayez."));
       return data;
     });
   })
@@ -994,7 +988,7 @@ form.addEventListener("submit",function(e){
   .catch(function(err){showError(err.message);})
   .finally(function(){
     saveBtn.disabled=false;
-    saveBtn.textContent=original&&original.name===""?"Créer l’accord":"Enregistrer";});
+    saveBtn.textContent=original&&original.name===""?T("Créer l’accord"):T("Enregistrer");});
 });
 })();
 JS;

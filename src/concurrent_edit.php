@@ -65,21 +65,21 @@ function edit_merge_html(array $base, array $conflicts = [], array $mine = []): 
     if ($conflicts === []) {
         return $html;
     }
-    $labels = ['title' => 'Titre', 'author' => 'Auteur', 'song_key' => 'Tonalité', 'capo' => 'Capo', 'instrument' => 'Instrument',
-        'tempo' => 'Tempo', 'duration' => 'Durée', 'video_url' => 'Vidéo', 'tablature' => 'Tablature',
-        'comments' => 'Commentaires', 'added_year' => 'Année d’ajout', 'years' => 'Années de répertoire'];
+    $labels = ['title' => t('Titre'), 'author' => t('Auteur'), 'song_key' => t('Tonalité'), 'capo' => 'Capo', 'instrument' => t('Instrument'),
+        'tempo' => t('Tempo'), 'duration' => t('Durée'), 'video_url' => t('Vidéo'), 'tablature' => t('Tablature'),
+        'comments' => t('Commentaires'), 'added_year' => t('Année d’ajout'), 'years' => t('Années de répertoire')];
     $shown = fn(string $value): string => trim($value) === '' ? '<em>vide</em>'
         : '<span class="conflict-value">' . e($value) . '</span>';
-    $html .= '<section class="conflicts" role="alert"><h3>Une autre personne vient de modifier cette partition</h3>'
-        . '<p>Rien n’a encore été enregistré. Choisissez la valeur à garder, puis enregistrez.</p>';
+    $html .= '<section class="conflicts" role="alert"><h3>' . t('Une autre personne vient de modifier cette partition') . '</h3>'
+        . '<p>' . t('Rien n’a encore été enregistré. Choisissez la valeur à garder, puis enregistrez.') . '</p>';
     foreach ($conflicts as $field => $theirs) {
-        $say = fn(string $value): string => $shown($field === 'instrument' ? INSTRUMENTS[instrument_name($value)]['label'] : $value);
+        $say = fn(string $value): string => $shown($field === 'instrument' ? instrument_label(instrument_name($value)) : $value);
         $radio = fn(string $choice, string $label, string $value): string =>
             '<label><input type="radio" name="choice[' . e($field) . ']" value="' . $choice . '" required> '
-            . '<span>' . $label . ' : ' . $say($value) . '</span></label>';
+            . '<span>' . $label . t(' : ') . $say($value) . '</span></label>';
         $html .= '<fieldset><legend>' . $labels[$field] . '</legend>'
             . '<input type="hidden" name="seen[' . e($field) . ']" value="' . e(edit_field_hash($field, $theirs)) . '">'
-            . $radio('mine', 'Ma saisie', $mine[$field]) . $radio('theirs', 'Déjà enregistré', $theirs) . '</fieldset>';
+            . $radio('mine', t('Ma saisie'), $mine[$field]) . $radio('theirs', t('Déjà enregistré'), $theirs) . '</fieldset>';
     }
     return $html . '</section>';
 }

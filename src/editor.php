@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/i18n.php';
 
 // Éditeur visuel mot à mot (approche B, dissociation site/espace étape 1).
 // Le contenu stocké reste le format actuel : paroles avec [Accord]mot,
@@ -129,7 +130,7 @@ function editor_parse_lyrics(string $lyrics): array
                         $id = $nextId++;
                         $anchors[$id] = [
                             'id' => $id, 'kind' => 'chordonly',
-                            'label' => 'accord de la ligne d’accords',
+                            'label' => t('accord de la ligne d’accords'),
                             'chord' => trim($mm[1][$i][0]),
                             'chords' => [trim($mm[1][$i][0])],
                             'adjacent' => true,
@@ -186,7 +187,7 @@ function editor_parse_lyrics(string $lyrics): array
             // Accords en fin de ligne sans mot : ancre sur un blanc.
             $id = $nextId++;
             $anchors[$id] = [
-                'id' => $id, 'kind' => 'word', 'label' => '(fin de ligne)',
+                'id' => $id, 'kind' => 'word', 'label' => '(' . t('fin de ligne') . ')',
                 'chord' => implode(' ', array_column($pending, 2)),
                 'chords' => array_column($pending, 2),
                 'adjacent' => editor_spans_adjacent($pending),
@@ -427,10 +428,10 @@ function editor_posted_text(string $posted, ?string $stored): ?string
 function editor_text_error(string $lyrics, string $stored): ?string
 {
     if (!mb_check_encoding($lyrics, 'UTF-8')) {
-        return 'Texte illisible.';
+        return t('Texte illisible.');
     }
     if (strlen($lyrics) > 65000) { // colonne TEXT de MySQL
-        return 'Paroles trop longues.';
+        return t('Paroles trop longues.');
     }
     $known = array_flip(preg_split('/\r\n|\r|\n/', $stored) ?: []);
     preg_match_all('/\[([^\[\]]+)\]/', $stored, $m);
@@ -443,12 +444,11 @@ function editor_text_error(string $lyrics, string $stored): ?string
         foreach (array_map('trim', $m[1]) as $name) {
             if (!isset($names[$name]) && !editor_valid_chord($name)
                 && editor_chord_split_parts($name) === null) {
-                return 'Ligne ' . ($i + 1) . ' : accord non reconnu « ' . $name . ' » (ex. G, Em7, D/F#). '
-                    . 'Un titre de section s’écrit « ## Refrain », sans crochets.';
+                return t('Ligne %s : accord non reconnu « %s » (ex. G, Em7, D/F#). Un titre de section s’écrit « ## Refrain », sans crochets.', ($i + 1), $name);
             }
         }
         if (strpbrk((string)preg_replace('/\[[^\[\]]+\]/', '', $line), '[]') !== false) {
-            return 'Ligne ' . ($i + 1) . ' : crochet ouvert ou fermé sans son pendant, ou crochets vides.';
+            return t('Ligne %s : crochet ouvert ou fermé sans son pendant, ou crochets vides.', ($i + 1));
         }
     }
     return null;

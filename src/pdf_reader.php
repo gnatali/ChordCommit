@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/i18n.php';
 
 // Lecteur PDF minimal sans dépendance : rend chaque caractère avec sa
 // position, sa largeur, sa taille et sa couleur, d'après les tables du
@@ -76,7 +77,7 @@ final class PdfLexer
     public function value(int $depth = 0): mixed
     {
         if ($depth > self::MAX_DEPTH) {
-            throw new SheetUnreadable('Ce PDF est endommagé : sa structure est illisible.');
+            throw new SheetUnreadable(t('Ce PDF est endommagé : sa structure est illisible.'));
         }
         $this->skipSpaces();
         if ($this->pos >= $this->length) {
@@ -221,11 +222,11 @@ final class PdfReader
     {
         $this->deadline = microtime(true) + self::MAX_SECONDS;
         if (!str_contains(substr($data, 0, 1024), '%PDF')) {
-            throw new SheetUnreadable('Ce fichier n’est pas un PDF.');
+            throw new SheetUnreadable(t('Ce fichier n’est pas un PDF.'));
         }
         $this->loadObjects($data);
         if (preg_match('~/Encrypt\s*(?:\d+\s+\d+\s+R|<<)~', $data)) {
-            throw new SheetUnreadable('Ce PDF est protégé : enregistrez-en une copie sans protection.');
+            throw new SheetUnreadable(t('Ce PDF est protégé : enregistrez-en une copie sans protection.'));
         }
         $this->readPages();
     }
@@ -244,7 +245,7 @@ final class PdfReader
     private function checkTime(): void
     {
         if (microtime(true) > $this->deadline) {
-            throw new SheetUnreadable('Ce PDF est trop complexe pour être analysé.');
+            throw new SheetUnreadable(t('Ce PDF est trop complexe pour être analysé.'));
         }
     }
 
@@ -359,7 +360,7 @@ final class PdfReader
             $out .= $part;
             $this->inflated += strlen($part);
             if ($this->inflated > self::MAX_INFLATED) {
-                throw new SheetUnreadable('Ce PDF est trop volumineux pour être analysé.');
+                throw new SheetUnreadable(t('Ce PDF est trop volumineux pour être analysé.'));
             }
             if (inflate_get_status($context) === ZLIB_STREAM_END) {
                 break;
@@ -597,7 +598,7 @@ final class PdfReader
                 if ($text === '' || $text === "\u{FFFD}" || preg_match('/^\p{Co}/u', $text)) {
                     $this->unknown++;
                 } elseif (count($this->glyphs) >= self::MAX_GLYPHS) {
-                    throw new SheetUnreadable('Ce PDF contient trop de texte pour une partition.');
+                    throw new SheetUnreadable(t('Ce PDF contient trop de texte pour une partition.'));
                 } else {
                     [$r, $g, $b] = $state['color'];
                     $this->glyphs[] = ['page' => $page, 'x' => $m[4], 'y' => $m[5],

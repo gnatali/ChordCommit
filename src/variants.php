@@ -65,7 +65,7 @@ function member_variants_map(): array
 /** Options <option> des variantes cochées, filtrables par membre en JS. */
 function variant_member_options(array $members, array $variantsByMember): string
 {
-    $html = '<option value="">— aucune —</option>';
+    $html = '<option value="">— ' . t('aucune') . ' —</option>';
     foreach ($members as $mm) {
         foreach ($variantsByMember[(int)$mm['id']] ?? [] as $o) {
             $html .= '<option value="' . (int)$o['id'] . '" data-member-id="' . (int)$mm['id'] . '">'
@@ -106,11 +106,9 @@ function save_member_variants(int $memberId, array $ids, array $actor, string $s
 function variant_fields(int $memberId): string
 {
     $checked = member_variant_ids($memberId);
-    $html = '<fieldset class="instruments"><legend>Variantes de jeu par morceau '
-        . hint_html('Variantes de jeu par morceau',
-            'Cochez les variantes que ce membre peut jouer — guitare Normal, Slide, 12 Cordes, '
-            . 'Cajon, Shake… La liste est gérée par l’administrateur. Seules les variantes '
-            . 'cochées sont proposées pour ce membre dans « Qui joue quoi » et les surcharges de set.')
+    $html = '<fieldset class="instruments"><legend>' . t('Variantes de jeu par morceau') . ' '
+        . hint_html(t('Variantes de jeu par morceau'),
+            t('Cochez les variantes que ce membre peut jouer — guitare Normal, Slide, 12 Cordes, Cajon, Shake… La liste est gérée par l’administrateur. Seules les variantes cochées sont proposées pour ce membre dans « Qui joue quoi » et les surcharges de set.'))
         . '</legend>';
     foreach (variant_catalogue() as $o) {
         $html .= '<label class="check"><input type="checkbox" name="variants[]" value="'

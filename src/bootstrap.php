@@ -4,6 +4,7 @@ declare(strict_types=1);
 // Socle commun : configuration, base de données, session, CSRF, journal, e-mails.
 
 define('APP_ROOT', dirname(__DIR__));
+require_once __DIR__ . '/i18n.php';
 
 function config(): array
 {
@@ -80,7 +81,7 @@ function e(?string $s): string
 function hint_html(string $label, string $text): string
 {
     return '<span class="hint"><button type="button" class="hint-btn"'
-        . ' aria-expanded="false" aria-label="Aide : ' . e($label) . '">?</button>'
+        . ' aria-expanded="false" aria-label="' . t('Aide :') . ' ' . e($label) . '">?</button>'
         . '<span class="hint-pop" role="tooltip">' . e($text) . '</span></span>';
 }
 
@@ -180,7 +181,7 @@ document.addEventListener("click",function(e){
   fields.hidden=!open;
   toggle.setAttribute("aria-expanded",open?"true":"false");
   var word=toggle.querySelector(".toggle-word");
-  if(word)word.textContent=open?"Replier":"Déplier";
+  if(word)word.textContent=open?T("Replier"):T("Déplier");
   closeHints();
 });
 })();
@@ -280,6 +281,10 @@ function open_user_session(int $userId, string $passwordHash): void
     $_SESSION['user_id'] = $userId;
     $_SESSION['password_fingerprint'] = password_fingerprint($passwordHash);
     $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    // Langue du compte : la réponse en cours et, plus tard, la page de connexion.
+    $st = db()->prepare('SELECT member_id FROM partitions_users WHERE id = ?');
+    $st->execute([$userId]);
+    save_language_cookie(language(member_language((int)$st->fetchColumn())));
 }
 
 function csrf_token(): string
@@ -301,7 +306,7 @@ function csrf_check(): void
     start_session();
     if (!hash_equals($_SESSION['csrf'] ?? '', $_POST['csrf'] ?? '')) {
         http_response_code(419);
-        exit(https_upgrade_js(config()) . 'Jeton CSRF invalide, rechargez la page.');
+        exit(https_upgrade_js(config()) . t('Jeton CSRF invalide, rechargez la page.'));
     }
 }
 
@@ -683,7 +688,7 @@ function require_admin(): array
     $user = require_login();
     if ($user['role'] !== 'admin') {
         http_response_code(403);
-        exit('Réservé à l’administrateur.');
+        exit(t('Réservé à l’administrateur.'));
     }
     return $user;
 }
@@ -744,7 +749,7 @@ function smtp_from_address(array $cfg): string
 function mail_from_name(array $cfg): string
 {
     if (!array_key_exists('mail_from_name', $cfg)) {
-        return 'Partitions du groupe';
+        return t('Partitions du groupe');
     }
     $name = trim((string)$cfg['mail_from_name']);
     if (preg_match('/[\r\n]/', $name)) {
@@ -1106,7 +1111,7 @@ function chord_diagram_svg(string $fingering, ?int $baseFret = null, string $ins
     $rows = 5; $w = 54; $h = 66; $y0 = 14; $dx = 8; $dy = 10;
     $x0 = 7 + (6 - $strings) * intdiv($dx, 2); // manche étroit centré dans la même largeur
     $x1 = $x0 + ($strings - 1) * $dx;
-    $svg = '<svg class="chord-svg" viewBox="0 0 ' . $w . ' ' . $h . '" role="img" aria-label="doigté ' . e($fingering) . '">';
+    $svg = '<svg class="chord-svg" viewBox="0 0 ' . $w . ' ' . $h . '" role="img" aria-label="' . t('doigté') . ' ' . e($fingering) . '">';
     for ($i = 0; $i < $strings; $i++) {
         $x = $x0 + $i * $dx;
         $svg .= '<line x1="' . $x . '" y1="' . $y0 . '" x2="' . $x . '" y2="' . ($y0 + $rows * $dy) . '" stroke="#999" stroke-width="1"/>';
@@ -1182,8 +1187,8 @@ function chords_box_html(string $lyrics, ?string $songUuid = null,
     $cardHtml = function (string $c, bool $notPlaced) use ($songUuid, $transpose, $editable, $instrument): string {
         $eff = effective_chord_fingering($c, $songUuid, $transpose, $instrument);
         $scopeLabel = match ($eff['scope']) {
-            'song' => 'doigté du morceau',
-            'shared' => 'bibliothèque partagée',
+            'song' => t('doigté du morceau'),
+            'shared' => t('bibliothèque partagée'),
             default => '',
         };
         return '<figure class="chord-card" data-chord-card="' . e($c)
@@ -1191,17 +1196,17 @@ function chords_box_html(string $lyrics, ?string $songUuid = null,
             . ($eff['fingering'] !== null
                 ? chord_diagram_svg($eff['fingering'], $eff['base'], $instrument)
                   . '<span class="chord-fingering">' . e($eff['fingering']) . '</span>'
-                : '<span class="chord-unknown">doigté à compléter</span>')
+                : '<span class="chord-unknown">' . t('doigté à compléter') . '</span>')
             . ($scopeLabel !== ''
                 ? '<span class="chord-scope">' . e($scopeLabel) . '</span>' : '')
             . ($notPlaced
-                ? '<span class="chord-not-placed">pas encore placé</span>' : '')
+                ? '<span class="chord-not-placed">' . t('pas encore placé') . '</span>' : '')
             . ($editable
                 ? '<button type="button" class="chord-pencil" data-chord="' . e($c)
                   . '" data-fingering="' . e($eff['fingering'] ?? '') . '" data-base="'
                   . (int)($eff['base'] ?? 1) . '" data-scope="' . e($eff['scope'] ?? '')
-                  . '" aria-label="Éditer le doigté de ' . e($c)
-                  . '" title="Éditer le doigté de ' . e($c) . '">'
+                  . '" aria-label="' . t('Éditer le doigté de') . ' ' . e($c)
+                  . '" title="' . t('Éditer le doigté de') . ' ' . e($c) . '">'
                   . '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"'
                   . ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
                   . '<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>'
@@ -1214,9 +1219,9 @@ function chords_box_html(string $lyrics, ?string $songUuid = null,
     }
     if ($editable) {
         $items .= '<button type="button" class="chord-card chord-add"'
-            . ' id="chord-add" aria-label="Ajouter un accord">'
+            . ' id="chord-add" aria-label="' . t('Ajouter un accord') . '">'
             . '<span class="chord-add-plus" aria-hidden="true">+</span>'
-            . '<span>Ajouter un accord</span></button>';
+            . '<span>' . t('Ajouter un accord') . '</span></button>';
     }
     $sections = '';
     if ($editable && $splitInfo !== []) {
@@ -1230,27 +1235,25 @@ function chords_box_html(string $lyrics, ?string $songUuid = null,
                 . '<span class="chord-correction-name">' . e((string)$name) . '</span>'
                 . '<span class="chord-correction-detail">'
                 . e($before) . ' → ' . e($after)
-                . ($occ > 0 ? ' · ' . $occ . ' occurrence' . ($occ > 1 ? 's' : '') : '')
+                . ($occ > 0 ? ' · ' . $occ . ' ' . t('occurrence') . ($occ > 1 ? 's' : '') : '')
                 . '</span>'
                 . '<button type="button" class="chord-split" data-split="' . e((string)$name)
                 . '" data-parts="' . e(json_encode($parts, JSON_UNESCAPED_UNICODE))
                 . '" data-occurrences="' . $occ
                 . '" data-before="' . e($before)
-                . '" aria-label="Séparer ' . e((string)$name) . ' en '
-                . e(implode(' et ', $parts))
-                . '" title="Séparer ' . e((string)$name) . ' en '
+                . '" aria-label="' . t('Séparer %s en', e((string)$name)) . ' '
+                . e(implode(' ' . t('et') . ' ', $parts))
+                . '" title="' . t('Séparer %s en', e((string)$name)) . ' '
                 . e(implode(' + ', $parts)) . '">'
                 . '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"'
                 . ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
                 . '<path d="M12 21v-7"/><path d="M12 14 5 6"/><path d="m12 14 7-8"/>'
                 . '<path d="M2 6h6"/><path d="M16 6h6"/></svg>'
-                . '<span>Séparer</span></button></li>';
+                . '<span>' . t('Séparer') . '</span></button></li>';
         }
         $sections .= '<section class="chords-corrections" id="chords-corrections">'
-            . '<h4>À corriger '
-            . hint_html('À corriger', 'Suites d’accords collées par '
-                . 'l’analyse : ce ne sont pas des accords du morceau. Séparez-les '
-                . 'pour les placer comme accords distincts.')
+            . '<h4>' . t('À corriger') . ' '
+            . hint_html(t('À corriger'), t('Suites d’accords collées par l’analyse : ce ne sont pas des accords du morceau. Séparez-les pour les placer comme accords distincts.'))
             . '</h4>'
             . '<ul class="chord-corrections-list">' . $rows . '</ul></section>';
     }
@@ -1261,7 +1264,7 @@ function chords_box_html(string $lyrics, ?string $songUuid = null,
         }
         $sections .= '<section class="chords-unused" id="chords-unused"'
             . ($unused === [] ? ' hidden' : '') . '>'
-            . '<h4>Définis, pas encore placés (<span id="chords-unused-count">'
+            . '<h4>' . t('Définis, pas encore placés') . ' (<span id="chords-unused-count">'
             . count($unused) . '</span>)</h4>'
             . '<div class="chords-grid" id="chords-unused-grid">'
             . $unusedItems . '</div></section>';
@@ -1291,7 +1294,7 @@ function chords_box_html(string $lyrics, ?string $songUuid = null,
             . '"';
     }
     $html = '<details class="chords-box' . ($editable ? ' chords-box-editor' : '') . '"' . $mapAttr
-        . '><summary>Accords (<span id="chords-count">' . count($chords)
+        . '><summary>' . t('Accords') . ' (<span id="chords-count">' . count($chords)
         . '</span>)</summary>'
         . '<div class="chords-grid" id="chords-grid">' . $items . '</div>'
         . $sections . '</details>'

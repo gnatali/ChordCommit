@@ -285,7 +285,7 @@
       const champ = form.elements[n];
       if (champ && 'value' in champ) champ.value = v;
     });
-    if (pages.length) dire('Vos photos non envoyées ont été retrouvées.');
+    if (pages.length) dire(T('Vos photos non envoyées ont été retrouvées.'));
   }
 
   // ---------- Liste des pages ----------
@@ -303,40 +303,40 @@
       const li = document.createElement('li');
       const img = document.createElement('img');
       img.src = page.vignette;
-      img.alt = 'Page ' + (i + 1);
+      img.alt = T('Page %s', i + 1);
       const titre = document.createElement('strong');
-      titre.textContent = 'Page ' + (i + 1);
+      titre.textContent = T('Page %s', i + 1);
       const actions = document.createElement('div');
       actions.className = 'actions';
       actions.append(
-        bouton('↑', 'Monter la page ' + (i + 1), () => deplacer(i, -1), i === 0),
-        bouton('↓', 'Descendre la page ' + (i + 1), () => deplacer(i, 1), i === pages.length - 1),
-        bouton('Cadrer', 'Cadrer la page ' + (i + 1), () => recadrer(page)),
-        bouton('Reprendre', 'Reprendre la photo de la page ' + (i + 1), () => {
+        bouton('↑', T('Monter la page %s', i + 1), () => deplacer(i, -1), i === 0),
+        bouton('↓', T('Descendre la page %s', i + 1), () => deplacer(i, 1), i === pages.length - 1),
+        bouton(T('Cadrer'), T('Cadrer la page %s', i + 1), () => recadrer(page)),
+        bouton(T('Reprendre'), T('Reprendre la photo de la page %s', i + 1), () => {
           aReprendre = page;
           camera.disabled = false; // même quand le maximum de pages est atteint
           camera.click();
         }),
-        bouton('Supprimer', 'Supprimer la page ' + (i + 1), () => supprimer(page, i)));
+        bouton(T('Supprimer'), T('Supprimer la page %s', i + 1), () => supprimer(page, i)));
       const corps = document.createElement('div');
       corps.append(titre, actions);
       li.append(img, corps);
       return li;
     }));
-    $('photo-camera-label').textContent = pages.length ? 'Ajouter une page' : 'Prendre une photo';
+    $('photo-camera-label').textContent = pages.length ? T('Ajouter une page') : T('Prendre une photo');
     occuper(occupe);
   }
   function deplacer(i, pas) {
     pages.splice(i + pas, 0, pages.splice(i, 1)[0]);
     afficher();
-    dire('Page déplacée en position ' + (i + pas + 1) + '.');
+    dire(T('Page déplacée en position %s.', i + pas + 1));
     garder();
   }
   function supprimer(page, i) {
-    if (!confirm('Supprimer la page ' + (i + 1) + ' ?')) return;
+    if (!confirm(T('Supprimer la page %s ?', i + 1))) return;
     pages.splice(i, 1);
     afficher();
-    dire('Page supprimée.');
+    dire(T('Page supprimée.'));
     garder().then(() => oublier(page.id));
   }
   async function recadrer(page) {
@@ -344,14 +344,14 @@
     try {
       const choix = await cadrer(page);
       if (choix) {
-        dire('Préparation de la page…');
+        dire(T('Préparation de la page…'));
         await calculer(Object.assign(page, choix));
         await garder(page);
         afficher();
-        dire('Page cadrée.');
+        dire(T('Page cadrée.'));
       }
     } catch (e) {
-      dire('Cette page n’a pas pu être cadrée.', true);
+      dire(T('Cette page n’a pas pu être cadrée.'), true);
     }
     occuper(false);
     afficher();
@@ -369,7 +369,7 @@
     let garde = true;
     occuper(true);
     for (const [i, fichier] of fichiers.slice(0, place).entries()) {
-      dire('Préparation de la photo ' + (i + 1) + ' sur ' + Math.min(place, fichiers.length) + '…');
+      dire(T('Préparation de la photo %s sur %s…', i + 1, Math.min(place, fichiers.length)));
       try {
         const c = await dessiner(fichier, 0, COTE_SOURCE);
         // Le passage par le canvas retire aussi la date et le lieu de la photo.
@@ -377,7 +377,7 @@
           source: await enJpeg(c, 0.9), tour: 0, coins: trouverCoins(c) };
         if (seule) {
           const choix = await cadrer(page);
-          if (!choix) { dire('Photo abandonnée.'); occuper(false); return; }
+          if (!choix) { dire(T('Photo abandonnée.')); occuper(false); return; }
           Object.assign(page, choix);
         }
         await calculer(page);
@@ -390,10 +390,10 @@
       }
     }
     occuper(false);
-    if (rates.length) dire('Photo illisible : ' + rates.join(', ') + '. Essayez en JPEG ou reprenez-la.', true);
-    else if (trop) dire(limites.pages + ' pages au plus : les photos suivantes n’ont pas été ajoutées.', true);
-    else if (!garde) dire('Page ajoutée. Cet appareil ne peut pas garder les photos : ne quittez pas cette page avant l’envoi.');
-    else dire(seule ? 'Page ajoutée.' : 'Pages ajoutées. Vérifiez leur ordre et leur cadrage.');
+    if (rates.length) dire(T('Photo illisible : %s. Essayez en JPEG ou reprenez-la.', rates.join(', ')), true);
+    else if (trop) dire(T('%s pages au plus : les photos suivantes n’ont pas été ajoutées.', limites.pages), true);
+    else if (!garde) dire(T('Page ajoutée. Cet appareil ne peut pas garder les photos : ne quittez pas cette page avant l’envoi.'));
+    else dire(seule ? T('Page ajoutée.') : T('Pages ajoutées. Vérifiez leur ordre et leur cadrage.'));
   }
   [camera, galerie].forEach((champ) => {
     champ.addEventListener('change', () => {
@@ -502,8 +502,8 @@
         const trouves = trouverCoins(apercu);
         // Sans feuille repérée, garder les coins déjà placés à la main.
         if (trouves !== ENTIERE) { coins = trouves; placer(); }
-        $('photo-crop-status').textContent = trouves !== ENTIERE ? 'Coins détectés.'
-          : 'Feuille non repérée : placez les coins à la main.';
+        $('photo-crop-status').textContent = trouves !== ENTIERE ? T('Coins détectés.')
+          : T('Feuille non repérée : placez les coins à la main.');
       };
       $('photo-full').onclick = () => { coins = ENTIERE; $('photo-crop-status').textContent = ''; placer(); };
       $('photo-cancel').onclick = () => dialogue.close();
@@ -530,7 +530,7 @@
         if (blob.size <= part) break;
         blob = await enJpeg(await dessiner(page.sortie, 0, cote), qualite);
       }
-      if (blob.size > part) throw new Error('Photos trop lourdes : retirez une page.');
+      if (blob.size > part) throw new Error(T('Photos trop lourdes : retirez une page.'));
       envois.push(blob);
     }
     return envois;
@@ -540,8 +540,8 @@
     if (occupe || !pages.length) return;
     occuper(true);
     clearTimeout(attente); // ne pas réécrire le brouillon après l’envoi
-    dire('Envoi des photos…');
-    let message = 'Envoi impossible : vérifiez le réseau. Vos photos restent ici, réessayez.';
+    dire(T('Envoi des photos…'));
+    let message = T('Envoi impossible : vérifiez le réseau. Vos photos restent ici, réessayez.');
     try {
       const envois = await alleger().catch((err) => { message = err.message; throw err; });
       const donnees = new FormData(form);
@@ -552,8 +552,8 @@
       const type = reponse.headers.get('Content-Type') || '';
       if (!type.includes('json')) {
         message = reponse.redirected
-          ? 'Votre session a expiré. Reconnectez-vous puis revenez sur cette page : vos photos y seront encore.'
-          : 'Le serveur n’a pas pu recevoir les photos. Elles restent ici, réessayez.';
+          ? T('Votre session a expiré. Reconnectez-vous puis revenez sur cette page : vos photos y seront encore.')
+          : T('Le serveur n’a pas pu recevoir les photos. Elles restent ici, réessayez.');
         throw new Error(message);
       }
       const resultat = await reponse.json();

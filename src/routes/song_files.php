@@ -13,8 +13,8 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/pdf$#', $path, $m)) {
     $lyrics = transpose_lyrics($song['lyrics'] ?? '', $shift, $song['song_key']);
     $lines = array_filter([
         $song['author'] ?? '',
-        trim(($instrument !== 'guitar' ? INSTRUMENTS[$instrument]['label'] . '  ' : '')
-           . ($song['song_key'] ? 'Tonalité ' . transpose_chord($song['song_key'], $shift, $song['song_key']) . '  ' : '')
+        trim(($instrument !== 'guitar' ? instrument_label($instrument) . '  ' : '')
+           . ($song['song_key'] ? t('Tonalité') . ' ' . transpose_chord($song['song_key'], $shift, $song['song_key']) . '  ' : '')
            . ($capo !== null ? 'Capo ' . $capo . '  ' : '')
            . ($song['tempo'] ? $song['tempo'] . ' bpm' : '')),
         '',
@@ -46,7 +46,7 @@ if (preg_match('#^/files/(\d+)$#', $path, $m)) {
     if (!$file || !is_file($full) || !can_view_song(
             ['visibility' => $file['song_visibility'], 'owner_member_id' => $file['owner_member_id']], $user)) {
         http_response_code(404);
-        exit('Fichier introuvable.');
+        exit(t('Fichier introuvable.'));
     }
     header('Content-Type: ' . ($file['file_type'] === 'pdf'
         ? 'application/pdf'

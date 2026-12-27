@@ -40,7 +40,7 @@
     action = faire || null;
   }
   function afficherEtat(texte) {
-    if (historique.length) afficher(texte, 'Annuler', annuler);
+    if (historique.length) afficher(texte, T('Annuler'), annuler);
     else afficher(texte);
   }
 
@@ -69,8 +69,8 @@
     if (JSON.stringify(avant) === JSON.stringify(lireOrdre())) return;
     historique.push({ ordre: avant });
     numeroter();
-    enregistrer('« ' + li.dataset.title + ' » : ' + liste.dataset.label + ', position '
-      + (morceaux(liste).indexOf(li) + 1));
+    enregistrer(T('« %s » : %s, position %s', li.dataset.title, liste.dataset.label,
+      morceaux(liste).indexOf(li) + 1));
   }
   function annuler() {
     if (bloque || glisse || enFile || !historique.length) return;
@@ -86,7 +86,7 @@
         .forEach(function (id, rang) { placer(parId[id], listes[n], rang); });
     });
     numeroter();
-    enregistrer('Déplacement annulé');
+    enregistrer(T('Déplacement annulé'));
   }
 
   // ---------- Enregistrement : un envoi à la fois, toujours le dernier ordre ----------
@@ -113,20 +113,20 @@
         });
       } catch (e) {
         aEnregistrer = true;
-        afficher('Pas de réseau : l’ordre n’est pas encore enregistré.', 'Réessayer', vider, true);
+        afficher(T('Pas de réseau : l’ordre n’est pas encore enregistré.'), T('Réessayer'), vider, true);
         return;
       }
       // Connexion expirée : la redirection mène à une page HTML.
       donnees = await reponse.json().catch(function () { return {}; });
       if (reponse.ok && donnees.revision) {
         rafraichir(donnees);
-        if (!aEnregistrer) afficherEtat(texteFait + ' · enregistré');
+        if (!aEnregistrer) afficherEtat(texteFait + T(' · enregistré'));
       } else if (reponse.status >= 500) {
         aEnregistrer = true;
-        afficher('Le serveur n’a pas répondu : l’ordre n’est pas enregistré.', 'Réessayer', vider, true);
+        afficher(T('Le serveur n’a pas répondu : l’ordre n’est pas enregistré.'), T('Réessayer'), vider, true);
         return;
       } else {
-        refuser(reponse, donnees, 'Votre dernier déplacement n’est pas enregistré.');
+        refuser(reponse, donnees, T('Votre dernier déplacement n’est pas enregistré.'));
       }
     }
   }
@@ -149,9 +149,9 @@
     aEnregistrer = false;
     arreter(false);
     document.body.classList.add('set-order-blocked');
-    afficher((donnees.error || (reponse.status === 403 ? 'Ce set est figé ou non modifiable.'
-      : reponse.status === 404 ? 'Morceau ou set introuvable.' : 'Connexion expirée.')) + ' ' + perdu,
-      'Recharger la page', function () { location.reload(); }, true);
+    afficher((donnees.error || (reponse.status === 403 ? T('Ce set est figé ou non modifiable.')
+      : reponse.status === 404 ? T('Morceau ou set introuvable.') : T('Connexion expirée.'))) + ' ' + perdu,
+      T('Recharger la page'), function () { location.reload(); }, true);
   }
   // Attend la fin de tous les envois ; faux si quelque chose n'a pas pu partir.
   async function toutEnvoyer() {
@@ -188,12 +188,12 @@
         rafraichir(donnees);
         resultat = donnees;
       } else if (reponse.status >= 500) {
-        afficher('Le serveur n’a pas répondu. ' + perdu, null, null, true);
+        afficher(T('Le serveur n’a pas répondu.') + ' ' + perdu, null, null, true);
       } else {
         refuser(reponse, donnees, perdu);
       }
     } catch (e) {
-      afficher('Pas de réseau. ' + perdu, null, null, true);
+      afficher(T('Pas de réseau.') + ' ' + perdu, null, null, true);
     }
     envoi = null;
     fini();
@@ -203,9 +203,9 @@
     return aLaSuite(function () { return ajouterUn(chanson, liste, rang); });
   }
   async function ajouterUn(chanson, liste, rang) {
-    afficher('« ' + chanson.titre + ' » : ajout…');
+    afficher(T('« %s » : ajout…', chanson.titre));
     var donnees = await modifier('/items', { song_uuid: chanson.uuid, part_id: liste.dataset.part },
-      '« ' + chanson.titre + ' » n’est pas ajouté.');
+      T('« %s » n’est pas ajouté.', chanson.titre));
     if (!donnees) return;
     var modele = document.createElement('template');
     modele.innerHTML = donnees.html;
@@ -216,15 +216,15 @@
     historique.push({ ajout: li, titre: chanson.titre });
     numeroter();
     marquer();
-    var texte = '« ' + chanson.titre + ' » ajouté : ' + liste.dataset.label + ', position ' + (morceaux(liste).indexOf(li) + 1);
+    var texte = T('« %s » ajouté : %s, position %s', chanson.titre, liste.dataset.label, morceaux(liste).indexOf(li) + 1);
     // Ajouté en fin de partie par le serveur ; ailleurs, l'ordre suit.
     if (rang < fin || aEnregistrer) enregistrer(texte);
-    else afficherEtat(texte + ' · enregistré');
+    else afficherEtat(texte + T(' · enregistré'));
   }
   async function retirer(entree) {
-    afficher('Annulation…');
+    afficher(T('Annulation…'));
     var donnees = await modifier('/items/' + entree.ajout.dataset.item + '/remove', {},
-      '« ' + entree.titre + ' » est toujours dans le set.');
+      T('« %s » est toujours dans le set.', entree.titre));
     if (!donnees) {
       historique.push(entree);
       return;
@@ -232,8 +232,8 @@
     entree.ajout.remove();
     numeroter();
     marquer();
-    if (aEnregistrer) enregistrer('Ajout annulé');
-    else afficherEtat('Ajout annulé · enregistré');
+    if (aEnregistrer) enregistrer(T('Ajout annulé'));
+    else afficherEtat(T('Ajout annulé') + T(' · enregistré'));
   }
 
   // Un formulaire ou un lien quitte la page : les changements partent d'abord.
@@ -379,7 +379,7 @@
     var poignee = document.createElement('button');
     poignee.type = 'button';
     poignee.className = 'set-grip';
-    poignee.setAttribute('aria-label', 'Déplacer ' + li.dataset.title + ' : glisser, ou flèches haut et bas');
+    poignee.setAttribute('aria-label', T('Déplacer %s : glisser, ou flèches haut et bas', li.dataset.title));
     poignee.innerHTML = POINTS;
     poignee.addEventListener('pointerdown', function (e) {
       saisir(e, { li: li, source: li, titre: li.dataset.title });
@@ -409,9 +409,9 @@
     var source = document.querySelector('.set-add-song-form');
     var cibles = listes.filter(function (l) { return l.dataset.part !== '0'; });
     if (!panneau || !source || !cibles.length || !window.SetSongPicker) return;
-    panneau.innerHTML = '<h2>Répertoire</h2>'
-      + '<input type="search" placeholder="Titre ou auteur…" autocomplete="off" aria-label="Rechercher dans le répertoire">'
-      + '<label>Le bouton + ajoute à <select></select></label>'
+    panneau.innerHTML = '<h2>' + T('Répertoire') + '</h2>'
+      + '<input type="search" placeholder="' + T('Titre ou auteur…') + '" autocomplete="off" aria-label="' + T('Rechercher dans le répertoire') + '">'
+      + '<label>' + T('Le bouton + ajoute à') + ' <select></select></label>'
       + '<p class="muted" role="status"></p><ul></ul>';
     var recherche = panneau.querySelector('input'), choix = panneau.querySelector('select');
     var compte = panneau.querySelector('p'), ul = panneau.querySelector('ul');
@@ -431,12 +431,12 @@
       nom.append(c.titre, auteur);
       c.present = document.createElement('span');
       c.present.className = 'badge';
-      c.present.textContent = 'dans le set';
+      c.present.textContent = T('dans le set');
       var plus = document.createElement('button');
       plus.type = 'button';
       plus.className = 'play-icon-btn';
       plus.textContent = '+';
-      plus.setAttribute('aria-label', 'Ajouter ' + c.titre);
+      plus.setAttribute('aria-label', T('Ajouter %s', c.titre));
       plus.addEventListener('click', function () {
         if (bloque) return;
         var liste = cibles[choix.selectedIndex];
@@ -456,7 +456,7 @@
     function filtrer() {
       var vus = SetSongPicker.filterSongs(chansons, recherche.value);
       chansons.forEach(function (c) { c.li.hidden = vus.indexOf(c) === -1; });
-      compte.textContent = vus.length ? vus.length + (vus.length > 1 ? ' partitions' : ' partition') : 'Aucune partition trouvée.';
+      compte.textContent = vus.length ? vus.length + ' ' + (vus.length > 1 ? T('partitions') : T('partition')) : T('Aucune partition trouvée.');
     }
     recherche.addEventListener('input', filtrer);
     filtrer();
