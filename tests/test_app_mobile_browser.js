@@ -14,7 +14,7 @@ const SEMIS = `$n=date('Y-m-d H:i:s');
   $p->exec("INSERT INTO partitions_set_parts (set_id,label,sort_order) VALUES (1,'Set 1',0)");
   $p->exec("INSERT INTO partitions_set_items (set_id,part_id,position,song_uuid) VALUES (1,1,0,'00000001-1111-4111-8111-111111111111')");`;
 
-avecSite('Allure d’application navigateur', Number(process.env.CHORDCOMMIT_PORT || 8806), SEMIS, async ({ page, base, sql, capture }) => {
+avecSite('Allure d’application navigateur', Number(process.env.CHORDCOMMIT_PORT || 8806), SEMIS, async ({ page, base, sql, php, capture }) => {
   page.setDefaultTimeout(8000);
   const natifs = [];
   page.on('dialog', (d) => { natifs.push(d.message()); d.dismiss(); });
@@ -39,6 +39,18 @@ avecSite('Allure d’application navigateur', Number(process.env.CHORDCOMMIT_POR
   verifier('recherche sans résultat', [await titres(), await page.locator('.vide').isVisible()], [[], true]);
   await page.fill('[data-filtre]', '');
   verifier('recherche vidée', (await titres()).length, 3);
+
+  // Puce « Sans texte » : un toucher l'active, un second la retire
+  php(`$p->exec("UPDATE partitions_songs SET lyrics=NULL WHERE title='Colchiques'");`);
+  await page.click('.puces a:has-text("Sans texte")');
+  await page.waitForURL('**texte=sans');
+  verifier('puce sans texte', [await titres(), await page.locator('.puces a:has-text("Sans texte")').getAttribute('aria-current')], [['Colchiques'], 'true']);
+  verifier('puce active visible sans faire défiler', await page.locator('.puces a').first().innerText(), 'Sans texte');
+  await capture('sans-texte');
+  await page.click('.puces a:has-text("Sans texte")');
+  await page.waitForURL('**/songs');
+  verifier('puce sans texte retirée', (await titres()).length, 3);
+  php(`$p->exec("UPDATE partitions_songs SET lyrics='## Couplet' WHERE title='Colchiques'");`);
 
   // Tri par année, dans une feuille
   await page.click('[aria-label="Trier"]');

@@ -2379,6 +2379,26 @@ check "lecture : relancée à la demande" 'id="photo-read"' "$(curl -s -b $JAR $
 . tests/corbeille_edition_capo_notes.sh
 . tests/ukulele.sh
 
+# ---------- Liste : partitions sans texte ----------
+seed_fixture_song '{"uuid":"eeeeeeee-0000-4000-8000-000000000001","title":"Texte Absent","author":"Test","lyrics":null}'
+seed_fixture_song '{"uuid":"eeeeeeee-0000-4000-8000-000000000002","title":"Texte Blanc","author":"Test","lyrics":" \r\n\t\n "}'
+seed_fixture_song '{"uuid":"eeeeeeee-0000-4000-8000-000000000003","title":"Texte Accords Seuls","author":"Test","lyrics":"[Am] | [C]"}'
+SANS=$(page $JAR2 "/songs?texte=sans")
+check "sans texte : champ absent" "Texte Absent" "$SANS"
+check "sans texte : lignes vides et tabulations" "Texte Blanc" "$SANS"
+check_absent "sans texte : une grille d'accords est un texte" "Texte Accords Seuls" "$SANS"
+check_absent "sans texte : partition écrite masquée" "Guitare Témoin" "$SANS"
+check "sans texte : choix gardé dans le formulaire" '<option value="sans" selected>' "$SANS"
+check "sans texte : choix gardé par le tri du téléphone" 'sort=title_desc&amp;texte=sans' "$SANS"
+check "sans texte : liste entière sans le filtre" "Guitare Témoin" "$(page $JAR2 /songs)"
+SANS=$(page $JAR2 "/songs?texte=sans&q=Blanc&instrument=guitar")
+check "sans texte : avec recherche et instrument" "Texte Blanc" "$SANS"
+check_absent "sans texte : la recherche réduit la liste" "Texte Absent" "$SANS"
+check "sans texte : aucun résultat" "Aucune partition sans texte ne correspond." "$(page $JAR2 "/songs?texte=sans&q=zzzz")"
+check "sans texte : valeur illisible ignorée" "Guitare Témoin" "$(page $JAR2 "/songs?texte[]=sans")"
+sql_exec "UPDATE partitions_songs SET visibility='private', owner_member_id=(SELECT member_id FROM partitions_users WHERE role='admin' ORDER BY id LIMIT 1) WHERE uuid='eeeeeeee-0000-4000-8000-000000000001'"
+check_absent "sans texte : partition privée d'un autre invisible" "Texte Absent" "$(page $JAR2 "/songs?texte=sans")"
+
 # Service worker hors-ligne servi
 SW=$(curl -s $BASE/sw.js)
 check "service worker présent" "var VERSION = '77'" "$SW"

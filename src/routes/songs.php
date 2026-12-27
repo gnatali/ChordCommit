@@ -32,6 +32,7 @@ if ($path === '/songs' && $method === 'GET') {
     }
     $instrument = $_GET['instrument'] ?? '';
     $instrument = is_string($instrument) && isset(INSTRUMENTS[$instrument]) ? $instrument : '';
+    $texte = ($_GET['texte'] ?? '') === 'sans' ? 'sans' : '';
     $where = ['s.deleted_at IS NULL'];
     $params = [];
     if ($user['role'] !== 'admin') {
@@ -51,6 +52,12 @@ if ($path === '/songs' && $method === 'GET') {
     if ($instrument !== '') {
         $where[] = 's.instrument = ?';
         $params[] = $instrument;
+    }
+    if ($texte === 'sans') {
+        // Ni paroles ni accords : champ absent, vide ou fait seulement de blancs
+        // (TRIM ne retire que les espaces, en MySQL comme en SQLite).
+        $where[] = "TRIM(REPLACE(REPLACE(REPLACE(COALESCE(s.lyrics, ''), ?, ''), ?, ''), ?, '')) = ''";
+        array_push($params, "\r", "\n", "\t");
     }
     if ($year !== '') {
         $where[] = 'EXISTS (SELECT 1 FROM partitions_song_years y WHERE y.song_uuid = s.uuid AND y.year = ?)';
@@ -173,8 +180,8 @@ if ($path === '/songs' && $method === 'GET') {
                         . '>' . e($label) . '</option>',
         array_keys($sorts), $sorts));
     // Téléphone : recherche en direct, puces et tri en feuille du bas.
-    $link = function (array $change) use ($q, $year, $view, $sort, $instrument): string {
-        $query = array_filter(array_merge(['q' => $q, 'year' => (string)$year, 'view' => $view, 'sort' => $sort, 'instrument' => $instrument], $change),
+    $link = function (array $change) use ($q, $year, $view, $sort, $instrument, $texte): string {
+        $query = array_filter(array_merge(['q' => $q, 'year' => (string)$year, 'view' => $view, 'sort' => $sort, 'instrument' => $instrument, 'texte' => $texte], $change),
             fn($v, $k) => $v !== (['view' => 'all', 'sort' => 'title_asc'][$k] ?? ''), ARRAY_FILTER_USE_BOTH);
         return '/songs' . ($query !== [] ? '?' . http_build_query($query) : '');
     };
@@ -186,6 +193,10 @@ if ($path === '/songs' && $method === 'GET') {
         $chips .= '<a href="' . e($link(['instrument' => $k === $instrument ? '' : $k])) . '"' . ($k === $instrument ? ' aria-current="true"' : '')
             . '>' . e($i['label']) . '</a>';
     }
+    // Active, la puce passe en tête : en fin de rangée, elle serait hors de l'écran.
+    $chips = $texte !== ''
+        ? '<a href="' . e($link(['texte' => ''])) . '" aria-current="true">Sans texte</a>' . $chips
+        : $chips . '<a href="' . e($link(['texte' => 'sans'])) . '">Sans texte</a>';
     foreach (['q' => $q !== '' ? '« ' . $q . ' »' : '', 'year' => $year !== '' ? 'Répertoire ' . $year : ''] as $k => $label) {
         $chips .= $label === '' ? '' : '<a href="' . e($link([$k => ''])) . '" aria-label="Retirer le filtre ' . e($label) . '">'
             . e($label) . app_icon('croix') . '</a>';
@@ -193,6 +204,7 @@ if ($path === '/songs' && $method === 'GET') {
     $mobileSearch = '<form method="get" action="/songs" class="ligne-cherche app-only" role="search">'
         . '<input type="hidden" name="view" value="' . $view . '"><input type="hidden" name="sort" value="' . $sort . '">'
         . ($instrument !== '' ? '<input type="hidden" name="instrument" value="' . $instrument . '">' : '')
+        . ($texte !== '' ? '<input type="hidden" name="texte" value="sans">' : '')
         . '<label class="cherche">' . app_icon('loupe') . '<input type="search" name="q" placeholder="Titre ou auteur" aria-label="Rechercher"'
         // Liste déjà réduite par le serveur : la recherche repart de la liste entière, à l'envoi.
         . ($q === '' ? ' data-filtre="#partitions"' : '') . ' value="' . e($q) . '"></label>'
@@ -218,12 +230,16 @@ if ($path === '/songs' && $method === 'GET') {
         . '</select></label>'
         . '<label class="sort-label">Instrument <select name="instrument" onchange="this.form.submit()">'
         . '<option value="">Tous</option>' . instrument_options($instrument) . '</select></label>'
+        . '<label class="sort-label">Texte <select name="texte" onchange="this.form.submit()">'
+        . '<option value="">Avec ou sans</option>'
+        . '<option value="sans"' . ($texte !== '' ? ' selected' : '') . '>Sans texte</option></select></label>'
         . '<label class="sort-label">Trier <select name="sort" onchange="this.form.submit()">'
         . $sortOptions . '</select></label>'
         . '<button>Filtrer</button></form>'
         . $alphaIndex
         . '<ul id="partitions" class="songs' . ($alphaIndex !== '' ? ' songs-indexed' : '') . '">'
-        . ($rows ?: '<li class="muted">Aucune partition pour le moment — créez-en une sans fichier ou déposez un PDF/DOCX !</li>') . '</ul>'
+        . ($rows ?: '<li class="muted">' . ($texte !== '' ? 'Aucune partition sans texte ne correspond.'
+            : 'Aucune partition pour le moment — créez-en une sans fichier ou déposez un PDF/DOCX !') . '</li>') . '</ul>'
         . app_add_song_html($user), $user, ['actions' => app_icon_button('jeter', 'Corbeille', '/songs/trash')]);
     exit;
 }
