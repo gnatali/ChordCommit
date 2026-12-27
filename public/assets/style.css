@@ -215,13 +215,17 @@ form.config-row input[type="color"] { width: 52px; padding: 2px; height: 40px; }
 button.variant-bubble-name { background: none; border: 0; border-radius: 0; color: inherit;
   font: inherit; cursor: pointer; padding: 2px 0; }
 span.variant-bubble-name { padding: 2px 0; }
-.variant-bubble-usages { font-weight: 500; opacity: .88; font-size: .92em; }
+.variant-bubble-usages { font-weight: 500; font-size: .92em; }
 .variant-bubble form.inline { display: inline-flex; }
 .variant-bubble-x { width: 26px; height: 26px; min-width: 26px; padding: 0; border: 0;
-  border-radius: 50%; background: rgba(0,0,0,.22); color: #fff; font-size: 16px; line-height: 1;
+  border-radius: 50%; background: rgba(0,0,0,.22); color: inherit; font-size: 16px; line-height: 1;
   cursor: pointer; display: inline-grid; place-items: center; }
 button.variant-bubble-x:hover:not(:disabled) { background: rgba(0,0,0,.4); }
 button.variant-bubble-x:disabled { opacity: .38; cursor: not-allowed; }
+/* Couleur de variante claire (variant_text_class) : texte noir, voile du × éclairci. */
+.badge.fond-clair, .variant-bubble.fond-clair { color: #000; }
+.fond-clair .variant-bubble-x { background: rgba(255,255,255,.3); }
+.fond-clair button.variant-bubble-x:hover:not(:disabled) { background: rgba(255,255,255,.55); }
 form.variant-add-row { margin-top: 22px; }
 dialog.variant-dialog { background: #1d2026; color: #f2f2f2; border: 1px solid #4a5060;
   border-radius: 14px; padding: 22px; width: min(92vw, 420px); }

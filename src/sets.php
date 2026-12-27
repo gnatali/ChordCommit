@@ -46,7 +46,7 @@ function set_offline_html(array $set, array $items, array $user): string
         . e(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '" hidden>'
         . '<button type="button" id="set-offline-btn" class="hors-app">Préparer le set hors-ligne</button> '
         . '<span class="muted" id="set-offline-msg" role="status"></span></div>'
-        . '<script src="/assets/set-offline.js?v=76" defer></script>';
+        . '<script src="/assets/set-offline.js?v=77" defer></script>';
 }
 
 function can_edit_set(array $set, array $user): bool
@@ -397,7 +397,7 @@ function set_item_html(array $set, array $it, int $number, array $user, bool $li
     $title = $it['highlight'] ? '<mark>' . e($it['title']) . '</mark>' : e($it['title']);
     $badges = array_filter([trim(instrument_badge_html($it))]);
     foreach ($it['configs'] as $c) {
-        $badges[] = '<span class="badge badge-member" style="background:'
+        $badges[] = '<span class="badge badge-member' . variant_text_class($c['color']) . '" style="background:'
                   . e($c['color'] ?: '#444') . '">' . avatar_html($c)
                   . e($c['display_name'] . ' : ' . $c['label'] . (!empty($c['override']) ? ' *' : ''))
                   . '</span>';

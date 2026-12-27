@@ -398,7 +398,7 @@ if (preg_match('#^/songs/([0-9a-f-]{36})$#', $path, $m) && $method === 'GET') {
                           JOIN partitions_config_options o ON o.id = c.config_option_id WHERE c.song_uuid = ?');
     $q->execute([$song['uuid']]);
     foreach ($q->fetchAll() as $r) {
-        $cfgRows .= '<span class="badge badge-member" style="background:' . e($r['color'] ?: '#444') . '">'
+        $cfgRows .= '<span class="badge badge-member' . variant_text_class($r['color']) . '" style="background:' . e($r['color'] ?: '#444') . '">'
                   . avatar_html($r) . e($r['display_name'] . ' : ' . $r['label']) . '</span> ';
     }
     $transpose = (int)($_GET['transpose'] ?? 0);
