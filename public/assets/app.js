@@ -103,6 +103,27 @@
     } catch { location.href = lien.href; }
   }
 
+  // ---------- Filtres et tri des partitions : la feuille reste ouverte ----------
+  async function appliquerFiltre(lien) {
+    const n = ++demande, groupe = lien.parentElement.getAttribute('aria-label'), nom = lien.textContent;
+    try {
+      const reponse = await fetch(lien.href);
+      const page = new DOMParser().parseFromString(await reponse.text(), 'text/html');
+      const neufs = $$('[data-remplace]', page), anciens = $$('[data-remplace]');
+      if (!reponse.ok || neufs.length !== anciens.length) throw new Error('page inattendue');
+      if (n !== demande) return;
+      anciens.forEach((x, i) => x.replaceWith(D.adoptNode(neufs[i])));
+      history.replaceState(history.state, '', lien.href);
+      // Texte déjà tapé dans la recherche : il réduit aussi la nouvelle liste.
+      const champ = $('[data-filtre]');
+      if (champ) filtrer(champ);
+      // Le focus reste sur le même choix, sinon sur un bouton encore présent.
+      const f = $('#filtres[open]');
+      const meme = f && $$('.segments a', f).find((x) => x.textContent === nom && x.parentElement.getAttribute('aria-label') === groupe);
+      (meme || $(f ? '#filtres [data-ferme-feuille]' : '[data-feuille="filtres"]'))?.focus({ preventScroll: true });
+    } catch { if (n === demande) location.href = lien.href; }
+  }
+
   // ---------- Recherche en direct dans la liste affichée ----------
   const cle = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   function filtrer(champ) {
@@ -118,6 +139,8 @@
     let vide = $('.vide', liste);
     if (!vide) liste.append(vide = el('li', 'vide', T('Aucun résultat.')));
     vide.hidden = vus > 0;
+    const compte = $('[data-compte]'), nb = $$('.song-row:not([hidden])', liste).length;
+    if (compte) compte.textContent = nb > 1 ? T('Voir les %s partitions', nb) : nb ? T('Voir la partition') : T('Aucune partition');
   }
 
   // ---------- Écouteurs ----------
@@ -151,6 +174,11 @@
     } else if ((x = vers('[data-clic]'))) {
       x.closest('dialog')?.close();
       $(x.dataset.clic)?.click();
+    } else if ((x = vers('[data-filtrage]'))) {
+      arreter(e);
+      appliquerFiltre(x);
+    } else if ((x = vers('[data-ferme-feuille]'))) {
+      x.closest('dialog').close();
     } else if ((x = vers('.pas a'))) {
       arreter(e);
       transposer(x);
@@ -184,6 +212,8 @@
   addEventListener('input', (e) => { if (mobile.matches && e.target.matches('[data-filtre]')) filtrer(e.target); });
   // Champ refusé dans une partie ou un panneau fermé : le montrer d'abord.
   addEventListener('invalid', (e) => { if (mobile.matches) montrer(e.target); }, true);
+  // Le bouton d'ouverture a pu être remplacé : le focus revient au nouveau.
+  addEventListener('close', (e) => { if (e.target.id === 'filtres') $('[data-feuille="filtres"]')?.focus({ preventScroll: true }); }, true);
   addEventListener('hashchange', suivreAncre);
 
   function suivreDefilement() {

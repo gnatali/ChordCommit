@@ -145,12 +145,12 @@ function app_segments_html(array $parts, string $label): string
     return '<div class="segments app-only" data-segments role="group" aria-label="' . e($label) . '">' . $html . '</div>';
 }
 
-/** Même apparence, mais chaque choix charge une page : [[adresse, libellé, actif]]. */
-function app_segment_links_html(array $links, string $label): string
+/** Même apparence, mais chaque choix charge une page : [[adresse, libellé, actif]]. $attr : attribut ajouté à chaque lien. */
+function app_segment_links_html(array $links, string $label, string $attr = ''): string
 {
     $html = '';
     foreach ($links as [$url, $name, $on]) {
-        $html .= '<a href="' . e($url) . '"' . ($on ? ' aria-current="true"' : '') . '>' . e($name) . '</a>';
+        $html .= '<a href="' . e($url) . '"' . ($on ? ' aria-current="true"' : '') . ($attr !== '' ? ' ' . $attr : '') . '>' . e($name) . '</a>';
     }
     return '<div class="segments app-only" role="group" aria-label="' . e($label) . '">' . $html . '</div>';
 }

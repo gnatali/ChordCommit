@@ -264,7 +264,7 @@ check "blocs : script dépliage" 'closest(".block-toggle")' "$FICHE"
 # Formulaires v51/v52 : grilles esprit POC, champs courts en ligne, alignés en bas
 check "formulaires : grille annotations" 'class="form-grid"' "$FICHE"
 check_before "formulaires : années avant commentaires (POC)" "Année d’ajout" "Commentaires du groupe" "$FICHE"
-check "formulaires : assets v80" 'style.css?v=80' "$FICHE"
+check "formulaires : assets v81" 'style.css?v=81' "$FICHE"
 CSS=$(curl -s $BASE/assets/style.css)
 check "formulaires v52 : champs alignés en bas" 'align-content: space-between' "$CSS"
 check "formulaires v52 : grille étirée" 'align-items: stretch' "$CSS"
@@ -401,7 +401,7 @@ check_absent "set : plus de surcharge percussion" "Surcharge percussion" "$SETPA
 check "tonalité transposée dans le set" ">A<" "$SETPAGE"
 check "note libre du set" "Intro slide" "$SETPAGE"
 check "ajout set : formulaire recherche par complétion" 'class="set-add-song-form"' "$SETPAGE"
-check "ajout set : script de complétion v80" '/assets/set-song-picker.js?v=80' "$SETPAGE"
+check "ajout set : script de complétion v81" '/assets/set-song-picker.js?v=81' "$SETPAGE"
 check "ajout set : aide saisie titre/auteur" 'la liste se filtre en direct' "$SETPAGE"
 check "ajout set : repli select sans JS" '<select name="song_uuid" required>' "$SETPAGE"
 check "ajout set : partie inchangée" '<select name="part_id">' "$SETPAGE"
@@ -1906,7 +1906,7 @@ SUITE=$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=$IC")
 check "ajout : morceau confirmé" "» ajouté à Set 2." "$SUITE"
 check "ajout : même partie proposée ensuite" "<option value=\"$O2\" selected>" "$SUITE"
 check_absent "ajout : morceau d'un autre set non annoncé" "set-added" "$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=1")"
-check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=80' "$SUITE"
+check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=81' "$SUITE"
 check "set édition : flèches de secours sans JavaScript" 'class="inline set-move"' "$SUITE"
 revision() { sql "SELECT revision FROM partitions_sets WHERE id=$S_ORD"; }
 ordre_set() { php -r '$p=require "tests/base_test.php"; foreach($p->query("SELECT part_id,id FROM partitions_set_items WHERE set_id=".(int)$argv[1]." ORDER BY part_id,position,id") as $r) echo $r["part_id"],":",$r["id"]," ";' $S_ORD; }
@@ -2400,13 +2400,21 @@ SANS=$(page $JAR2 "/songs?texte=sans&q=Blanc&instrument=guitar")
 check "sans texte : avec recherche et instrument" "Texte Blanc" "$SANS"
 check_absent "sans texte : la recherche réduit la liste" "Texte Absent" "$SANS"
 check "sans texte : aucun résultat" "Aucune partition sans texte ne correspond." "$(page $JAR2 "/songs?texte=sans&q=zzzz")"
+AVEC=$(page $JAR2 "/songs?texte=avec")
+check "avec texte : partition écrite" "Guitare Témoin" "$AVEC"
+check "avec texte : une grille d'accords est un texte" "Texte Accords Seuls" "$AVEC"
+check_absent "avec texte : champ absent masqué" "Texte Absent" "$AVEC"
+check_absent "avec texte : lignes vides et tabulations masquées" "Texte Blanc" "$AVEC"
+check "avec texte : choix gardé dans le formulaire" '<option value="avec" selected>' "$AVEC"
+check "avec texte : choix gardé par le tri du téléphone" 'sort=title_desc&amp;texte=avec' "$AVEC"
+check "filtres : aucun résultat" "Aucune partition ne correspond." "$(page $JAR2 "/songs?texte=avec&q=zzzz")"
 check "sans texte : valeur illisible ignorée" "Guitare Témoin" "$(page $JAR2 "/songs?texte[]=sans")"
 sql_exec "UPDATE partitions_songs SET visibility='private', owner_member_id=(SELECT member_id FROM partitions_users WHERE role='admin' ORDER BY id LIMIT 1) WHERE uuid='eeeeeeee-0000-4000-8000-000000000001'"
 check_absent "sans texte : partition privée d'un autre invisible" "Texte Absent" "$(page $JAR2 "/songs?texte=sans")"
 
 # Service worker hors-ligne servi
 SW=$(curl -s $BASE/sw.js)
-check "service worker présent" "var VERSION = '80'" "$SW"
+check "service worker présent" "var VERSION = '81'" "$SW"
 check "service worker : même version que les pages" "sw.js?v=$(echo "$SW" | grep -o "var VERSION = '[0-9]*'" | grep -o '[0-9]*')" "$(curl -s $BASE/login)"
 check "hors-ligne : scénarios du service worker" "Service worker : tout est vert" "$(node tests/test_service_worker.js 2>&1)"
 # En-tête de compte : posé pour un membre connecté, jamais sans session
