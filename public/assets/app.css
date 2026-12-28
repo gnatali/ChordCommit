@@ -74,11 +74,21 @@ html:not(.appli) .app-only { display: none !important; }
   :where(.appli) .cherche { position:relative; display:block; margin:0 0 10px; }
   :where(.appli) .cherche svg { position:absolute; left:14px; top:11px; color:var(--doux); }
   .appli body .cherche input[type=search] { margin:0; padding:0 14px 0 46px; min-height:46px; border:0; border-radius:23px; background:var(--carte2); font-size:16px; }
-  :where(.appli) .puces { display:flex; gap:8px; overflow-x:auto; margin:0 -16px 6px; padding:2px 16px 8px; scrollbar-width:none; }
-  :where(.appli) .puces::-webkit-scrollbar { display:none; }
-  .appli body .puces a { flex:none; min-height:36px; margin:0; padding:0 14px; border-radius:18px; border:1px solid #454b59; background:none; font-size:15px; font-weight:600; display:flex; align-items:center; gap:6px; }
-  .appli body .puces a[aria-current] { background:var(--accent); border-color:var(--accent); color:var(--encre); }
-  :where(.appli) .puces svg.i { width:17px; height:17px; }
+  :where(.appli) .bouton-filtres { position:relative; flex:none; }
+  :where(.appli) .bouton-filtres b { position:absolute; top:0; right:0; min-width:20px; height:20px; border-radius:10px; background:var(--accent); color:var(--encre); font-size:13px; line-height:20px; text-align:center; pointer-events:none; }
+  :where(.appli) .filtres-actifs { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 6px; }
+  :where(.appli) .filtres-actifs:empty { display:none; }
+  .appli body .filtres-actifs a { min-width:0; min-height:40px; padding:0 10px 0 14px; border-radius:20px; background:var(--accent); color:var(--encre); font-size:15px; font-weight:600; text-decoration:none; overflow-wrap:anywhere; display:flex; align-items:center; gap:6px; }
+  .appli body .filtres-actifs svg.i { width:17px; height:17px; }
+  :where(.appli) .tri-actif { color:var(--doux); font-size:14px; }
+  :where(.appli) .tete-feuille { display:flex; align-items:center; justify-content:space-between; min-height:44px; margin-bottom:8px; }
+  .appli body .tete-feuille h2 { margin:0; }
+  .appli #filtres .nom-choix { margin:0 0 6px; color:var(--doux); font-size:14px; }
+  .appli #filtres .segments { margin:0 0 14px; }
+  .appli #filtres .segments + .segments { margin-top:-6px; }
+  .appli body #filtres .segments a { flex:1 1 auto; min-height:44px; padding:0 6px; text-align:center; }
+  .appli body #filtres .segments a[aria-current] { background:var(--accent); color:var(--encre); }
+  .appli body #filtres [data-ferme-feuille] { margin-top:6px; font-family:inherit; }
   :where(.appli) .segments { display:flex; padding:3px; margin:0 0 16px; border-radius:13px; background:var(--carte2); }
   .appli body .segments :is(button,a) { flex:1 1 0; min-width:0; min-height:40px; margin:0; padding:0 4px; border:0; border-radius:10px; background:none; color:var(--doux); font-size:15px; font-weight:650; display:grid; place-items:center; text-decoration:none; }
   .appli body .segments :is([aria-pressed="true"],[aria-current]) { background:#464c5b; color:#fff; }
@@ -270,8 +280,6 @@ html:not(.appli) .app-only { display: none !important; }
   .appli main .deposit-row > .note { margin:0 0 12px 54px; padding:10px 12px; border-radius:12px; background:#33250f; color:#ffe2a8; font-size:15px; }
 
   /* Partitions */
-  .appli body .puces a:not([aria-current]) { color:var(--texte); }
-  .appli body .puces a { text-decoration:none; }
   .appli main ul.songs > li.song-row { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:12px; align-content:center; min-height:62px; padding:9px 0; }
   .appli .song-row .song-title { color:var(--texte); text-decoration:none; font-size:17px; font-weight:600; line-height:1.25; overflow-wrap:anywhere; }
   .appli .song-row .song-title::after { content:""; position:absolute; inset:0; }
