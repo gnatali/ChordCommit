@@ -318,7 +318,7 @@ secret `OVH_SSH_KEY` (clé privée SSH dédiée au déploiement, dont la
 clé publique est installée sur le compte d'hébergement), variables
 `OVH_HOST`, `OVH_USER`, `OVH_PATH`, `OVH_URL` et
 `OVH_DEPLOY_ENABLED`. L'empreinte SSH du serveur est épinglée dans
-le workflow : à adapter si votre hébergeur n'est pas le même.
+`.github/scripts/host-key.sh` : à adapter si votre hébergeur n'est pas le même.
 
 ## Licence
 
