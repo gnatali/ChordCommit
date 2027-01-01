@@ -134,9 +134,6 @@ jobs:
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$OVH_SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          # Empreinte épinglée du serveur OVH (cluster100) : si elle change,
-          # le déploiement échoue au lieu de faire confiance à un inconnu.
-          echo "ssh.cluster100.hosting.ovh.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDzgDZB8iYU8CvRn8DkDn4GGZoYN6Kw+Go7O16vL2aeF" > ~/.ssh/known_hosts
-          chmod 644 ~/.ssh/known_hosts
+          bash .github/scripts/host-key.sh
       - name: Déployer (sauvegarde, synchronisation, migration, contrôle santé)
         run: bash .github/scripts/deploy.sh

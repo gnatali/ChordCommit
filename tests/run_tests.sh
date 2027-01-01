@@ -2281,6 +2281,9 @@ done
 check_absent "en-têtes : pas de HSTS sans HTTPS" "Strict-Transport-Security" "$ENTETES"
 check "en-têtes : HSTS en HTTPS" "max-age=2592000" "$(php -r 'require "src/bootstrap.php"; echo security_headers(["cookie_secure"=>true])["Strict-Transport-Security"] ?? "";')"
 
+# Déploiement : arrêt si la clé SSH du serveur n'est pas celle attendue
+check "déploiement : identité du serveur vérifiée" "Identité du serveur : tout est vert" "$(bash tests/host_key.sh 2>&1)"
+
 # Page ouverte en http:// : cookies Secure refusés, donc retour en HTTPS
 check "https : page et erreur CSRF rouvertes en HTTPS" "HTTPS : tout est vert" "$(node tests/test_https.js 2>&1)"
 check_absent "https : aucun renvoi si le site est en HTTP" 'location.protocol==="http:"' "$(curl -s $BASE/login)"
