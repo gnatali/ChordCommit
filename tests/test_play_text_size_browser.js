@@ -29,7 +29,7 @@ avecSite('Taille du texte navigateur', Number(process.env.CHORDCOMMIT_PORT || 88
   });
   const auMilieu = () => page.evaluate(() => {
     const s = document.getElementById('sheet'), r0 = s.getBoundingClientRect(), y = r0.top + r0.height / 2;
-    return [...s.children].find((e) => { const r = e.getBoundingClientRect(); return r.height && r.bottom > y; }).textContent;
+    return [...s.querySelector('#sheet-text').children].find((e) => { const r = e.getBoundingClientRect(); return r.height && r.bottom > y; }).textContent;
   });
   const plus = '#text-size [data-step="10"]', moins = '#text-size [data-step="-10"]';
 

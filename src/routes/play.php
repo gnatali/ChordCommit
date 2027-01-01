@@ -63,8 +63,8 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . e($song['title']) . ' — ' . t('Jouer') . '</title>'
-       . '<link rel="stylesheet" href="/assets/style.css?v=81">'
-       . '<script src="/assets/lang.js?v=81"></script>'
+       . '<link rel="stylesheet" href="/assets/style.css?v=82">'
+       . '<script src="/assets/lang.js?v=82"></script>'
        . '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"></head><body class="play' . PLAY_DISPLAYS[$display]
        . (play_annotation_style($member) === 'labels' ? ' an-labels' : '') . '">'
        . '<header class="play-head"><div class="play-title"><div><strong>' . e($song['title']) . '</strong> '
@@ -81,7 +81,9 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . $annotations
        . chords_box_html($lyrics, $song['uuid'], false, false, $shift, instrument: $instrument)
        . '<div id="sheet" class="sheet play-sheet" style="--text-size:' . $textSize / 100 . '" data-duration="' . $duration . '">'
-       . play_sheet_html((string)$song['lyrics'], $shift, $song['song_key'], $annotated, (int)$member['id']) . '</div>'
+       // Déplacé de moins d'un pixel pendant le défilement automatique (play.js).
+       . '<div id="sheet-text">'
+       . play_sheet_html((string)$song['lyrics'], $shift, $song['song_key'], $annotated, (int)$member['id']) . '</div></div>'
        . '<div id="metro-dots" aria-hidden="true"><span></span><span></span><span></span><span></span></div>'
        . $setFloat
        . '<button id="float-pause" class="float-pause" type="button" aria-label="' . t('Faire défiler tout seul') . '" title="' . t('Faire défiler tout seul') . '" aria-pressed="false">▶</button>'
@@ -123,11 +125,11 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<button id="tempo-up" class="play-icon-btn" type="button" aria-label="' . t('Tempo du métronome plus rapide') . '" title="Tempo +">+</button>'
        . '</div>'
        . '</footer>' . $setList
-       . '<script src="/assets/play-setting.js?v=81"></script>'
-       . '<script src="/assets/play-text-size.js?v=81"></script>'
-       . '<script src="/assets/play-menu.js?v=81"></script>'
-       . '<script src="/assets/play-annotate.js?v=81"></script>'
-       . '<script src="/assets/play.js?v=81"></script></body></html>';
+       . '<script src="/assets/play-setting.js?v=82"></script>'
+       . '<script src="/assets/play-text-size.js?v=82"></script>'
+       . '<script src="/assets/play-menu.js?v=82"></script>'
+       . '<script src="/assets/play-annotate.js?v=82"></script>'
+       . '<script src="/assets/play.js?v=82"></script></body></html>';
     exit;
 }
 
