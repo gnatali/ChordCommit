@@ -40,11 +40,11 @@ function layout(string $title, string $body, ?array $user = null, array $app = [
        . '<meta name="theme-color" content="#14161a">'
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . e($title) . ' — ' . t('Partitions du groupe') . '</title>'
-       . '<link rel="stylesheet" href="/assets/style.css?v=81">'
-       . '<link rel="stylesheet" href="/assets/app.css?v=81">'
-       . '<script src="/assets/lang.js?v=81"></script>'
+       . '<link rel="stylesheet" href="/assets/style.css?v=82">'
+       . '<link rel="stylesheet" href="/assets/app.css?v=82">'
+       . '<script src="/assets/lang.js?v=82"></script>'
        // Dans l'en-tête : la page s'affiche tout de suite dans sa présentation finale.
-       . '<script src="/assets/app.js?v=81"></script>'
+       . '<script src="/assets/app.js?v=82"></script>'
        . '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">'
        . '<link rel="manifest" href="/manifest.webmanifest">'
        . '</head><body class="app' . ($user === null ? ' public' : '') . (!empty($app['modale']) ? ' modale' : '')
@@ -53,7 +53,7 @@ function layout(string $title, string $body, ?array $user = null, array $app = [
        . ($user === null ? '<img class="logo app-only" src="/assets/favicon.svg" alt="">' : '') . $body . ($user === null ? language_links_html() : '') . '</main>'
        . ($user !== null && empty($app['modale']) ? app_tabs_html($user, $tab) : '')
        . hints_js()
-       . '<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("/sw.js?v=81").catch(function(){});}</script>'
+       . '<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("/sw.js?v=82").catch(function(){});}</script>'
        . '</body></html>';
 }
 

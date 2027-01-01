@@ -264,7 +264,7 @@ check "blocs : script dépliage" 'closest(".block-toggle")' "$FICHE"
 # Formulaires v51/v52 : grilles esprit POC, champs courts en ligne, alignés en bas
 check "formulaires : grille annotations" 'class="form-grid"' "$FICHE"
 check_before "formulaires : années avant commentaires (POC)" "Année d’ajout" "Commentaires du groupe" "$FICHE"
-check "formulaires : assets v81" 'style.css?v=81' "$FICHE"
+check "formulaires : assets v82" 'style.css?v=82' "$FICHE"
 CSS=$(curl -s $BASE/assets/style.css)
 check "formulaires v52 : champs alignés en bas" 'align-content: space-between' "$CSS"
 check "formulaires v52 : grille étirée" 'align-items: stretch' "$CSS"
@@ -321,7 +321,7 @@ check "ascenseur : présent en tri titre" 'class="alpha-index"' "$LIST"
 check "ascenseur : ancre # active" 'href="#lettre-autre"' "$LIST"
 check "ascenseur : ancre B (La ballade)" 'href="#lettre-B"' "$LIST"
 check "ascenseur : ancre E (Été)" 'href="#lettre-E"' "$LIST"
-check "ascenseur : lettre A inactive grisée" '<span class="alpha-off" aria-hidden="true">A</span>' "$LIST"
+check "ascenseur : lettre A inactive grisée" '<span class="alpha-off" aria-hidden="true"><b>A</b></span>' "$LIST"
 check "ascenseur : cible ancrée sur le titre" 'id="lettre-B" class="song-row song-anchor"' "$LIST"
 check_absent "liste : plus de badge tonalité" '<span class="badge">F</span>' "$LIST"
 check_absent "liste : plus de tiret durée absente" '>—<' "$LIST"
@@ -401,7 +401,7 @@ check_absent "set : plus de surcharge percussion" "Surcharge percussion" "$SETPA
 check "tonalité transposée dans le set" ">A<" "$SETPAGE"
 check "note libre du set" "Intro slide" "$SETPAGE"
 check "ajout set : formulaire recherche par complétion" 'class="set-add-song-form"' "$SETPAGE"
-check "ajout set : script de complétion v81" '/assets/set-song-picker.js?v=81' "$SETPAGE"
+check "ajout set : script de complétion v82" '/assets/set-song-picker.js?v=82' "$SETPAGE"
 check "ajout set : aide saisie titre/auteur" 'la liste se filtre en direct' "$SETPAGE"
 check "ajout set : repli select sans JS" '<select name="song_uuid" required>' "$SETPAGE"
 check "ajout set : partie inchangée" '<select name="part_id">' "$SETPAGE"
@@ -1906,7 +1906,7 @@ SUITE=$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=$IC")
 check "ajout : morceau confirmé" "» ajouté à Set 2." "$SUITE"
 check "ajout : même partie proposée ensuite" "<option value=\"$O2\" selected>" "$SUITE"
 check_absent "ajout : morceau d'un autre set non annoncé" "set-added" "$(curl -s -b $JAR "$BASE/sets/$S_ORD/edit?ajoute=1")"
-check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=81' "$SUITE"
+check "set édition : glisser-déposer chargé" '/assets/set-order.js?v=82' "$SUITE"
 check "set édition : flèches de secours sans JavaScript" 'class="inline set-move"' "$SUITE"
 revision() { sql "SELECT revision FROM partitions_sets WHERE id=$S_ORD"; }
 ordre_set() { php -r '$p=require "tests/base_test.php"; foreach($p->query("SELECT part_id,id FROM partitions_set_items WHERE set_id=".(int)$argv[1]." ORDER BY part_id,position,id") as $r) echo $r["part_id"],":",$r["id"]," ";' $S_ORD; }
@@ -2414,7 +2414,7 @@ check_absent "sans texte : partition privée d'un autre invisible" "Texte Absent
 
 # Service worker hors-ligne servi
 SW=$(curl -s $BASE/sw.js)
-check "service worker présent" "var VERSION = '81'" "$SW"
+check "service worker présent" "var VERSION = '82'" "$SW"
 check "service worker : même version que les pages" "sw.js?v=$(echo "$SW" | grep -o "var VERSION = '[0-9]*'" | grep -o '[0-9]*')" "$(curl -s $BASE/login)"
 check "hors-ligne : scénarios du service worker" "Service worker : tout est vert" "$(node tests/test_service_worker.js 2>&1)"
 # En-tête de compte : posé pour un membre connecté, jamais sans session
@@ -2491,8 +2491,11 @@ if node -e "require('playwright')" 2>/dev/null; then
   CONTRASTE_NAV=$(node tests/test_variant_contrast_browser.js 2>&1)
   echo "$CONTRASTE_NAV"
   check "texte des variantes lisible : vrai navigateur" "Contraste des variantes navigateur : tout est vert" "$CONTRASTE_NAV"
+  INDEX_NAV=$(node tests/test_alpha_index_browser.js 2>&1)
+  echo "$INDEX_NAV"
+  check "index alphabétique : vrai navigateur" "Index alphabétique navigateur : tout est vert" "$INDEX_NAV"
 else
-  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, taille du texte, défilement selon la durée, écran allumé, métronome, capo, mode Répétition, instrument, répertoire du set, dépôt et lecture par photo, mode texte, allure d'application, contraste des variantes, site en anglais : vrai navigateur (Playwright absent)"
+  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, taille du texte, défilement selon la durée, écran allumé, métronome, capo, mode Répétition, instrument, répertoire du set, dépôt et lecture par photo, mode texte, allure d'application, contraste des variantes, index alphabétique, site en anglais : vrai navigateur (Playwright absent)"
 fi
 
 echo

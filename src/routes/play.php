@@ -63,8 +63,8 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow">'
        . '<title>' . e($song['title']) . ' — ' . t('Jouer') . '</title>'
-       . '<link rel="stylesheet" href="/assets/style.css?v=81">'
-       . '<script src="/assets/lang.js?v=81"></script>'
+       . '<link rel="stylesheet" href="/assets/style.css?v=82">'
+       . '<script src="/assets/lang.js?v=82"></script>'
        . '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"></head><body class="play' . PLAY_DISPLAYS[$display]
        . (play_annotation_style($member) === 'labels' ? ' an-labels' : '') . '">'
        . '<header class="play-head"><div class="play-title"><div><strong>' . e($song['title']) . '</strong> '
@@ -123,11 +123,11 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . '<button id="tempo-up" class="play-icon-btn" type="button" aria-label="' . t('Tempo du métronome plus rapide') . '" title="Tempo +">+</button>'
        . '</div>'
        . '</footer>' . $setList
-       . '<script src="/assets/play-setting.js?v=81"></script>'
-       . '<script src="/assets/play-text-size.js?v=81"></script>'
-       . '<script src="/assets/play-menu.js?v=81"></script>'
-       . '<script src="/assets/play-annotate.js?v=81"></script>'
-       . '<script src="/assets/play.js?v=81"></script></body></html>';
+       . '<script src="/assets/play-setting.js?v=82"></script>'
+       . '<script src="/assets/play-text-size.js?v=82"></script>'
+       . '<script src="/assets/play-menu.js?v=82"></script>'
+       . '<script src="/assets/play-annotate.js?v=82"></script>'
+       . '<script src="/assets/play.js?v=82"></script></body></html>';
     exit;
 }
 
