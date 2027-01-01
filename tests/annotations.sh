@@ -66,7 +66,7 @@ annoter_mot $JAR2 $L_ACCORDS 99 "Trop loin" > /dev/null
 check "annotations : position au-delà de la ligne ramenée au bout" "=1=" "=$(sql "SELECT char_pos FROM partitions_annotations WHERE id=$(an_id 'Trop loin')")="
 annoter_mot $JAR2 $L_ACCORDS 0 "" "$(an_id 'Trop loin')" > /dev/null
 check "annotations : en haut" "~200" "$(annoter_mot $JAR2 general 0 "Guitare en open de sol")"
-check "annotations : en haut de la partition" 'data-duration=""><div class="an-top"><span class="an"' "$(an_page $JAR2)"
+check "annotations : en haut de la partition" 'data-duration=""><div id="sheet-text"><div class="an-top"><span class="an"' "$(an_page $JAR2)"
 poster $JAR2 /songs/$AN/capo -d "capo=3&item=0" > /dev/null
 check "annotations : gardées avec un autre capo" 'Doucement</span></span><span class="ch">B</span>ère</span>' "$(an_page $JAR2)"
 check "annotations : gardées avec un autre capo, ligne d'accords" 'Deux fois</span></span>B</span>' "$(an_page $JAR2)"

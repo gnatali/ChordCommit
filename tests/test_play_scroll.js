@@ -33,7 +33,7 @@ function makeEl(id) {
   return el;
 }
 
-const ids = ['sheet', 'play-controls', 'scroll-btn', 'float-pause', 'scroll-speed',
+const ids = ['sheet', 'sheet-text', 'play-controls', 'scroll-btn', 'float-pause', 'scroll-speed',
   'speed-label', 'fs-btn', 'reduce-btn', 'speed-down', 'speed-up',
   'scroll-mode', 'scroll-mode-name', 'duration-label', 'scroll-elapsed', 'scroll-position',
   'metro-btn', 'metro-tempo', 'metro-dots', 'tempo-down', 'tempo-up',
@@ -95,6 +95,19 @@ els['scroll-speed'].value = '3'; els['scroll-speed'].dispatch('input');
 els['scroll-btn'].dispatch('click');
 frame(0); frame(1000);
 assert.strictEqual(sheet.scrollTop, 27, 'avance auto 27 px en 1 s');
+
+// Navigateur qui arrondit scrollTop au pixel (Chrome) : le reste est rendu par
+// le décalage du texte, retiré dès que l'utilisateur reprend la main.
+let arrondi = 27;
+Object.defineProperty(sheet, 'scrollTop', { configurable: true, get: () => arrondi, set: v => { arrondi = Math.round(v); } });
+const decalage = () => els['sheet-text'].style.transform;
+frame(1010);
+assert.strictEqual(arrondi, 27); assert.strictEqual(decalage(), 'translateY(-0.270px)', 'avance de 0,27 px rendue');
+frame(1030);
+assert.strictEqual(arrondi, 28); assert.strictEqual(decalage(), 'translateY(0.190px)', 'avance de 0,81 px rendue');
+sheet.dispatch('touchstart', { changedTouches: [{ clientX: 0, clientY: 0 }] });
+assert.strictEqual(decalage(), '', 'geste : décalage retiré');
+Object.defineProperty(sheet, 'scrollTop', { configurable: true, writable: true, value: 27 });
 
 // Glisser tactile vers l'avant pendant l'auto : aucune frame ne doit
 // réimposer l'ancienne position.

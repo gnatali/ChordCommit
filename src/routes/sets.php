@@ -238,7 +238,7 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
             . '<select name="song_uuid" required>' . $songOptions . '</select></label>'
             . '<label>' . t('Partie') . ' <select name="part_id">' . $partOptions . '</select></label></div>'
             . '<button type="submit">' . t('Ajouter') . '</button></form></div>'
-            . '<script src="/assets/set-song-picker.js?v=81" defer></script>'
+            . '<script src="/assets/set-song-picker.js?v=82" defer></script>'
             . '<h2>' . t('Ajouter une partie') . '</h2>'
             . '<form method="post" action="' . $url . '/parts">' . csrf_field()
             . '<label class="field-medium">' . t('Libellé') . ' <input name="label" placeholder="' . t('Set 2, Rappel…') . '"></label>'
@@ -251,7 +251,7 @@ if (preg_match('#^/sets/(\d+)/edit$#', $path, $m) && $method === 'GET') {
             // Sans JavaScript, les flèches ↑ ↓ de chaque morceau restent le repli.
             . '<div id="set-order" data-url="' . $url . '" data-revision="' . (int)$set['revision']
             . '" data-csrf="' . e(csrf_token()) . '" hidden></div>'
-            . '<script src="/assets/set-order.js?v=81" defer></script>';
+            . '<script src="/assets/set-order.js?v=82" defer></script>';
     }
     $body .= '<h2>' . t('Gestion') . '</h2><div class="set-actions">'
         . '<form method="post" action="' . $url . '/duplicate" class="inline">' . csrf_field()

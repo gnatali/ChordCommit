@@ -16,14 +16,14 @@ avecSite('Début et fin au milieu navigateur', Number(process.env.CHORDCOMMIT_PO
   const url = (i) => `${base}/songs/0000000${i}-1111-4111-8111-111111111111/play`;
   // Écart en pixels entre le centre d'une ligne et le milieu de la zone.
   const ecart = (bout) => page.evaluate((b) => {
-    const s = document.getElementById('sheet'), z = s.getBoundingClientRect(), r = s[b].getBoundingClientRect();
+    const s = document.getElementById('sheet'), z = s.getBoundingClientRect(), r = document.getElementById('sheet-text')[b].getBoundingClientRect();
     return Math.abs(r.top + r.height / 2 - z.top - z.height / 2);
   }, bout);
   const centree = async (bout) => (await ecart(bout)) <= 14;
   const aller = (y) => page.locator('#sheet').evaluate((s, v) => { s.scrollTop = v; }, y);
   const auMilieu = () => page.evaluate(() => {
     const s = document.getElementById('sheet'), z = s.getBoundingClientRect(), y = z.top + z.height / 2;
-    return [...s.children].find((e) => e.getBoundingClientRect().bottom > y).textContent;
+    return [...document.getElementById('sheet-text').children].find((e) => e.getBoundingClientRect().bottom > y).textContent;
   });
   const hauteur = () => page.locator('#sheet').evaluate((s) => s.clientHeight);
 

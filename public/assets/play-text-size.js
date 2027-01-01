@@ -3,6 +3,7 @@
 (function () {
   'use strict';
   var sheet = document.getElementById('sheet');
+  var text = document.getElementById('sheet-text');
   var controls = document.getElementById('play-controls');
   var group = document.getElementById('text-size');
   if (!sheet || !controls || !group) return;
@@ -19,7 +20,7 @@
   // Sans les demi-hauteurs vides du début et de la fin, qui ne grandissent pas.
   function textHeight() {
     // Accords ou annotations masqués : la première ligne peut ne pas être affichée.
-    var lines = Array.prototype.filter.call(sheet.children, function (l) { return l.getClientRects().length; });
+    var lines = Array.prototype.filter.call(text.children, function (l) { return l.getClientRects().length; });
     return lines.length ? lines[lines.length - 1].getBoundingClientRect().bottom - lines[0].getBoundingClientRect().top : 0;
   }
   // Un texte agrandi est plus haut : play.js défile d'autant plus vite, pour
@@ -46,9 +47,9 @@
   // Ligne au milieu, gardée en place quand le texte change de taille.
   function middleLine() {
     var y = middle();
-    for (var i = 0; i < sheet.children.length; i++) {
-      var r = sheet.children[i].getBoundingClientRect();
-      if (r.height && r.bottom > y) return { line: sheet.children[i], part: (y - r.top) / r.height };
+    for (var i = 0; i < text.children.length; i++) {
+      var r = text.children[i].getBoundingClientRect();
+      if (r.height && r.bottom > y) return { line: text.children[i], part: (y - r.top) / r.height };
     }
     return null;
   }
