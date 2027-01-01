@@ -81,7 +81,9 @@ if (preg_match('#^/songs/([0-9a-f-]{36})/play$#', $path, $m)) {
        . $annotations
        . chords_box_html($lyrics, $song['uuid'], false, false, $shift, instrument: $instrument)
        . '<div id="sheet" class="sheet play-sheet" style="--text-size:' . $textSize / 100 . '" data-duration="' . $duration . '">'
-       . play_sheet_html((string)$song['lyrics'], $shift, $song['song_key'], $annotated, (int)$member['id']) . '</div>'
+       // Déplacé de moins d'un pixel pendant le défilement automatique (play.js).
+       . '<div id="sheet-text">'
+       . play_sheet_html((string)$song['lyrics'], $shift, $song['song_key'], $annotated, (int)$member['id']) . '</div></div>'
        . '<div id="metro-dots" aria-hidden="true"><span></span><span></span><span></span><span></span></div>'
        . $setFloat
        . '<button id="float-pause" class="float-pause" type="button" aria-label="' . t('Faire défiler tout seul') . '" title="' . t('Faire défiler tout seul') . '" aria-pressed="false">▶</button>'

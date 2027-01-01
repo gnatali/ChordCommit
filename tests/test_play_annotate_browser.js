@@ -132,7 +132,7 @@ avecSite('Mode Répétition navigateur', Number(process.env.CHORDCOMMIT_PORT || 
 
   // Défilement en pause pendant la saisie, mode gardé au morceau suivant
   await page.click('#scroll-btn');
-  await mot('barques').click();
+  await mot('barques').click({ force: true }); // le texte avance à chaque image : ne pas attendre qu'il soit immobile
   verifier('le défilement s’arrête pendant la saisie', await page.getAttribute('#scroll-btn', 'aria-pressed'), 'false');
   await page.click('#an-cancel');
   await page.click('.play-next');

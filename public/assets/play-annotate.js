@@ -218,7 +218,7 @@
           if (!top) {
             top = document.createElement('div');
             top.className = 'an-top';
-            sheet.prepend(top);
+            el('sheet-text').prepend(top);
           }
           top.append(a);
         }

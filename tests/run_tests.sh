@@ -2281,6 +2281,9 @@ done
 check_absent "en-têtes : pas de HSTS sans HTTPS" "Strict-Transport-Security" "$ENTETES"
 check "en-têtes : HSTS en HTTPS" "max-age=2592000" "$(php -r 'require "src/bootstrap.php"; echo security_headers(["cookie_secure"=>true])["Strict-Transport-Security"] ?? "";')"
 
+# Déploiement : arrêt si la clé SSH du serveur n'est pas celle attendue
+check "déploiement : identité du serveur vérifiée" "Identité du serveur : tout est vert" "$(bash tests/host_key.sh 2>&1)"
+
 # Page ouverte en http:// : cookies Secure refusés, donc retour en HTTPS
 check "https : page et erreur CSRF rouvertes en HTTPS" "HTTPS : tout est vert" "$(node tests/test_https.js 2>&1)"
 check_absent "https : aucun renvoi si le site est en HTTP" 'location.protocol==="http:"' "$(curl -s $BASE/login)"
@@ -2455,6 +2458,9 @@ if node -e "require('playwright')" 2>/dev/null; then
   MILIEU_NAV=$(node tests/test_play_center_browser.js 2>&1)
   echo "$MILIEU_NAV"
   check "mode Jouer : début et fin au milieu (navigateur)" "Début et fin au milieu navigateur : tout est vert" "$MILIEU_NAV"
+  FLUIDE_NAV=$(node tests/test_play_smooth_browser.js 2>&1)
+  echo "$FLUIDE_NAV"
+  check "mode Jouer : défilement sans tremblement (navigateur)" "Défilement fluide navigateur : tout est vert" "$FLUIDE_NAV"
   VEILLE_NAV=$(node tests/test_play_wake_lock_browser.js 2>&1)
   echo "$VEILLE_NAV"
   check "mode Jouer : écran allumé (navigateur)" "Écran allumé navigateur : tout est vert" "$VEILLE_NAV"
@@ -2495,7 +2501,7 @@ if node -e "require('playwright')" 2>/dev/null; then
   echo "$INDEX_NAV"
   check "index alphabétique : vrai navigateur" "Index alphabétique navigateur : tout est vert" "$INDEX_NAV"
 else
-  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, taille du texte, défilement selon la durée, écran allumé, métronome, capo, mode Répétition, instrument, répertoire du set, dépôt et lecture par photo, mode texte, allure d'application, contraste des variantes, index alphabétique, site en anglais : vrai navigateur (Playwright absent)"
+  echo "IGNORÉ hors-ligne, ordre, impression, mode Jouer, taille du texte, défilement selon la durée, défilement fluide, écran allumé, métronome, capo, mode Répétition, instrument, répertoire du set, dépôt et lecture par photo, mode texte, allure d'application, contraste des variantes, index alphabétique, site en anglais : vrai navigateur (Playwright absent)"
 fi
 
 echo

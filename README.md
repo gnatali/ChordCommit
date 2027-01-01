@@ -184,6 +184,7 @@ morceau suivant et précédent sans quitter le plein écran),
 `tests/test_play_text_size_browser.js` (taille du texte en mode Jouer),
 `tests/test_play_scroll_mode_browser.js` (défilement à vitesse réglable ou selon la durée),
 `tests/test_play_center_browser.js` (première et dernière ligne au milieu),
+`tests/test_play_smooth_browser.js` (défilement automatique sans tremblement),
 `tests/test_play_wake_lock_browser.js` (pas de mise en veille),
 `tests/test_app_mobile_browser.js` (allure d'application sur téléphone,
 inchangée au-delà de 640 px),
@@ -317,7 +318,7 @@ secret `OVH_SSH_KEY` (clé privée SSH dédiée au déploiement, dont la
 clé publique est installée sur le compte d'hébergement), variables
 `OVH_HOST`, `OVH_USER`, `OVH_PATH`, `OVH_URL` et
 `OVH_DEPLOY_ENABLED`. L'empreinte SSH du serveur est épinglée dans
-le workflow : à adapter si votre hébergeur n'est pas le même.
+`.github/scripts/host-key.sh` : à adapter si votre hébergeur n'est pas le même.
 
 ## Licence
 

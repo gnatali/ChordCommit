@@ -101,8 +101,10 @@ body.play { display: flex; flex-direction: column; height: 100dvh; overflow: hid
    milieu, la dernière s'y arrête. 1em : demi-hauteur d'une ligne. play.js et
    play-text-size.js s'appuient dessus : scrollTop désigne la ligne au milieu. */
 .play-sheet::before, .play-sheet::after { content: ""; display: block; height: calc(50% - 1em); }
-.sheet.play-sheet > :first-child { margin-top: 0; }
-.sheet.play-sheet > :last-child { margin-bottom: 0; }
+#sheet-text > :first-child { margin-top: 0; }
+#sheet-text > :last-child { margin-bottom: 0; }
+/* Calque à part : le texte glisse entre deux pixels sans être redessiné. */
+.play-sheet.auto-scroll #sheet-text { will-change: transform; }
 .play-controls { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center;
   justify-content: space-between; padding: 6px 10px; background: #1d2026; }
 .play-group { display: flex; align-items: center; gap: 6px; }

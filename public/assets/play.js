@@ -8,6 +8,7 @@
 // défilement ni métronome ne démarrent sans action.
 (function () {
   var sheet = document.getElementById('sheet');
+  var sheetText = document.getElementById('sheet-text');
   var controls = document.getElementById('play-controls');
   var scrollBtn = document.getElementById('scroll-btn');
   var floatPause = document.getElementById('float-pause');
@@ -120,7 +121,15 @@
       b.title = scrolling ? T('Pause du défilement') : T('Faire défiler tout seul');
     });
   }
+  // Chrome arrondit scrollTop au pixel : seul, il avance le texte par à-coups
+  // d'un pixel, toutes les 2 ou 3 images, et le texte semble trembler. Le reste,
+  // moins d'un pixel, est donc rendu en décalant le texte lui-même.
+  function scrollToExact(p) {
+    sheet.scrollTop = p;
+    sheetText.style.transform = 'translateY(' + (sheet.scrollTop - p).toFixed(3) + 'px)';
+  }
   function syncManual() {
+    sheetText.style.transform = '';
     pos = sheet.scrollTop;
     lastWritten = pos;
     last = null;
@@ -146,7 +155,7 @@
     if (last !== null) {
       pos += rate() * (ts - last) / 1000; // fractionnaire, aucun arrondi par image
       lastWritten = pos;
-      sheet.scrollTop = pos;
+      scrollToExact(pos);
       if (pos >= sheet.scrollHeight - sheet.clientHeight) { stopScroll(); return; }
     }
     last = ts;
@@ -155,12 +164,15 @@
   function startScroll() {
     scrolling = true; last = null; pos = sheet.scrollTop; lastWritten = pos;
     manualHold = false; manualUntil = 0;
+    sheet.classList.add('auto-scroll');
     refreshScrollBtns(); refreshFloat();
     raf = requestAnimationFrame(step);
   }
   function stopScroll() {
     scrolling = false; manualHold = false; manualUntil = 0;
     if (raf) cancelAnimationFrame(raf);
+    sheet.classList.remove('auto-scroll');
+    sheetText.style.transform = ''; // à l'arrêt, texte net, calé sur les pixels
     refreshScrollBtns(); refreshFloat();
   }
   // La barre change de hauteur avec le réglage du texte ou la rotation.
@@ -429,7 +441,8 @@
         from[0].lastElementChild.before(document.getElementById('fs-btn'));
       }
       to[0].replaceWith(from[0]);
-      sheet.replaceChildren.apply(sheet, Array.from(from[1].childNodes));
+      // Page gardée hors-ligne avant #sheet-text : ses lignes sont directement dans #sheet.
+      sheetText.replaceChildren.apply(sheetText, Array.from((page.getElementById('sheet-text') || from[1]).childNodes));
       sheet.dataset.duration = from[1].dataset.duration || '';
       sheet.scrollTop = 0;
       tempoInput.value = from[2].value;
