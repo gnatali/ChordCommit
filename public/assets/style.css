@@ -297,6 +297,24 @@ nav.alpha-index a, nav.alpha-index span { flex: 1 1 0; min-height: 17px; width: 
 nav.alpha-index a { color: #ffd479; }
 nav.alpha-index a:active { color: #14161a; background: #ffd479; border-radius: 8px; }
 nav.alpha-index span.alpha-off { color: #4a5060; font-weight: 400; }
+nav.alpha-index b { font-weight: inherit; }
+/* Hors téléphone : la hauteur des lettres suit celle de la fenêtre, et le cadre
+   suit les lettres. Il tient ainsi toujours entre le menu et le bas de l'écran. */
+@media (min-width: 641px) {
+  nav.alpha-index { --case: min(18px, calc((100dvh - 112px) / 27)); top: calc(50% + 36px); height: auto; }
+  nav.alpha-index a, nav.alpha-index span { flex: none; height: var(--case); min-height: 0;
+    font-size: min(13px, var(--case)); }
+}
+/* À la souris seulement : loupe sur la lettre survolée, atténuée sur ses voisines.
+   La lettre agrandie ne capte pas la souris, chaque case garde donc sa place. */
+@media (min-width: 641px) and (hover: hover) and (pointer: fine) {
+  nav.alpha-index b { position: relative; pointer-events: none; transition: transform .12s ease-out; }
+  nav.alpha-index > :hover b { transform: scale(2); z-index: 1; }
+  nav.alpha-index > :has(+ :hover) b { transform: translateY(-25%) scale(1.25); }
+  nav.alpha-index > :hover + * b { transform: translateY(25%) scale(1.25); }
+  nav.alpha-index a:active { color: #fff; background: none; }
+}
+@media (prefers-reduced-motion: reduce) { nav.alpha-index b { transition: none; } }
 
 /* Liste des partitions : titre sur une ligne sur mobile, reste dessous ;
    en-têtes de regroupement par année (tri année). */

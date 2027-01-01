@@ -125,13 +125,14 @@ if ($path === '/songs' && $method === 'GET') {
         $letters = $sort === 'title_desc'
             ? array_merge(array_reverse(range('A', 'Z')), ['#'])
             : array_merge(['#'], range('A', 'Z'));
+        // <b> : la partie agrandie au survol, sans effet sur la zone cliquable.
         $links = '';
         foreach ($letters as $letter) {
             $id = $letter === '#' ? 'lettre-autre' : 'lettre-' . $letter;
             $links .= isset($anchors[$letter])
                 ? '<a href="#' . $id . '" aria-label="' . t('Aller aux %s en', ($sort === 'author_asc' ? 'auteurs' : 'titres')) . ' '
-                  . ($letter === '#' ? t('chiffres et autres') : $letter) . '">' . $letter . '</a>'
-                : '<span class="alpha-off" aria-hidden="true">' . $letter . '</span>';
+                  . ($letter === '#' ? t('chiffres et autres') : $letter) . '"><b>' . $letter . '</b></a>'
+                : '<span class="alpha-off" aria-hidden="true"><b>' . $letter . '</b></span>';
         }
         $alphaIndex = '<nav class="alpha-index" aria-label="' . t('Aller à une lettre') . '">' . $links . '</nav>';
     }

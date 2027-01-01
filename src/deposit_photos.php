@@ -180,5 +180,5 @@ function photo_deposit_html(array $user): string
         . '<p class="photo-crop-status" id="photo-crop-status" role="status"></p>'
         . '<div class="variant-dialog-actions"><button type="button" id="photo-cancel">' . t('Annuler') . '</button>'
         . '<button type="button" class="primary" id="photo-ok">' . t('Valider la page') . '</button></div></dialog>'
-        . '<script src="/assets/deposit-photo.js?v=82" defer></script>';
+        . '<script src="/assets/deposit-photo.js?v=83" defer></script>';
 }
